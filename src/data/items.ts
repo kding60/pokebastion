@@ -387,7 +387,7 @@ const RELIC_DATA: Record<string, RelicData> = {
     name: 'Smoke Ball',
     rarity: 'Uncommon',
     spriteSlug: 'smoke-ball',
-    effects: [rule('poisonIdleMs', 1200)],
+    effects: [rule('poisonIdleMs', 600)],
   },
   toxic_orb: {
     tags: ['toxic'],

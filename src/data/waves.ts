@@ -82,7 +82,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 6,
     act: 2,
-    hpMult: 1.05,
+    hpMult: 1.1,
     title: 'Wave 6: The Flock',
     desc: 'Everything flies. Walls do nothing, and three Magnemite pick off anyone standing still.',
     spawns: [
@@ -95,7 +95,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 7,
     act: 2,
-    hpMult: 1.15,
+    hpMult: 1.25,
     title: 'Wave 7: Heavy Shells',
     desc: 'Slow, tough and hard on walls. A long route buys the time to grind them down.',
     spawns: [
@@ -107,7 +107,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 8,
     act: 2,
-    hpMult: 1.3,
+    hpMult: 1.4,
     title: 'Wave 8: The Swarm',
     desc: 'Dozens of small bugs and Voltorb arrive packed together. Area damage and reactions shine.',
     spawns: [
@@ -119,7 +119,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 9,
     act: 2,
-    hpMult: 1.25,
+    hpMult: 1.3,
     title: 'Wave 9: Lights in the Fog',
     desc: 'Gastly and Magnemite fire over a Cubone screen while Haunter dive in. Spend AP to stay out of reach.',
     spawns: [
@@ -133,7 +133,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
     wave: 10,
     act: 2,
     bossId: 'gengar_curse',
-    hpMult: 1.25,
+    hpMult: 1.3,
     title: 'Wave 10: Gengar, the Curse',
     desc: 'Gengar curses your strongest Pokémon until it moves. Save AP for it.',
     spawns: [
@@ -148,7 +148,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 11,
     act: 3,
-    hpMult: 1.3,
+    hpMult: 1.4,
     title: 'Wave 11: Wildfire Dash',
     desc: 'Fire runners sprint for the Core. Slow them or stop them early; Water attacks hit hardest.',
     spawns: [
@@ -161,7 +161,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 12,
     act: 3,
-    hpMult: 1.3,
+    hpMult: 1.4,
     title: 'Wave 12: Flood and Tunnel',
     desc: 'Water runners above, Dugtrio below, and one Crobat that ignores your team and dives at the Core.',
     spawns: [
@@ -175,7 +175,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 13,
     act: 3,
-    hpMult: 1.15,
+    hpMult: 1.25,
     title: 'Wave 13: Iron Column',
     desc: 'Rhydon, Graveler and Machoke break the front while Magneton shell it from 4 tiles.',
     spawns: [
@@ -188,7 +188,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 14,
     act: 3,
-    hpMult: 1.2,
+    hpMult: 1.3,
     title: 'Wave 14: Everything at Once',
     desc: 'Runners, tunnelers, casters and Crobat divers in one push. No single answer covers it.',
     spawns: [
@@ -204,7 +204,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
     wave: 15,
     act: 3,
     bossId: 'mewtwo_barrier',
-    hpMult: 1.15,
+    hpMult: 1.2,
     title: 'Wave 15: Mewtwo, the Final Trial',
     desc: 'Break the barrier with reactions, and keep someone back for when Mewtwo changes sides.',
     spawns: [

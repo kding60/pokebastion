@@ -31,6 +31,7 @@ import {
   makeStatusApplication,
   reactToHit,
   removeStacks,
+  STATUS_TUNING,
 } from './status';
 import { PokemonElementType, getSpeciesAttackType } from './typeChart';
 
@@ -156,7 +157,7 @@ export const DEFAULT_BUILD_RULES: BuildRules = {
   overflowPct: 0,
   overflowRadius: 2,
   chainPct: 0,
-  poisonIdleMs: 0,
+  poisonIdleMs: STATUS_TUNING.poisonIdleMs,
   structureShare: 0,
 };
 
@@ -173,13 +174,8 @@ function applyRules(base: BuildRules, mods: readonly ModEffect[]): BuildRules {
   const rules = { ...base };
   for (const mod of mods) {
     if (mod.mod !== 'rule') continue;
-    if (mod.rule === 'freezeStacks') {
-      rules.freezeStacks = Math.min(rules.freezeStacks, mod.value);
-    } else if (mod.rule === 'poisonIdleMs') {
-      rules.poisonIdleMs =
-        rules.poisonIdleMs > 0
-          ? Math.min(rules.poisonIdleMs, mod.value)
-          : mod.value;
+    if (mod.rule === 'freezeStacks' || mod.rule === 'poisonIdleMs') {
+      rules[mod.rule] = Math.min(rules[mod.rule], mod.value);
     } else if (REPLACING_RULES.has(mod.rule)) {
       rules[mod.rule] = Math.max(rules[mod.rule], mod.value);
     } else {
