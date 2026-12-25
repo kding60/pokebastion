@@ -93,7 +93,7 @@ export function equipItem(
   if (idx === -1) return false;
   state.heldItemInventory.splice(idx, 1);
   unit.data.heldItems.push(itemId);
-  recalcUnitMaxHp(sim, unit);
+  recalcUnitMaxHp(sim, unit, { isLasting: false });
   setStatus(sim, `Equipped ${itemName} on ${unitName}.`);
   return true;
 }
@@ -109,7 +109,7 @@ export function unequipItem(
   if (!unit || index < 0 || index >= unit.data.heldItems.length) return false;
   const [removed] = unit.data.heldItems.splice(index, 1);
   state.heldItemInventory.push(removed);
-  recalcUnitMaxHp(sim, unit);
+  recalcUnitMaxHp(sim, unit, { isLasting: false });
   setStatus(sim, `Unequipped ${HELD_ITEMS[removed]?.name ?? removed}.`);
   return true;
 }

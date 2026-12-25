@@ -57,7 +57,7 @@ export function buildRunSnapshot(sim: SimContext): RunSnapshot {
     maxAp: state.maxAp,
     kills: state.kills,
     activeUnits: state.units.map((u) => snapshotUnit(sim, u)),
-    reserveIds: [...state.reserveIds],
+    reserve: state.reserve.map((r) => ({ ...r })),
     draftIds: [...state.draftIds],
     unlockedIds: getUnlockedIds(save),
     selectedMapId: state.mapId,

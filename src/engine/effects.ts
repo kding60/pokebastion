@@ -180,6 +180,9 @@ function applyRules(base: BuildRules, mods: readonly ModEffect[]): BuildRules {
         rules.poisonIdleMs > 0
           ? Math.min(rules.poisonIdleMs, mod.value)
           : mod.value;
+    } else if (mod.rule === 'combustKeep') {
+      // Two sources that keep half each keep three quarters, never all of it.
+      rules.combustKeep = 1 - (1 - rules.combustKeep) * (1 - mod.value);
     } else if (REPLACING_RULES.has(mod.rule)) {
       rules[mod.rule] = Math.max(rules[mod.rule], mod.value);
     } else {

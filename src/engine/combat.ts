@@ -1,4 +1,4 @@
-import { HELD_ITEMS, POKEMON_SPECIES } from '../data/pokemon';
+import { POKEMON_SPECIES } from '../data/pokemon';
 import {
   MovementType,
   PokemonClass,
@@ -193,6 +193,62 @@ export function computeStatusDurationMs(
   return Math.round(baseDurationMs * statusMult);
 }
 
+export interface TargetDamageInput {
+  speciesId: string;
+  heldItems: readonly string[];
+  targetHp: number;
+  targetMaxHp: number;
+  targetHasStatus: boolean;
+  isSuperEffective: boolean;
+  potential?: number;
+  subclass?: PokemonSubclass;
+  targetMovementType?: MovementType;
+  targetIsBoss?: boolean;
+  targetIsLeaking?: boolean;
+}
+
+/**
+ * Every "+X% damage" from kits, items and passives that depends on the target.
+ * Applies to basic attacks and Ults alike.
+ */
+export function getTargetDamageMults(input: TargetDamageInput): number[] {
+  const kit = getSpeciesKit(input.speciesId);
+  const { subclassPassive } = getPotentialBonuses(
+    input.potential ?? 0,
+    input.subclass ?? POKEMON_SPECIES[input.speciesId]?.subclass,
+  );
+  const holds = (itemId: string): boolean => input.heldItems.includes(itemId);
+  const isWeakened = input.targetHp < input.targetMaxHp * 0.5;
+  const mults: number[] = [];
+
+  if (kit.statusBonusDmgPct && input.targetHasStatus) {
+    mults.push(1 + kit.statusBonusDmgPct);
+  }
+  if (kit.executeBonusDmgPct && isWeakened) {
+    mults.push(1 + kit.executeBonusDmgPct);
+  }
+  if (kit.armorPiercePct) mults.push(1 + kit.armorPiercePct * 0.6);
+  const antiAirPct =
+    (kit.antiAirBonusPct ?? 0) + (subclassPassive === 'Sniper' ? 0.2 : 0);
+  if (antiAirPct > 0 && input.targetMovementType === 'fly') {
+    mults.push(1 + antiAirPct);
+  }
+  if (subclassPassive === 'Duelist' && input.targetIsBoss) mults.push(1.15);
+  if (subclassPassive === 'Interceptor' && input.targetIsLeaking) {
+    mults.push(1.15);
+  }
+
+  if (holds('bloodthirsty_edge') && isWeakened) mults.push(1.25);
+  if (holds('sacred_crown') && (input.targetIsBoss || input.targetHasStatus)) {
+    mults.push(1.25);
+  }
+  if (holds('expert_belt') && (input.isSuperEffective || input.targetIsBoss)) {
+    mults.push(1.2);
+  }
+  if (holds('weakness_policy') && input.isSuperEffective) mults.push(1.25);
+  return mults;
+}
+
 export interface BasicAttackDamageInput {
   baseAtk: number;
   speciesId: string;
@@ -257,101 +313,48 @@ export function computeBasicAttackDamage(
     isCrit = true;
   }
 
-  if (kit.statusBonusDmgPct && input.targetHasStatus) {
-    damage = Math.round(damage * (1 + kit.statusBonusDmgPct));
-  }
-
-  if (kit.executeBonusDmgPct && input.targetHp < input.targetMaxHp * 0.5) {
-    damage = Math.round(damage * (1 + kit.executeBonusDmgPct));
-  }
-
-  if (kit.armorPiercePct) {
-    damage = Math.round(damage * (1 + kit.armorPiercePct * 0.6));
-  }
-
-  const antiAirPct =
-    (kit.antiAirBonusPct ?? 0) +
-    (bonuses.subclassPassive === 'Sniper' ? 0.2 : 0);
-  if (antiAirPct > 0 && input.targetMovementType === 'fly') {
-    damage = Math.round(damage * (1 + antiAirPct));
-  }
-
-  if (bonuses.subclassPassive === 'Duelist' && input.targetIsBoss) {
-    damage = Math.round(damage * 1.15);
-  }
-
-  if (bonuses.subclassPassive === 'Interceptor' && input.targetIsLeaking) {
-    damage = Math.round(damage * 1.15);
-  }
-
-  if (bonuses.subclassPassive === 'Ambusher' && input.isFirstAttackAfterMove) {
-    damage = Math.round(damage * 1.35);
-  }
-
-  if (
-    input.heldItems.includes('bloodthirsty_edge') &&
-    input.targetHp < input.targetMaxHp * 0.5
-  ) {
-    damage = Math.round(damage * 1.25);
-  }
-
-  if (
-    input.heldItems.includes('sacred_crown') &&
-    (input.targetIsBoss || input.targetHasStatus)
-  ) {
-    damage = Math.round(damage * 1.25);
-  }
-
   const eff =
     input.attackType && input.defenderTypes && input.defenderTypes.length > 0
       ? computeTypeEffectiveness(input.attackType, input.defenderTypes)
       : { multiplier: 1.0, tier: 'neutral' as EffectivenessTier };
+  for (const mult of getTargetDamageMults({
+    ...input,
+    isSuperEffective: eff.multiplier > 1,
+  })) {
+    damage = Math.round(damage * mult);
+  }
+  if (bonuses.subclassPassive === 'Ambusher' && input.isFirstAttackAfterMove) {
+    damage = Math.round(damage * 1.35);
+  }
   if (eff.multiplier !== 1.0) {
     damage = Math.max(1, Math.round(damage * eff.multiplier));
   }
 
-  if (
-    input.heldItems.includes('expert_belt') &&
-    (eff.multiplier > 1 || input.targetIsBoss)
-  ) {
-    damage = Math.round(damage * 1.2);
-  }
-
-  if (input.heldItems.includes('weakness_policy') && eff.multiplier > 1) {
-    damage = Math.round(damage * 1.25);
-  }
-
-  let itemUltMult = 1;
-  for (const itemId of input.heldItems) {
-    const mult = HELD_ITEMS[itemId]?.ultChargeMult;
-    if (mult) itemUltMult *= mult;
-  }
+  // Items raise the charge rate as a whole; see `getUltChargeMult`.
   const ultCharge = kit.ultChargeOnHitTaken
     ? 0
-    : 15 * (1 + (kit.ultChargeBonusPct ?? 0)) * itemUltMult;
-  const lifestealPct = Math.max(
-    input.heldItems.includes('shell_bell') ? 0.12 : 0,
-    kit.onHitLifestealPct ?? 0,
-  );
+    : 15 * (1 + (kit.ultChargeBonusPct ?? 0));
+  const lifestealPct =
+    (input.heldItems.includes('shell_bell') ? 0.12 : 0) +
+    (kit.onHitLifestealPct ?? 0);
   const lifestealHeal =
     lifestealPct > 0 ? Math.max(1, Math.round(damage * lifestealPct)) : 0;
 
   const hasGriseous = input.heldItems.includes('griseous_core');
   const hasStorm = input.heldItems.includes('storm_conductor');
-  const itemChainRatio = hasGriseous ? 0.35 : hasStorm ? 0.25 : 0;
-  const itemChainTargets = hasGriseous ? 2 : hasStorm ? 1 : 0;
   const kitChain = kit.onHitChain;
-  const hasChain = itemChainTargets > 0 || Boolean(kitChain);
-  const chainRatio = Math.max(itemChainRatio, kitChain?.dmgRatio ?? 0);
-  const chainDamage = hasChain
-    ? Math.max(1, Math.round(damage * chainRatio))
-    : 0;
-  const baseTargets = Math.max(itemChainTargets, kitChain?.targets ?? 0);
-  const chainTargets = hasChain
-    ? bonuses.subclassPassive === 'Chain'
-      ? Math.max(2, baseTargets)
-      : baseTargets
-    : 0;
+  const chainRatio = Math.max(
+    hasGriseous ? 0.35 : 0,
+    hasStorm ? 0.25 : 0,
+    kitChain?.dmgRatio ?? 0,
+  );
+  let chainTargets =
+    (hasGriseous ? 2 : 0) + (hasStorm ? 1 : 0) + (kitChain?.targets ?? 0);
+  if (chainTargets > 0 && bonuses.subclassPassive === 'Chain') {
+    chainTargets = Math.max(2, chainTargets);
+  }
+  const chainDamage =
+    chainTargets > 0 ? Math.max(1, Math.round(damage * chainRatio)) : 0;
 
   const extraBolt =
     bonuses.subclassPassive === 'Rapid-Fire' &&
@@ -437,12 +440,13 @@ export function computeEnemyAttackDamage(
     bonuses.subclassPassive === 'Juggernaut' && input.isMelee !== false
       ? 0.15
       : 0;
-  const itemThorns =
-    input.unitHeldItems.includes('rocky_helmet') ||
-    input.unitHeldItems.includes('lustrous_aegis')
-      ? 0.25
-      : 0;
-  const thornsPct = Math.max(kit.thornsPct ?? 0, juggernautThorns, itemThorns);
+  const holdsThorns = (itemId: string): number =>
+    input.unitHeldItems.includes(itemId) ? 0.25 : 0;
+  const thornsPct =
+    (kit.thornsPct ?? 0) +
+    juggernautThorns +
+    holdsThorns('rocky_helmet') +
+    holdsThorns('lustrous_aegis');
   const reflectedThorns =
     thornsPct > 0 ? Math.max(2, Math.round(damage * thornsPct)) : 0;
 

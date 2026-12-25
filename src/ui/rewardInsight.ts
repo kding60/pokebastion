@@ -287,7 +287,7 @@ function getChoiceTags(
 
 /** Everything a reward card needs to explain what the choice does for you. */
 export function describeReward(
-  snap: TeamContext & Pick<GameSnapshot, 'reserveIds'>,
+  snap: TeamContext & Pick<GameSnapshot, 'reserve'>,
   choice: RewardOption,
 ): RewardInsight {
   const newSpeciesId =

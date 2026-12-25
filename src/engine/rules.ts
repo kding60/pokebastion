@@ -353,21 +353,35 @@ export function getEffectiveStructureMaxHp(
   return Math.round(base * mult);
 }
 
+/** Share of the build cost a ruin still sells for. */
+const RUIN_REFUND_RATE = 0.1;
+
+/**
+ * What a structure sells for, given the share of its HP that is left. Always
+ * low enough that selling and rebuilding costs more than a repair.
+ */
 export function getSellRefund(
   kind: StructureKind,
   artifacts: string[] = [],
+  hpRatio = 1,
 ): number {
   const rate =
     SELL_REFUND_RATE + (artifacts.includes('amulet_coin_relic') ? 0.15 : 0);
-  return Math.round(STRUCTURE_SPECS[kind].cost * rate);
+  return Math.round(
+    STRUCTURE_SPECS[kind].cost * Math.max(RUIN_REFUND_RATE, rate * hpRatio),
+  );
 }
 
 export function getUltChargeMult(
   speciesId: string,
   upgrades: string[],
   artifacts: string[],
+  heldItems: readonly string[] = [],
 ): number {
   let mult = 1;
+  for (const itemId of heldItems) {
+    mult *= HELD_ITEMS[itemId]?.ultChargeMult ?? 1;
+  }
   for (const u of getMatchingMinorUpgrades(speciesId, upgrades)) {
     if (u.ultChargeMult !== undefined) {
       mult *= u.ultChargeMult;

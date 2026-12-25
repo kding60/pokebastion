@@ -642,8 +642,8 @@ export class BattleScene extends Phaser.Scene {
     this.run(this.sim.specializeUnit(uid, branchId));
   }
 
-  public deployReserve(speciesId: string): void {
-    const uid = this.sim.deployReserve(speciesId);
+  public deployReserve(reserveUid: string): void {
+    const uid = this.sim.deployReserve(reserveUid);
     if (uid) {
       clearPicks(this.selection);
       this.selection.unitUid = uid;
@@ -651,16 +651,16 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
-  public swapReserve(activeUid: string, reserveSpeciesId: string): void {
-    this.run(this.sim.swapReserve(activeUid, reserveSpeciesId));
+  public swapReserve(activeUid: string, reserveUid: string): void {
+    this.run(this.sim.swapReserve(activeUid, reserveUid));
   }
 
   public releaseUnit(uid: string): void {
     this.run(this.sim.releaseUnit(uid), 'ui_click');
   }
 
-  public releaseReserve(speciesId: string): void {
-    this.run(this.sim.releaseReserve(speciesId), 'ui_click');
+  public releaseReserve(reserveUid: string): void {
+    this.run(this.sim.releaseReserve(reserveUid), 'ui_click');
   }
 
   public buyHeldItem(itemId: string): void {

@@ -13,7 +13,7 @@ import { rollRewardChoices } from './rewards';
 import { buildSpawnQueue } from './spawning';
 import { currentWaveDef, potentialOf, setStatus } from './state';
 import type { RunState, SimContext } from './types';
-import { stopAllUnitMovement } from './units';
+import { settleUnits } from './units';
 
 export function startWave(sim: SimContext): boolean {
   const { state } = sim;
@@ -101,7 +101,7 @@ export function completeWave(sim: SimContext): void {
 
 /** Stops walks, shots and curses when combat ends either way. */
 function settleField(sim: SimContext): void {
-  stopAllUnitMovement(sim);
+  settleUnits(sim);
   sim.state.projectiles = [];
   for (const unit of sim.state.units) unit.cursedByUid = null;
 }
@@ -111,7 +111,7 @@ function squadSpeciesIds(state: RunState): string[] {
     new Set([
       ...state.draftIds,
       ...state.units.map((u) => u.data.speciesId),
-      ...state.reserveIds,
+      ...state.reserve.map((r) => r.speciesId),
     ]),
   );
 }

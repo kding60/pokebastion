@@ -101,7 +101,7 @@ export class HudOverlay {
   };
   private readonly modal: ModalState = {
     overlay: null,
-    guideTab: 'statuses',
+    guideTab: 'basics',
     showHatchRates: false,
     hatchResult: null,
     hatchSeq: 0,

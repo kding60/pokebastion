@@ -49,7 +49,7 @@ function snapshot(over: Partial<GameSnapshot> = {}): GameSnapshot {
     coreHp: 1000,
     coreMaxHp: 1000,
     activeUnits: [],
-    reserveIds: [],
+    reserve: [],
     artifacts: [],
     upgrades: [],
     heldItemInventory: [],

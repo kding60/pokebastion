@@ -8,7 +8,12 @@ import {
   getPokemonReleaseRefund,
   getReviveCost,
 } from '../engine/rules';
-import type { ActiveUnit, GameSnapshot, UnitStatusBadge } from '../types';
+import type {
+  ActiveUnit,
+  GameSnapshot,
+  ReserveMember,
+  UnitStatusBadge,
+} from '../types';
 import { GLOSSARY, isGlossaryId } from './glossary';
 import {
   HELD_ITEM_ICONS,
@@ -92,23 +97,30 @@ function renderPartySlot(snap: GameSnapshot, unit: ActiveUnit): string {
   `;
 }
 
-function renderReserveSlot(snap: GameSnapshot, id: string): string {
-  const name = escapeHtml(speciesName(id));
+function renderReserveSlot(
+  snap: GameSnapshot,
+  { uid, speciesId, branchId, hpRatio, fainted }: ReserveMember,
+): string {
+  const name = escapeHtml(speciesName(speciesId));
   const isPrep = snap.phase === 'PREP';
   const selected = snap.activeUnits.find((u) => u.uid === snap.selectedUnitUid);
   const canDeploy = isPrep && snap.activeUnits.length < MAX_ACTIVE_UNITS;
   const canSwap = isPrep && selected !== undefined;
-  const refund = getPokemonReleaseRefund(id);
+  const refund = getPokemonReleaseRefund(speciesId, branchId);
+  const condition = fainted ? ', fainted' : hpRatio < 1 ? ', hurt' : '';
   const hint = canDeploy
     ? `Deploy ${name}`
     : canSwap
       ? `Swap ${name} with ${escapeHtml(speciesName(selected.speciesId))}`
       : `${name}. Select a Pokémon on the board during prep to swap.`;
   return `
-    <div class="bp-slot is-reserve">
+    <div class="bp-slot is-reserve ${fainted ? 'is-fainted' : ''}" data-key="${uid}">
       <div class="bp-portrait-wrap">
-        <button type="button" class="bp-portrait-btn" data-action="${canDeploy ? 'deploy-reserve' : 'swap-reserve'}" data-id="${id}" data-tip="species:${id}" ${canDeploy || canSwap ? '' : 'disabled'} aria-label="${hint}">${renderPokeIcon(id)}</button>
-        ${isPrep ? `<button type="button" class="bp-info-btn" data-action="release-reserve" data-id="${id}" aria-label="Release ${name} for ₽${refund}" title="Release for ₽${refund}">×</button>` : ''}
+        <button type="button" class="bp-portrait-btn" data-action="${canDeploy ? 'deploy-reserve' : 'swap-reserve'}" data-id="${uid}" data-tip="species:${speciesId}" ${canDeploy || canSwap ? '' : 'disabled'} aria-label="${hint}${condition}">${renderPokeIcon(speciesId)}</button>
+        ${isPrep ? `<button type="button" class="bp-info-btn" data-action="release-reserve" data-id="${uid}" aria-label="Release ${name} for ₽${refund}" title="Release for ₽${refund}">×</button>` : ''}
+      </div>
+      <div class="bp-bars">
+        <span class="bp-bar"><span class="hp" style="width:${(hpRatio * 100).toFixed(1)}%"></span></span>
       </div>
       <span class="bp-name">${name}</span>
     </div>
@@ -123,9 +135,9 @@ export function renderBottomBarHtml(snap: GameSnapshot): string {
       : '<div class="bp-slot is-empty" aria-hidden="true"><span class="bp-empty"></span></div>';
   }).join('');
   const reserve = Array.from({ length: MAX_RESERVE_UNITS }, (_, i) => {
-    const id = snap.reserveIds[i];
-    return id
-      ? renderReserveSlot(snap, id)
+    const member = snap.reserve[i];
+    return member
+      ? renderReserveSlot(snap, member)
       : '<div class="bp-slot is-reserve is-empty" aria-hidden="true"><span class="bp-empty"></span></div>';
   }).join('');
   return `
