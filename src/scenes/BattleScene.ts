@@ -5502,9 +5502,6 @@ export class BattleScene extends Phaser.Scene {
       ...this.units.map((u) => u.data.speciesId),
       ...this.reserveIds,
     ]);
-    const unbranchedUnits = this.units
-      .filter((u) => !u.data.branchId)
-      .map((u) => ({ uid: u.data.uid, speciesId: u.data.speciesId }));
     const evolvableUnits = this.units
       .map((u) => {
         const targets = getEvolutionTargets(u.data.speciesId);
@@ -5522,21 +5519,19 @@ export class BattleScene extends Phaser.Scene {
           u !== null,
       );
 
-    return buildRewardChoices(
-      ownedSpecies,
-      this.upgrades,
-      this.artifacts,
-      this.rng,
-      unbranchedUnits,
-      false,
-      this.units.length < MAX_ACTIVE_UNITS ||
+    return buildRewardChoices({
+      ownedSpeciesIds: ownedSpecies,
+      ownedUpgrades: this.upgrades,
+      ownedArtifacts: this.artifacts,
+      rng: this.rng,
+      wave: this.wave,
+      maxWaves: this.maxWaves,
+      canRecruit:
+        this.units.length < MAX_ACTIVE_UNITS ||
         this.reserveIds.length < MAX_RESERVE_UNITS,
       evolvableUnits,
       excludeRewardIds,
-      true,
-      this.wave,
-      this.maxWaves,
-    );
+    });
   }
 
   private triggerScreenShake(durationMs: number, intensity: number): void {

@@ -117,27 +117,17 @@ describe('Classes, Subclasses, and Minor Upgrades', () => {
     ); // Gengar is Specialist
   });
 
-  it('can include eligible class minor upgrades in generateRewardChoices when enabled', () => {
-    const allSpecies = new Set(Object.keys(POKEMON_SPECIES));
-    const baseUpgrades = REWARD_POOL.filter((r) => r.kind === 'upgrade').map(
-      (r) => r.id,
-    );
-    const baseArtifacts = REWARD_POOL.filter((r) => r.kind === 'artifact').map(
-      (r) => r.id,
-    );
-
-    const choices = generateRewardChoices(
-      allSpecies,
-      baseUpgrades,
-      baseArtifacts,
-      () => 0.25,
-      [],
-      true,
-    );
-    expect(choices.length).toBeGreaterThan(0);
-    expect(choices.every((c) => c.kind === 'upgrade' && c.targetClass)).toBe(
-      true,
-    );
+  it('offers class upgrades that fit the team in the relic slot', () => {
+    // Owning every relic leaves only class upgrades for the relic slot.
+    const blasterUpgrades = getEligibleMinorUpgrades(POKEMON_SPECIES['0004']);
+    const [card] = generateRewardChoices({
+      ownedSpeciesIds: new Set(['0004']),
+      ownedUpgrades: [],
+      ownedArtifacts: REWARD_POOL.map((r) => r.id),
+      rng: () => 0.25,
+    });
+    expect(card).toMatchObject({ kind: 'upgrade', targetClass: 'Blaster' });
+    expect(blasterUpgrades.map((u) => u.id)).toContain(card.id);
   });
 
   it('maintains 1:1 lookup integrity in CLASS_MINOR_UPGRADE_MAP', () => {

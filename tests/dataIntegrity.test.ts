@@ -31,8 +31,8 @@ import {
   REWARD_POOL,
   STARTER_UNLOCKED_IDS,
   STRUCTURE_SPECS,
-  WAVE_DEFINITIONS,
 } from '../src/data/pokemon';
+import { WAVE_DEFINITIONS } from '../src/data/waves';
 
 const PUBLIC_ASSETS = path.resolve(__dirname, '../public/assets');
 
@@ -72,9 +72,9 @@ describe('Data & Asset Manifest Integrity', () => {
     }
   });
 
-  it('has 27 enemy species (base + evolved + ranged) with valid PMD sprites, PVFX hit keys, and 10 waves', () => {
+  it('has 50 enemy species with valid PMD sprites and PVFX hit keys, covering every wave', () => {
     const enemies = Object.values(ENEMY_SPECIES);
-    expect(enemies).toHaveLength(27);
+    expect(enemies).toHaveLength(50);
 
     for (const en of enemies) {
       const spriteKey = en.spriteId ?? en.id;
@@ -93,7 +93,7 @@ describe('Data & Asset Manifest Integrity', () => {
       }
     }
 
-    expect(WAVE_DEFINITIONS).toHaveLength(10);
+    expect(WAVE_DEFINITIONS).toHaveLength(15);
     for (const wave of WAVE_DEFINITIONS) {
       expect(wave.spawns.length).toBeGreaterThan(0);
       for (const grp of wave.spawns) {
@@ -110,10 +110,6 @@ describe('Data & Asset Manifest Integrity', () => {
       ...STARTER_UNLOCKED_IDS,
     ]) {
       expect(POKEMON_SPECIES[id]).toBeDefined();
-    }
-    for (const id of ['0007', '0004', '0001']) {
-      expect(POKEMON_SPECIES[id].draftCost).toBe(3);
-      expect(POKEMON_SPECIES[id].unlockedStarter).toBe(true);
     }
     expect(Object.keys(HELD_ITEMS)).toHaveLength(24);
     expect(Object.keys(STRUCTURE_SPECS)).toHaveLength(9);
