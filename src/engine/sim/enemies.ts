@@ -47,6 +47,15 @@ export function movementTypeOf(enemy: SimEnemy): MovementType {
     : enemySpec(enemy).movementType;
 }
 
+/** A tunnelling boss is committed to its route: nothing may redirect it. */
+function isTunnelling({ boss }: SimEnemy): boolean {
+  return boss?.id === 'onix_tunneler' && boss.stage === 'tunnel';
+}
+
+function ignoresUnits(state: RunState, enemy: SimEnemy): boolean {
+  return state.isFinalRush || (enemySpec(enemy).ignoresUnits ?? false);
+}
+
 export function stepEnemies(sim: SimContext, dtMs: number): void {
   const { state } = sim;
   const livingUnits: EnemyTargetUnit[] = [];
@@ -109,7 +118,7 @@ function stepEnemy(
     gy: enemy.gy,
     range: spec.range ?? 1,
     aggroRadius: 1,
-    ignoresUnits: spec.ignoresUnits ?? false,
+    ignoresUnits: ignoresUnits(state, enemy),
     movementType,
     units: livingUnits,
     coreCells: CORE_CELLS,
@@ -163,10 +172,7 @@ export function resetEnemyPath(enemy: SimEnemy): void {
 
 export function invalidateEnemyPaths(state: RunState): void {
   for (const enemy of state.enemies) {
-    // A tunnelling boss is committed to its route.
-    if (enemy.boss?.id === 'onix_tunneler' && enemy.boss.stage === 'tunnel') {
-      continue;
-    }
+    if (isTunnelling(enemy)) continue;
     enemy.path = [];
     enemy.targetWallUid = null;
     enemy.repathTimerMs = 0;
@@ -201,7 +207,7 @@ export function computeEnemyPath(
   } else {
     const blockedWalls = getBlockedWallKeys(state);
     const blockedFlyers =
-      movementType === 'fly' && !spec.ignoresUnits
+      movementType === 'fly' && !ignoresUnits(state, enemy)
         ? (flyBlocked ?? getFlyingUnitKeys(state))
         : undefined;
     path = aggroUnit
@@ -279,7 +285,7 @@ export function moveEnemyAlongPath(
   if (
     flyBlocked &&
     movementTypeOf(enemy) === 'fly' &&
-    !enemySpec(enemy).ignoresUnits &&
+    !ignoresUnits(sim.state, enemy) &&
     (next.gx !== enemy.gx || next.gy !== enemy.gy) &&
     flyBlocked.has(keyOf(next.gx, next.gy))
   ) {
@@ -319,7 +325,7 @@ function placeEnemy(
   }
 }
 
-/** Pushes an enemy away from a point. Water and trees stop ground enemies. */
+/** Pushes an enemy away from a point, unless water or trees are in the way. */
 export function knockbackEnemy(
   sim: SimContext,
   enemy: SimEnemy,
@@ -327,6 +333,7 @@ export function knockbackEnemy(
   fromY: number,
   strength = 1,
 ): void {
+  if (isTunnelling(enemy)) return;
   const dx = enemy.x - fromX;
   const dy = enemy.y - fromY;
   const dist = Math.hypot(dx, dy) || 1;

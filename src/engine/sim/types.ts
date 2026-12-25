@@ -176,6 +176,8 @@ export interface RunState {
 
   spawnQueue: SpawnEntry[];
   spawnQueueIndex: number;
+  /** True once the last enemies of a dragging wave run for the Core. */
+  isFinalRush: boolean;
   passiveHazardTimerMs: number;
   auraRegenTimerMs: number;
   supportTimerMs: number;

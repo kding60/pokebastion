@@ -3,9 +3,10 @@ import { GRID_COLS, GRID_ROWS } from '../../types';
 import type { GridPoint } from '../pathfinding';
 import { getEnemySpawnStats, isSpecialEnemy } from '../rules';
 import { initBoss } from './bosses';
-import { computeEnemyPath } from './enemies';
+import { FINAL_RUSH_AFTER_MS } from './constants';
+import { computeEnemyPath, invalidateEnemyPaths } from './enemies';
 import { tileCenterX, tileCenterY } from './geometry';
-import { currentWaveDef, nextUid } from './state';
+import { currentWaveDef, nextUid, setStatus } from './state';
 import { createDot } from './statuses';
 import type { SimContext, SimEnemy, SpawnEntry } from './types';
 
@@ -37,6 +38,23 @@ export function buildSpawnQueue(sim: SimContext): void {
 
   state.spawnQueue = queue.sort((a, b) => a.spawnAtMs - b.spawnAtMs);
   state.spawnQueueIndex = 0;
+  state.isFinalRush = false;
+}
+
+/** Ends stalemates: see `FINAL_RUSH_AFTER_MS`. */
+export function updateFinalRush(sim: SimContext): void {
+  const { state } = sim;
+  const lastSpawn = state.spawnQueue[state.spawnQueue.length - 1];
+  if (
+    state.isFinalRush ||
+    !lastSpawn ||
+    state.waveElapsedMs < lastSpawn.spawnAtMs + FINAL_RUSH_AFTER_MS
+  ) {
+    return;
+  }
+  state.isFinalRush = true;
+  invalidateEnemyPaths(state);
+  setStatus(sim, 'The last enemies ignore your team and rush the Core!');
 }
 
 export function processSpawnQueue(sim: SimContext): void {

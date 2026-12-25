@@ -74,6 +74,7 @@ export function createRunState(
     projectiles: [],
     spawnQueue: [],
     spawnQueueIndex: 0,
+    isFinalRush: false,
     passiveHazardTimerMs: 0,
     auraRegenTimerMs: 0,
     supportTimerMs: 0,

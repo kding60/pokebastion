@@ -29,6 +29,12 @@ export const EXTRA_BOLT_DELAY_MS = 100;
 export const PASSIVE_HAZARD_INTERVAL_MS = 9000;
 export const STATIONARY_MS = 500;
 export const ENEMY_REPATH_MS = 400;
+/**
+ * This long after the last spawn, the enemies left ignore units and run for
+ * the Core. Otherwise a ranged enemy and a healed or immune unit could trade
+ * shots forever.
+ */
+export const FINAL_RUSH_AFTER_MS = 45000;
 
 /** An enemy this close to the Core (Chebyshev tiles) counts as leaking. */
 export const LEAK_DISTANCE = 3;

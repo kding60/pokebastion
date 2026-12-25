@@ -12,7 +12,7 @@ import * as rewards from './rewards';
 import * as setup from './setupCommands';
 import * as shop from './shopCommands';
 import { buildRunSnapshot, type RunSnapshot } from './snapshot';
-import { processSpawnQueue } from './spawning';
+import { processSpawnQueue, updateFinalRush } from './spawning';
 import * as squad from './squadCommands';
 import { applyDifficulty, createRunState, setStatus } from './state';
 import * as structureCommands from './structureCommands';
@@ -93,6 +93,7 @@ export class RunSim implements SimContext {
 
     stepProjectiles(this, dtMs);
     processSpawnQueue(this);
+    updateFinalRush(this);
     stepHazards(this, dtMs);
     stepRegenAuras(this, dtMs);
     stepSupportStructures(this, dtMs);
