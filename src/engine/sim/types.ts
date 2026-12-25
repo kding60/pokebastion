@@ -4,6 +4,7 @@ import type {
   GamePhase,
   GridStructure,
   HazardKind,
+  ReserveMember,
   RewardOption,
   RunDifficulty,
   RunMetaReward,
@@ -170,7 +171,7 @@ export interface RunState {
   portals: SpawnPortal[];
 
   units: SimUnit[];
-  reserveIds: string[];
+  reserve: ReserveMember[];
   draftIds: string[];
   structures: SimStructure[];
   enemies: SimEnemy[];

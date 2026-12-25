@@ -119,11 +119,12 @@ export function renderEndgameModal(
   tally: RunTally,
 ): string {
   const won = snap.phase === 'VICTORY';
+  const lost = snap.coreHp > 0 ? 'Run abandoned' : 'Defeat: the Core fell';
   const difficulty = RUN_DIFFICULTY_BY_ID[snap.selectedDifficulty].name;
   return `
     <div class="modal-card dialog endgame-dialog ${won ? 'is-won' : 'is-lost'}" data-key="endgame" role="dialog" aria-modal="true" aria-labelledby="modal-title-endgame" tabindex="-1">
       <header class="endgame-head">
-        <h1 class="modal-title" id="modal-title-endgame">${won ? 'Victory: the Core stands' : 'Defeat: the Core fell'}</h1>
+        <h1 class="modal-title" id="modal-title-endgame">${won ? 'Victory: the Core stands' : lost}</h1>
         <p>${won ? `All ${snap.maxWaves} waves cleared` : `You reached wave ${snap.wave} of ${snap.maxWaves}`} on ${escapeHtml(difficulty)}, with ${snap.kills} ${snap.kills === 1 ? 'kill' : 'kills'}.</p>
       </header>
       <div class="endgame-body">

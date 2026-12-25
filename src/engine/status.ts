@@ -595,24 +595,22 @@ export function reactToHit(
     poisonStacks >= REACTION_TUNING.combustMinStacks
   ) {
     const kept = Math.floor(poisonStacks * Math.min(1, rules.combustKeep));
-    const consumed = poisonStacks - kept;
-    if (consumed > 0) {
-      const perStack = getStatusPower(state, 'poison') / poisonStacks;
-      removeStacks(state, 'poison', consumed);
-      result.combust = {
-        damage: Math.max(
-          1,
-          Math.round(
-            perStack *
-              consumed *
-              REACTION_TUNING.combustTiles *
-              (1 + rules.combustPct),
-          ),
+    const consumed = Math.max(1, poisonStacks - kept);
+    const perStack = getStatusPower(state, 'poison') / poisonStacks;
+    removeStacks(state, 'poison', consumed);
+    result.combust = {
+      damage: Math.max(
+        1,
+        Math.round(
+          perStack *
+            consumed *
+            REACTION_TUNING.combustTiles *
+            (1 + rules.combustPct),
         ),
-        radius: rules.combustRadius,
-        stacks: consumed,
-      };
-    }
+      ),
+      radius: rules.combustRadius,
+      stacks: consumed,
+    };
   }
   return result;
 }

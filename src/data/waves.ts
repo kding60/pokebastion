@@ -37,7 +37,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
     act: 1,
     hpMult: 1,
     title: 'Wave 2: Wall Breakers',
-    desc: 'Geodude and Machop tear through structures. Keep walls inside your attack range.',
+    desc: 'Geodude tear through structures. Keep walls inside your attack range.',
     spawns: [group('0074', 3, 3000), group('0066', 3, 2600, 1500)],
   },
   {

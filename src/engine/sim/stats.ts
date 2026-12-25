@@ -39,13 +39,21 @@ export function computeMaxHp(
   );
 }
 
-/** Refreshes max HP; gains also heal the unit, losses never knock it out. */
-export function recalcUnitMaxHp(sim: SimContext, unit: SimUnit): void {
+/**
+ * Refreshes max HP. Lasting gains (upgrades, specializations) also heal the
+ * unit by as much. Held items do not, or swapping them would be a free heal.
+ */
+export function recalcUnitMaxHp(
+  sim: SimContext,
+  unit: SimUnit,
+  { isLasting = true } = {},
+): void {
   const { data } = unit;
   const prevMax = data.maxHp;
   data.maxHp = computeMaxHp(sim, data.speciesId, data.branchId, data.heldItems);
   if (data.fainted) return;
-  data.hp = Math.min(data.maxHp, data.hp + Math.max(0, data.maxHp - prevMax));
+  const gain = isLasting ? Math.max(0, data.maxHp - prevMax) : 0;
+  data.hp = Math.min(data.maxHp, data.hp + gain);
 }
 
 /** Refreshes every max HP on the board after an upgrade or relic is gained. */

@@ -1,5 +1,5 @@
 import { ENEMY_SPECIES, POKEMON_SPECIES } from '../../data/pokemon';
-import { TILE_SIZE, type ActiveUnit } from '../../types';
+import { GRID_COLS, GRID_ROWS, TILE_SIZE, type ActiveUnit } from '../../types';
 import {
   computeBasicAttackDamage,
   computeStartingUlt,
@@ -9,6 +9,7 @@ import {
 } from '../combat';
 import { getUnitRules } from '../effects';
 import { getSpeciesKit } from '../kits';
+import type { GridPoint } from '../pathfinding';
 import { isInCircularRange } from '../rules';
 import { hasAnyStatus } from '../status';
 import { getSpeciesAttackType, getSpeciesTypes } from '../typeChart';
@@ -18,15 +19,23 @@ import { getEffects } from './effectState';
 import {
   chebyshevDist,
   coreDistance,
+  keyOf,
   tileCenterX,
   tileCenterY,
   vectorToPmdDir,
 } from './geometry';
 import { launchProjectile } from './projectiles';
-import { nextUid, passiveOf, potentialOf } from './state';
+import {
+  getStructureAt,
+  isBlockingWall,
+  isValidUnitTile,
+  nextUid,
+  passiveOf,
+  potentialOf,
+} from './state';
 import { computeLiveStats, computeMaxHp, getUnitRange } from './stats';
 import { applySlow, applyStun, inflictStatus } from './statuses';
-import type { SimContext, SimEnemy, SimUnit } from './types';
+import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
 import { castUltimate, findAutoUltTarget } from './ults';
 
 const CLEAVE_SPLASH = { dmgRatio: 0.2, radius: 1.5 };
@@ -201,6 +210,54 @@ export function stopAllUnitMovement(sim: SimContext): void {
     if (unit.movePath.length === 0 && !unit.moveTarget) continue;
     placeUnit(unit, unit.data.gx, unit.data.gy);
   }
+}
+
+/**
+ * After a fight: Pokémon may walk through walls and allies, and may be stopped
+ * or knocked out there. Moves everyone who cannot stay to the closest free
+ * tile. Those who stood their ground keep their place.
+ */
+export function settleUnits(sim: SimContext): void {
+  const { state } = sim;
+  const isPassingBy = (u: SimUnit): boolean =>
+    u.data.fainted || u.movePath.length > 0;
+  const byRight = [
+    ...state.units.filter((u) => !isPassingBy(u)),
+    ...state.units.filter(isPassingBy),
+  ];
+  stopAllUnitMovement(sim);
+  const taken = new Set<string>();
+  for (const unit of byRight) {
+    const { gx, gy, speciesId } = unit.data;
+    const structure = getStructureAt(state, gx, gy);
+    const isWalledIn = structure !== undefined && isBlockingWall(structure);
+    if (isWalledIn || taken.has(keyOf(gx, gy))) {
+      const free = findNearestUnitTile(state, gx, gy, speciesId);
+      if (free) placeUnit(unit, free.gx, free.gy);
+    }
+    taken.add(keyOf(unit.data.gx, unit.data.gy));
+  }
+}
+
+function findNearestUnitTile(
+  state: RunState,
+  fromGx: number,
+  fromGy: number,
+  speciesId: string,
+): GridPoint | null {
+  let best: GridPoint | null = null;
+  let bestDist = Infinity;
+  for (let gy = 0; gy < GRID_ROWS; gy++) {
+    for (let gx = 0; gx < GRID_COLS; gx++) {
+      const dist = Math.hypot(gx - fromGx, gy - fromGy);
+      if (dist >= bestDist || !isValidUnitTile(state, gx, gy, speciesId)) {
+        continue;
+      }
+      best = { gx, gy };
+      bestDist = dist;
+    }
+  }
+  return best;
 }
 
 // --- Targeting ---------------------------------------------------------------

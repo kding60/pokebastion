@@ -47,6 +47,30 @@
   font-size: 12px;
 }
 
+.portal-line {
+  color: var(--muted);
+  font-size: 12px;
+
+  b {
+    color: var(--text);
+  }
+}
+
+.sec-steps {
+  padding: 10px 12px;
+  border: 1px solid #2f5f96;
+  border-radius: 8px;
+  background: #10233a;
+  font-size: 12px;
+
+  ol {
+    display: grid;
+    gap: 6px;
+    padding-left: 16px;
+    list-style: decimal;
+  }
+}
+
 .intel-list {
   display: grid;
   gap: 2px;
@@ -484,6 +508,7 @@
   }
 
   #side-panel[data-drawer='wave'] .sec-wave,
+  #side-panel[data-drawer='wave'] .sec-steps,
   #side-panel[data-drawer='stats'] .sec-stats,
   #side-panel[data-drawer='build'] .sec-prep,
   #side-panel[data-drawer='shop'] .sec-prep {

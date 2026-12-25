@@ -1,9 +1,10 @@
 import { getEvolutionTargets } from '../../data/evolutions';
 import { POKEMON_SPECIES } from '../../data/pokemon';
-import type { TargetPriority } from '../../types';
+import type { ReserveMember, TargetPriority } from '../../types';
 import { computeStartingUlt } from '../combat';
 import type { GridPoint } from '../pathfinding';
 import {
+  canUnitEnterWater,
   getBranchCost,
   getHealCost,
   getPokemonReleaseRefund,
@@ -16,12 +17,13 @@ import { chebyshevDist } from './geometry';
 import {
   findUnit,
   isValidUnitTile,
+  nextUid,
   potentialOf,
   setStatus,
   speciesName,
 } from './state';
 import { computeMaxHp, recalcUnitMaxHp } from './stats';
-import type { RunState, SimContext } from './types';
+import type { RunState, SimContext, SimUnit } from './types';
 import { placeUnit, spawnUnit } from './units';
 
 function requirePrep(sim: SimContext, message: string): boolean {
@@ -128,10 +130,13 @@ export function evolveUnit(
     return false;
   }
   const hpRatio = data.hp / Math.max(1, data.maxHp);
+  const prevDefault = POKEMON_SPECIES[data.speciesId].ultAutoDefault;
   data.speciesId = targetSpeciesId;
   data.ultMax = target.ultMax;
   data.ult = Math.min(data.ult, target.ultMax);
-  data.autoUlt = target.ultAutoDefault;
+  if (prevDefault !== target.ultAutoDefault) {
+    data.autoUlt = target.ultAutoDefault;
+  }
   data.maxHp = computeMaxHp(
     sim,
     targetSpeciesId,
@@ -170,10 +175,43 @@ export function findDeployTile(
   return null;
 }
 
+/** Turns a unit into the given Pokémon, in the condition it was benched in. */
+function takeField(
+  sim: SimContext,
+  unit: SimUnit,
+  member: ReserveMember,
+): void {
+  const { data } = unit;
+  const { speciesId, branchId, hpRatio, fainted, ult } = member;
+  const spec = POKEMON_SPECIES[speciesId];
+  data.speciesId = speciesId;
+  data.branchId = branchId;
+  data.maxHp = computeMaxHp(sim, speciesId, branchId, data.heldItems);
+  data.fainted = fainted;
+  data.hp = fainted ? 0 : Math.max(1, Math.round(data.maxHp * hpRatio));
+  data.ultMax = spec.ultMax;
+  data.ult =
+    ult ?? computeStartingUlt(spec.ultMax, potentialOf(sim, speciesId));
+  data.autoUlt = spec.ultAutoDefault;
+  data.attackCooldownMs = 0;
+  data.hitCount = 0;
+}
+
+function benchMember({ state }: SimContext, { data }: SimUnit): ReserveMember {
+  return {
+    uid: nextUid(state, 'reserve'),
+    speciesId: data.speciesId,
+    branchId: data.branchId,
+    hpRatio: data.hp / Math.max(1, data.maxHp),
+    fainted: data.fainted,
+    ult: data.ult,
+  };
+}
+
 /** Returns the uid of the deployed unit, or null if it could not deploy. */
 export function deployReserve(
   sim: SimContext,
-  speciesId: string,
+  reserveUid: string,
 ): string | null {
   if (!requirePrep(sim, 'Deploying reserves is only allowed during Prep.')) {
     return null;
@@ -183,15 +221,17 @@ export function deployReserve(
     setStatus(sim, `Maximum ${MAX_ACTIVE_UNITS} deployed Pokémon reached.`);
     return null;
   }
-  const idx = state.reserveIds.indexOf(speciesId);
-  if (idx === -1) return null;
+  const member = state.reserve.find((r) => r.uid === reserveUid);
+  if (!member) return null;
+  const { speciesId } = member;
   const tile = findDeployTile(state, speciesId);
   if (!tile) {
     setStatus(sim, 'No open tile available to deploy.');
     return null;
   }
-  state.reserveIds.splice(idx, 1);
+  state.reserve = state.reserve.filter((r) => r !== member);
   const unit = spawnUnit(sim, speciesId, tile.gx, tile.gy);
+  takeField(sim, unit, member);
   setStatus(
     sim,
     `Deployed ${speciesName(speciesId)} (${state.units.length}/${MAX_ACTIVE_UNITS}).`,
@@ -199,38 +239,41 @@ export function deployReserve(
   return unit.data.uid;
 }
 
-/** Trades places with a benched species; items stay, specialization is lost. */
+/**
+ * Trades places with a benched Pokémon. Held items stay with the place on the
+ * board; HP, fainting, Ult charge and specialization go with the Pokémon.
+ */
 export function swapReserve(
   sim: SimContext,
   uid: string,
-  reserveSpeciesId: string,
+  reserveUid: string,
 ): boolean {
   if (!requirePrep(sim, 'Team swaps are only allowed during Prep.')) {
     return false;
   }
   const { state } = sim;
   const unit = findUnit(state, uid);
-  const idx = state.reserveIds.indexOf(reserveSpeciesId);
-  const spec = POKEMON_SPECIES[reserveSpeciesId];
-  if (!unit || idx === -1 || !spec) return false;
+  const idx = state.reserve.findIndex((r) => r.uid === reserveUid);
+  if (!unit || idx === -1) return false;
 
-  const { data } = unit;
-  const oldSpeciesId = data.speciesId;
-  state.reserveIds[idx] = oldSpeciesId;
-  data.speciesId = reserveSpeciesId;
-  data.branchId = null;
-  data.maxHp = computeMaxHp(sim, reserveSpeciesId, null, data.heldItems);
-  data.hp = data.maxHp;
-  data.ultMax = spec.ultMax;
-  data.ult = computeStartingUlt(
-    spec.ultMax,
-    potentialOf(sim, reserveSpeciesId),
-  );
-  data.autoUlt = spec.ultAutoDefault;
-  data.fainted = false;
-  data.attackCooldownMs = 0;
-  data.hitCount = 0;
-  setStatus(sim, `Swapped ${speciesName(oldSpeciesId)} for ${spec.name}.`);
+  const member = state.reserve[idx];
+  const newName = speciesName(member.speciesId);
+  const oldName = speciesName(unit.data.speciesId);
+  const { gx, gy } = unit.data;
+  if (
+    state.tiles[gy][gx] === 'water' &&
+    !canUnitEnterWater(member.speciesId, POKEMON_SPECIES[member.speciesId])
+  ) {
+    const dry = findDeployTile(state, member.speciesId);
+    if (!dry) {
+      setStatus(sim, `No open tile available for ${newName}.`);
+      return false;
+    }
+    placeUnit(unit, dry.gx, dry.gy);
+  }
+  state.reserve[idx] = benchMember(sim, unit);
+  takeField(sim, unit, member);
+  setStatus(sim, `Swapped ${oldName} for ${newName}.`);
   return true;
 }
 
@@ -257,15 +300,16 @@ export function releaseUnit(sim: SimContext, uid: string): boolean {
   return true;
 }
 
-export function releaseReserve(sim: SimContext, speciesId: string): boolean {
+export function releaseReserve(sim: SimContext, reserveUid: string): boolean {
   if (!requirePrep(sim, 'Pokémon can only be released during Prep.')) {
     return false;
   }
   const { state } = sim;
-  const idx = state.reserveIds.indexOf(speciesId);
-  if (idx === -1) return false;
-  state.reserveIds.splice(idx, 1);
-  const refund = getPokemonReleaseRefund(speciesId);
+  const member = state.reserve.find((r) => r.uid === reserveUid);
+  if (!member) return false;
+  const { speciesId, branchId } = member;
+  state.reserve = state.reserve.filter((r) => r !== member);
+  const refund = getPokemonReleaseRefund(speciesId, branchId);
   state.gold += refund;
   setStatus(
     sim,

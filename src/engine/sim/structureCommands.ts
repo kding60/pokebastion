@@ -98,8 +98,9 @@ export function sellStructure(sim: SimContext, uid: string): boolean {
   const { state } = sim;
   const struct = findStructure(state, uid);
   if (!struct) return false;
-  const { kind } = struct.data;
-  const refund = getSellRefund(kind, state.artifacts);
+  const { kind, hp, maxHp, ruined } = struct.data;
+  const hpRatio = ruined ? 0 : hp / Math.max(1, maxHp);
+  const refund = getSellRefund(kind, state.artifacts, hpRatio);
   state.gold += refund;
   removeStructure(sim, struct);
   sim.emit({ type: 'structure-sold', structureUid: uid, kind });

@@ -57,6 +57,7 @@ import {
   StructureViews,
 } from './battle/BoardViews';
 import { BossTelegraphs } from './battle/BossTelegraphs';
+import { ensureSpeciesSpritesLoaded } from './BootScene';
 import { CameraController } from './battle/CameraController';
 import { E2E_FAST_WAVES } from './battle/e2eWaves';
 import { EffectsLayer } from './battle/EffectsLayer';
@@ -87,6 +88,8 @@ const SLOW_MO_SCALE = 0.35;
 const COMBAT_SNAPSHOT_INTERVAL_MS = 100;
 const ULT_AIM_REFRESH_MS = 100;
 const CORE_FLASH_MS = 90;
+/** Slow motion after picking a Pokémon ends by itself, in real time. */
+const SELECT_SLOW_MO_MS = 4000;
 
 /** `?seed=` makes the whole run repeatable. */
 function createRunRng(): () => number {
@@ -110,6 +113,7 @@ export class BattleScene extends Phaser.Scene {
   private speedMult: 1 | 2 = 1;
   private paused = false;
   private slowMo = false;
+  private slowMoLeftMs = 0;
 
   private stepAccumulatorMs = 0;
   private boardDirty = false;
@@ -117,6 +121,10 @@ export class BattleScene extends Phaser.Scene {
   private snapshotCooldownMs = 0;
   private ultAimRefreshMs = 0;
 
+  /** Whether the pointer went down on the board and not on the HUD. */
+  private isPressOnBoard = false;
+  /** The last "now click a tile" message; it goes when its pick goes. */
+  private promptMessage = '';
   private lastPointer: { x: number; y: number } | null = null;
   private readonly pointerWorld = new Phaser.Math.Vector2();
 
@@ -184,7 +192,9 @@ export class BattleScene extends Phaser.Scene {
     this.highlights = new Highlights(this, (unit) =>
       this.unitViews.getPosition(unit),
     );
-    this.hoverReadout = new HoverReadout(this);
+    this.hoverReadout = new HoverReadout((label) =>
+      this.game.events.emit('hover-readout', label),
+    );
     this.presenter = new SimEventPresenter(
       this.fx,
       this.sfx,
@@ -196,13 +206,12 @@ export class BattleScene extends Phaser.Scene {
     this.cameraController = new CameraController(this, () =>
       this.isCameraInputAllowed(),
     );
-    this.scale.on('resize', (gameSize: Phaser.Structs.Size) =>
-      this.hoverReadout.setBottom(gameSize.height),
-    );
     this.input.mouse?.disableContextMenu();
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerdown', this.handlePointerDown, this);
     this.input.on('pointerup', this.handlePointerUp, this);
+    this.input.on('pointerupoutside', this.handlePointerUpOutside, this);
+    this.input.on('gameout', this.handlePointerLeave, this);
 
     this.restartRun();
   }
@@ -223,6 +232,7 @@ export class BattleScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const frameMs = Math.min(delta, MAX_FRAME_MS);
     this.cameraController.update(frameMs);
+    this.updateSlowMo(frameMs);
     const timeScale = this.syncTimeScale();
 
     const simDeltaMs = this.phase === 'COMBAT' ? frameMs * timeScale : 0;
@@ -235,6 +245,15 @@ export class BattleScene extends Phaser.Scene {
     }
     if (this.boardDirty) this.refreshBoard();
     this.emitCombatSnapshot(frameMs);
+  }
+
+  /** Aiming an Ult stays slow; a mere selection only for a few seconds. */
+  private updateSlowMo(frameMs: number): void {
+    if (!this.slowMo || this.paused || this.selection.aimingUltUnitUid) return;
+    this.slowMoLeftMs -= frameMs;
+    if (this.slowMoLeftMs > 0) return;
+    this.slowMo = false;
+    this.emitSnapshot();
   }
 
   private syncTimeScale(): number {
@@ -374,7 +393,18 @@ export class BattleScene extends Phaser.Scene {
   /** Redraws everything derived from the selection, then tells the HUD. */
   private refresh(): void {
     this.refreshBoard();
+    this.dropStalePrompt();
+    this.preloadRewardSprites();
     this.emitSnapshot();
+  }
+
+  /** Fetches what a reward may put on the board while the player decides. */
+  private preloadRewardSprites(): void {
+    if (this.phase !== 'REWARD') return;
+    for (const { speciesId, targetSpeciesId } of this.sim.state.rewardChoices) {
+      const id = targetSpeciesId ?? speciesId;
+      if (id) ensureSpeciesSpritesLoaded(this, id);
+    }
   }
 
   private refreshBoard(): void {
@@ -388,6 +418,9 @@ export class BattleScene extends Phaser.Scene {
     if (!findStructure(sim.state, selection.movingStructureUid)) {
       selection.movingStructureUid = null;
     }
+    // A command may have changed what is under a resting pointer.
+    const pointer = this.getPointerWorld();
+    if (pointer) this.updateHover(pointer.x, pointer.y);
     this.pathPreview.refresh(sim.state, selection);
     this.refreshOverlays();
   }
@@ -416,6 +449,22 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** Tells the player what to click next, for as long as the pick lasts. */
+  private prompt(message: string): void {
+    this.promptMessage = message;
+    this.say(message);
+  }
+
+  private dropStalePrompt(): void {
+    const { unitUid, movingStructureUid, aimingUltUnitUid } = this.selection;
+    if (!this.promptMessage || unitUid || movingStructureUid) return;
+    if (aimingUltUnitUid) return;
+    if (this.sim.state.statusMessage === this.promptMessage) {
+      setStatus(this.sim, '');
+    }
+    this.promptMessage = '';
+  }
+
   private say(message: string): void {
     setStatus(this.sim, message);
     this.emitSnapshot();
@@ -427,6 +476,7 @@ export class BattleScene extends Phaser.Scene {
       ...this.sim.snapshot(),
       speedMult: this.speedMult,
       paused: this.paused,
+      slowMo: this.slowMo && this.phase === 'COMBAT',
       muted: this.sfx.isMuted(),
       screenShakeEnabled: this.fx.shakeEnabled,
       selectedTool: selection.tool,
@@ -457,7 +507,7 @@ export class BattleScene extends Phaser.Scene {
 
   public cancelAction(): void {
     clearPicks(this.selection);
-    this.resetTimeControls();
+    this.slowMo = false;
     this.syncTimeScale();
     this.refresh();
   }
@@ -477,6 +527,7 @@ export class BattleScene extends Phaser.Scene {
     if (unit) selection.unitUid = unit.data.uid;
     else selection.tool = tool;
     this.slowMo = isInCombat && unit !== undefined;
+    this.slowMoLeftMs = SELECT_SLOW_MO_MS;
     this.refresh();
   }
 
@@ -487,8 +538,10 @@ export class BattleScene extends Phaser.Scene {
     this.say(this.paused ? 'Combat paused.' : 'Combat resumed.');
   }
 
+  /** During slow motion this only goes back to the chosen speed. */
   public toggleSpeed(): void {
-    this.speedMult = this.speedMult === 1 ? 2 : 1;
+    if (this.slowMo) this.slowMo = false;
+    else this.speedMult = this.speedMult === 1 ? 2 : 1;
     this.sfx.play('ui_click', 0);
     this.emitSnapshot();
   }
@@ -539,6 +592,11 @@ export class BattleScene extends Phaser.Scene {
 
   public returnToHome(): void {
     this.restartRun();
+  }
+
+  /** Ends the run as a defeat, with its rewards. */
+  public abandonRun(): void {
+    if (this.sim.abandonRun()) this.leaveCombat();
   }
 
   public toggleDraftSpecies(speciesId: string): void {
@@ -642,8 +700,8 @@ export class BattleScene extends Phaser.Scene {
     this.run(this.sim.specializeUnit(uid, branchId));
   }
 
-  public deployReserve(speciesId: string): void {
-    const uid = this.sim.deployReserve(speciesId);
+  public deployReserve(reserveUid: string): void {
+    const uid = this.sim.deployReserve(reserveUid);
     if (uid) {
       clearPicks(this.selection);
       this.selection.unitUid = uid;
@@ -651,16 +709,16 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
-  public swapReserve(activeUid: string, reserveSpeciesId: string): void {
-    this.run(this.sim.swapReserve(activeUid, reserveSpeciesId));
+  public swapReserve(activeUid: string, reserveUid: string): void {
+    this.run(this.sim.swapReserve(activeUid, reserveUid));
   }
 
   public releaseUnit(uid: string): void {
     this.run(this.sim.releaseUnit(uid), 'ui_click');
   }
 
-  public releaseReserve(speciesId: string): void {
-    this.run(this.sim.releaseReserve(speciesId), 'ui_click');
+  public releaseReserve(reserveUid: string): void {
+    this.run(this.sim.releaseReserve(reserveUid), 'ui_click');
   }
 
   public buyHeldItem(itemId: string): void {
@@ -722,7 +780,7 @@ export class BattleScene extends Phaser.Scene {
     this.selection.aimingUltUnitUid = uid;
     this.slowMo = true;
     this.refreshBoard();
-    this.say(
+    this.prompt(
       `Click a tile to cast ${POKEMON_SPECIES[unit.data.speciesId].ultName} (Right-click to cancel).`,
     );
   }
@@ -772,6 +830,13 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /** Where the pointer rests on the board, or null while it is elsewhere. */
+  private getPointerWorld(): Phaser.Math.Vector2 | null {
+    if (!this.lastPointer) return null;
+    const { x, y } = this.lastPointer;
+    return this.cameras.main.getWorldPoint(x, y, this.pointerWorld);
+  }
+
   /** Updates the hover from a world position. Returns whether it changed. */
   private updateHover(x: number, y: number): boolean {
     const { selection } = this;
@@ -817,13 +882,9 @@ export class BattleScene extends Phaser.Scene {
         this.highlights.refresh(this.sim, selection);
       }
     }
-    if (!this.lastPointer) return;
     if (!isCameraMoved && this.phase !== 'COMBAT') return;
-    const world = this.cameras.main.getWorldPoint(
-      this.lastPointer.x,
-      this.lastPointer.y,
-      this.pointerWorld,
-    );
+    const world = this.getPointerWorld();
+    if (!world) return;
     this.applyHover(world.x, world.y);
     this.hoverReadout.refresh(this.sim, selection);
   }
@@ -834,14 +895,29 @@ export class BattleScene extends Phaser.Scene {
     this.applyHover(pointer.worldX, pointer.worldY);
   }
 
+  /** The pointer moved onto the HUD or out of the window. */
+  private handlePointerLeave(): void {
+    this.lastPointer = null;
+    clearHover(this.selection);
+    this.refreshBoard();
+  }
+
+  private handlePointerUpOutside(): void {
+    this.isPressOnBoard = false;
+    this.cameraController.endDrag();
+  }
+
   private handlePointerDown(pointer: Phaser.Input.Pointer): void {
+    this.isPressOnBoard = true;
     if (pointer.rightButtonDown()) this.handleRightClick(pointer);
     else this.cameraController.beginDrag(pointer);
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
     const wasDragging = this.cameraController.endDrag();
-    if (wasDragging || pointer.rightButtonReleased()) return;
+    const isClick = this.isPressOnBoard && !wasDragging;
+    this.isPressOnBoard = false;
+    if (!isClick || pointer.rightButtonReleased()) return;
     if (!isInWorld(pointer.worldX, pointer.worldY)) return;
     if (this.phase !== 'PREP' && this.phase !== 'COMBAT') return;
 
@@ -904,7 +980,7 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       this.selectUnit(unit.data.uid);
-      this.say(
+      this.prompt(
         `Selected ${speciesName(unit.data.speciesId)}. Click an empty tile to move (0 AP in Prep).`,
       );
       return;
@@ -943,7 +1019,7 @@ export class BattleScene extends Phaser.Scene {
     this.selection.movingStructureUid = data.uid;
     this.selection.structureUid = data.uid;
     this.refreshBoard();
-    this.say(
+    this.prompt(
       `Moving ${STRUCTURE_SPECS[data.kind].name}. Click an empty tile (Esc / Right-Click to cancel).`,
     );
   }
@@ -984,7 +1060,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     selection.aimingUltUnitUid = null;
-    this.resetTimeControls();
+    this.slowMo = false;
     this.refresh();
   }
 }

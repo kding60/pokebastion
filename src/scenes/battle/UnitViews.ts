@@ -35,7 +35,8 @@ class UnitView {
     const { x, y } = unit;
     this.fromX = x;
     this.fromY = y;
-    this.sprite = scene.add.sprite(x, y, `pmd:${unit.data.speciesId}:Idle`);
+    // Hidden until its sheet is there; `changeSpecies` loads and shows it.
+    this.sprite = scene.add.sprite(x, y, '__DEFAULT').setVisible(false);
     this.hpBarBg = scene.add
       .rectangle(x, y - 22, 36, 6, 0x0f172a, 0.85)
       .setDepth(7);
@@ -44,7 +45,7 @@ class UnitView {
       .setOrigin(0, 0.5)
       .setDepth(7);
     this.ultBarFill = scene.add
-      .rectangle(x, y, 0, 2, 0xfbbf24, 1)
+      .rectangle(x, y, 0, 2, 0xbc8cff, 1)
       .setOrigin(0, 0.5)
       .setDepth(7);
     this.shieldBar = scene.add
@@ -145,7 +146,7 @@ class UnitView {
     this.isAttacking = false;
     ensureSpeciesSpritesLoaded(this.scene, speciesId, () => {
       if (this.sprite.active && this.speciesId === speciesId) {
-        this.sprite.setTexture(`pmd:${speciesId}:Idle`);
+        this.sprite.setTexture(`pmd:${speciesId}:Idle`).setVisible(true);
       }
     });
   }

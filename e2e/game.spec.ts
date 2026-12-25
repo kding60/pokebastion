@@ -103,6 +103,11 @@ test.describe('PokéBastion TD', () => {
     await expect(page.locator('.active-mode-bar')).toHaveCount(0);
     expect(await readGold(page)).toBeLessThan(goldBefore);
 
+    // The board says what is under the pointer, inside the view
+    const readout = page.locator('#hover-readout');
+    await expect(readout).toContainText('Barricade');
+    await expect(readout).toBeInViewport({ ratio: 1 });
+
     // Left click picks it up, right click opens its popover
     await clickTile(page, 6, 5);
     await expect(page.locator('.active-mode-bar')).toContainText('Moving');
@@ -155,6 +160,7 @@ test.describe('PokéBastion TD', () => {
     await page.locator('[data-action="specialize-unit"]').first().click();
     await expect(page.locator('.branch-card.is-chosen')).toHaveCount(1);
     await page.locator('[data-action="release-unit"]').click();
+    await page.locator('[data-action="confirm-yes"]').click();
     await expect(page.locator('.unit-dialog')).toHaveCount(0);
     await expect(
       page.locator('#bottom-bar [data-action="select-unit"]'),
@@ -285,7 +291,10 @@ test.describe('PokéBastion TD', () => {
 
     // Leaving the run keeps the save across a reload
     await page.locator('[data-action="toggle-menu"]').click();
-    await page.locator('[data-action="back-home"]').click();
+    await page.locator('[data-action="ask-abandon"]').click();
+    await page.locator('[data-action="confirm-yes"]').click();
+    await expect(page.locator('.endgame-dialog')).toContainText('abandoned');
+    await page.locator('[data-action="restart-run"]').click();
     await expect(page.locator('[data-action="home-play"]')).toBeVisible();
     const readSave = (): Promise<string | null> =>
       page.evaluate(() => window.localStorage.getItem('pokebastion:save_v1'));
@@ -338,7 +347,7 @@ test.describe('PokéBastion TD', () => {
       window.__battleScene.getSnapshot(),
     );
     expect(recruited.activeUnits.map((u) => u.speciesId)).toContain('0025');
-    expect(recruited.reserveIds).not.toContain('0025');
+    expect(recruited.reserve).toEqual([]);
 
     await page.locator('#side-panel .btn-wave').click();
     await expectPhase(page, 'COMBAT');
@@ -346,7 +355,13 @@ test.describe('PokéBastion TD', () => {
       page.evaluate(
         () => window.__battleScene.getSnapshot().waveElapsedMs ?? 0,
       );
+    // Space pauses even when a clicked button still has the focus, and
+    // cancelling an action does not resume
+    await page.locator('[data-action="switch-stat-tab"]').first().click();
     await page.keyboard.press('Space');
+    await expect(pause).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.paused-label')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(pause).toHaveAttribute('aria-pressed', 'true');
     const frozen = await elapsed();
     await page.waitForTimeout(300);
@@ -354,11 +369,13 @@ test.describe('PokéBastion TD', () => {
     await pause.click();
     await expect.poll(elapsed).toBeGreaterThan(frozen);
 
-    // The guide holds the fight and lets go again
-    await page.locator('[data-action="open-guide"]').click();
-    await expect(pause).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('Escape');
-    await expect(pause).toHaveAttribute('aria-pressed', 'false');
+    // The guide and the unit card hold the fight and let go again
+    for (const action of ['open-guide', 'expand-unit']) {
+      await page.locator(`[data-action="${action}"]`).first().click();
+      await expect(pause).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(pause).toHaveAttribute('aria-pressed', 'false');
+    }
 
     expect(errors).toEqual([]);
   });

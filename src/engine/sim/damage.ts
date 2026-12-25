@@ -138,7 +138,10 @@ export function healUnit(
   return healed;
 }
 
-/** Charges the ult. Pass `raw` to skip charge-rate bonuses (Tempo Shrine). */
+/**
+ * Charges the ult. Pass `raw` to skip charge-rate bonuses (Tempo Shrine and
+ * the fixed amounts that effects give).
+ */
 export function addUlt(
   sim: SimContext,
   unit: SimUnit,
@@ -153,6 +156,7 @@ export function addUlt(
       data.speciesId,
       sim.state.upgrades,
       sim.state.artifacts,
+      data.heldItems,
     );
     if (
       hasPassiveNearby(sim, 'Tactician', data.gx, data.gy, 'aura', data.uid)
@@ -289,6 +293,7 @@ function faintUnit(sim: SimContext, unit: SimUnit): void {
   unit.data.hp = 0;
   unit.movePath = [];
   unit.moveTarget = null;
+  unit.move = null;
   unit.cursedByUid = null;
   sim.emit({
     type: 'unit-fainted',

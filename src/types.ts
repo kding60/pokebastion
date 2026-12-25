@@ -1,4 +1,5 @@
 import type { BuildEffect } from './engine/effectTypes';
+import type { PortalSide } from './engine/pathfinding';
 
 export const GRID_COLS = 28;
 export const GRID_ROWS = 18;
@@ -329,6 +330,18 @@ export interface RewardOption {
   itemId?: string;
 }
 
+/** A benched Pokémon. It comes back in the condition it left the board in. */
+export interface ReserveMember {
+  uid: string;
+  speciesId: string;
+  branchId: string | null;
+  /** HP left, from 0 to 1. */
+  hpRatio: number;
+  fainted: boolean;
+  /** Ult charge; undefined for a Pokémon that has never been deployed. */
+  ult?: number;
+}
+
 export interface GameSnapshot {
   phase: GamePhase;
   wave: number;
@@ -342,6 +355,8 @@ export interface GameSnapshot {
   kills: number;
   speedMult: 1 | 2;
   paused: boolean;
+  /** Combat runs slowly while the player gives an order. */
+  slowMo: boolean;
   muted: boolean;
   screenShakeEnabled: boolean;
   selectedTool: StructureKind | null;
@@ -350,7 +365,7 @@ export interface GameSnapshot {
   selectedStructureUid: string | null;
   aimingUltUnitUid: string | null;
   activeUnits: ActiveUnit[];
-  reserveIds: string[];
+  reserve: ReserveMember[];
   draftIds: string[];
   unlockedIds: string[];
   selectedMapId: string;
@@ -365,6 +380,8 @@ export interface GameSnapshot {
   lastRunReward?: RunMetaReward | null;
   /** Enemies of the running wave that have not spawned yet, by species. */
   pendingSpawns?: Array<{ speciesId: string; count: number }>;
+  /** Where enemies come in; `closing` ones are gone after this wave. */
+  portals: Array<{ id: string; side: PortalSide; closing: boolean }>;
   structures: GridStructure[];
   artifacts: string[];
   upgrades: string[];

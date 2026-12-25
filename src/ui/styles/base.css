@@ -112,6 +112,14 @@ a {
   outline: none;
 }
 
+/* Dragging and double-clicking belong to the game, not to text. */
+#app,
+#hud-notices,
+#map-popover,
+#modal-root {
+  user-select: none;
+}
+
 canvas {
   display: block;
   image-rendering: pixelated;

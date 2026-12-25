@@ -3,11 +3,13 @@ import { DRAFT_BUDGET, getShopRerollCost } from '../rules';
 import { buildPokemonProgressMap, getUnlockedIds } from '../save';
 import { computeLiveStats } from './stats';
 import type { RunState, SimContext, SimUnit } from './types';
+import { getClosingPortal } from './wave';
 
 /** Snapshot fields that belong to the UI session rather than to the run. */
 export type UiSnapshotKeys =
   | 'speedMult'
   | 'paused'
+  | 'slowMo'
   | 'muted'
   | 'screenShakeEnabled'
   | 'selectedTool'
@@ -45,6 +47,7 @@ function countPendingSpawns(state: RunState): GameSnapshot['pendingSpawns'] {
 
 export function buildRunSnapshot(sim: SimContext): RunSnapshot {
   const { state, save } = sim;
+  const closingId = getClosingPortal(state)?.id;
   return {
     phase: state.phase,
     wave: state.wave,
@@ -57,7 +60,7 @@ export function buildRunSnapshot(sim: SimContext): RunSnapshot {
     maxAp: state.maxAp,
     kills: state.kills,
     activeUnits: state.units.map((u) => snapshotUnit(sim, u)),
-    reserveIds: [...state.reserveIds],
+    reserve: state.reserve.map((r) => ({ ...r })),
     draftIds: [...state.draftIds],
     unlockedIds: getUnlockedIds(save),
     selectedMapId: state.mapId,
@@ -69,6 +72,11 @@ export function buildRunSnapshot(sim: SimContext): RunSnapshot {
     shopRerollCost: getShopRerollCost(state.shopRerollsUsed, state.wave),
     lastRunReward: state.lastRunReward,
     pendingSpawns: countPendingSpawns(state),
+    portals: state.portals.map(({ id, side }) => ({
+      id,
+      side,
+      closing: id === closingId,
+    })),
     structures: state.structures.map((s) => ({ ...s.data })),
     artifacts: [...state.artifacts],
     upgrades: [...state.upgrades],

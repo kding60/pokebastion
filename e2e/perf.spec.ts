@@ -45,7 +45,9 @@ test.describe('PokéBastion TD — Performance & Memory Budgets', () => {
       expect(metrics.maxFrameDeltaMs).toBeLessThan(500);
 
       await page.locator('[data-action="toggle-menu"]').click();
-      await page.locator('[data-action="back-home"]').click();
+      await page.locator('[data-action="ask-abandon"]').click();
+      await page.locator('[data-action="confirm-yes"]').click();
+      await page.locator('[data-action="restart-run"]').click();
       await expect(page.locator('[data-action="home-play"]')).toBeVisible();
     };
 

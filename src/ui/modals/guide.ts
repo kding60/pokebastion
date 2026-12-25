@@ -17,10 +17,10 @@ import { renderDialog } from './dialog';
 export type GuideTab = 'statuses' | 'builds' | 'types' | 'basics';
 
 export const GUIDE_TABS: Record<GuideTab, string> = {
+  basics: 'Basics',
   statuses: 'Statuses and reactions',
   builds: 'Builds',
   types: 'Type chart',
-  basics: 'Basics',
 };
 
 function renderEntry(id: GlossaryId): string {
@@ -55,7 +55,7 @@ const BASICS: ReadonlyArray<[string, string]> = [
   ],
   [
     'Prep',
-    'Build walls and traps, shop, specialise and place your Pokémon. Nothing moves until you start the wave.',
+    'Build walls and traps, shop, specialise and place your Pokémon. Moving is free, and nothing happens until you start the wave.',
   ],
   [
     'Combat',
@@ -63,7 +63,7 @@ const BASICS: ReadonlyArray<[string, string]> = [
   ],
   [
     'Ultimates',
-    'Attacks fill the purple bar. When it is full, use the ultimate from the party bar or let it fire on its own.',
+    'Attacks fill the purple bar. When it is full, use the ultimate from the party bar or let it fire on its own. Cards that give charge can fill at most half the bar between two ultimates.',
   ],
   [
     'Rewards',

@@ -216,8 +216,15 @@
 }
 
 .btn-speed {
-  min-width: 38px;
+  min-width: 42px;
   padding: 0 6px;
+
+  &.is-slow {
+    border-color: var(--accent);
+    background: #17304f;
+    color: #a9d1ff;
+    font-size: 12px;
+  }
 }
 
 .menu-wrap {
@@ -573,7 +580,19 @@
   background: #10233a;
   box-shadow: var(--shadow);
   font-weight: 600;
-  pointer-events: auto;
+
+  /* The bar covers tiles, so only its buttons take clicks. */
+  .btn {
+    pointer-events: auto;
+  }
+
+  small {
+    display: block;
+    max-width: 420px;
+    color: #c5cfda;
+    font-size: 12px;
+    font-weight: 400;
+  }
 
   &.is-ult {
     border-color: var(--purple);
@@ -584,6 +603,22 @@
     color: var(--muted);
     font: inherit;
     font-weight: 400;
+  }
+}
+
+.paused-label {
+  padding: 4px 16px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: #2b240c;
+  box-shadow: var(--shadow);
+  color: var(--gold);
+  font-size: 15px;
+  font-weight: 700;
+
+  /* A dialog in the middle of the screen says as much. */
+  [data-layout='dialog'] ~ #hud-notices & {
+    display: none;
   }
 }
 
@@ -640,6 +675,26 @@
   from {
     opacity: 0;
     transform: translateY(-10px);
+  }
+}
+
+/* What the pointer is over, just above the party bar. */
+#hover-readout {
+  position: absolute;
+  left: var(--inset-left);
+  bottom: calc(var(--inset-bottom) + var(--roster-h) + 12px);
+  z-index: 15;
+  max-width: calc(100% - var(--side-w) - 16px);
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgb(13 17 23 / 0.9);
+  font-size: 12px;
+  white-space: pre-wrap;
+  pointer-events: none;
+
+  #app:not(.in-game) & {
+    display: none;
   }
 }
 
