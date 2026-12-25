@@ -15,6 +15,7 @@ import {
 import { getSpeciesKit } from '../kits';
 import { getEffectiveStructureMaxHp } from '../rules';
 import { STATIONARY_MS } from './constants';
+import { getEffects, type BaseStats } from './effectState';
 import { chebyshevDist } from './geometry';
 import type { LiveStats } from './hooks';
 import { getStructureAt, passiveOf, potentialOf, speciesName } from './state';
@@ -153,6 +154,45 @@ function collectAuras(sim: SimContext, unit: SimUnit): AuraTotals {
 
 const pct = (ratio: number): number => Math.round(ratio * 100);
 
+/** Species, branch, items, upgrades and Potential, before anything situational. */
+function getBaseStats(sim: SimContext, { data }: SimUnit): BaseStats {
+  const { baseStats } = getEffects(sim);
+  const { uid, speciesId, branchId, heldItems } = data;
+  const { upgrades } = sim.state;
+  const potential = potentialOf(sim, speciesId);
+  const known = baseStats.get(uid);
+  if (known?.potential === potential) return known;
+  const stats: BaseStats = {
+    potential,
+    atk: computeUnitAtk(
+      speciesId,
+      upgrades,
+      false,
+      branchId,
+      heldItems,
+      potential,
+    ),
+    def: computeUnitDef(speciesId, branchId, heldItems, upgrades, potential),
+    range: computeUnitRange(
+      speciesId,
+      branchId,
+      upgrades,
+      potential,
+      undefined,
+      heldItems,
+    ),
+    attackIntervalMs: computeUnitAttackIntervalMs(
+      speciesId,
+      branchId,
+      heldItems,
+      upgrades,
+      potential,
+    ),
+  };
+  baseStats.set(uid, stats);
+  return stats;
+}
+
 /**
  * Stats of a unit on the board right now: species, upgrades, items, auras,
  * position and hooks. Pass `badges` to also collect what is affecting it.
@@ -164,42 +204,9 @@ export function computeLiveStats(
 ): LiveStats {
   const { data } = unit;
   const { state } = sim;
-  const { upgrades } = state;
   const kit = getSpeciesKit(data.speciesId);
-  const potential = potentialOf(sim, data.speciesId);
-
-  const stats: LiveStats = {
-    atk: computeUnitAtk(
-      data.speciesId,
-      upgrades,
-      false,
-      data.branchId,
-      data.heldItems,
-      potential,
-    ),
-    def: computeUnitDef(
-      data.speciesId,
-      data.branchId,
-      data.heldItems,
-      upgrades,
-      potential,
-    ),
-    range: computeUnitRange(
-      data.speciesId,
-      data.branchId,
-      upgrades,
-      potential,
-      undefined,
-      data.heldItems,
-    ),
-    attackIntervalMs: computeUnitAttackIntervalMs(
-      data.speciesId,
-      data.branchId,
-      data.heldItems,
-      upgrades,
-      potential,
-    ),
-  };
+  const { atk, def, range, attackIntervalMs } = getBaseStats(sim, unit);
+  const stats: LiveStats = { atk, def, range, attackIntervalMs };
 
   if (data.fainted) {
     badges?.push({
@@ -408,7 +415,9 @@ function pushSituationBadges(
 
 /** Range alone, for targeting checks and previews. */
 export function getUnitRange(sim: SimContext, unit: SimUnit): number {
-  return computeLiveStats(sim, unit).range;
+  const { range } = getBaseStats(sim, unit);
+  if (unit.data.fainted) return range;
+  return sim.hooks.modifyUnitRange(sim, unit, range);
 }
 
 /** True when a living ally other than `unit` with the passive is in reach. */

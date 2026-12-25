@@ -1,6 +1,7 @@
 import { STRUCTURE_SPECS } from '../../data/pokemon';
 import type { UnitStatusBadge } from '../../types';
 import {
+  getRangeBonus,
   getStatMods,
   resolveAllyDamage,
   resolveEvent,
@@ -215,6 +216,11 @@ function modifyUnitStats(
 
 export const EFFECT_HOOKS: SimHooks = {
   modifyUnitStats,
+  modifyUnitRange: (sim, unit, range) => {
+    const { team } = getEffects(sim);
+    if (!team.hasRangeMods) return range;
+    return range + getRangeBonus(team, unit.data.uid, viewBoard(sim));
+  },
   modifyDamage,
   modifyUnitDamage: guardUnit,
   modifyStructureDamage: guardStructure,

@@ -255,7 +255,7 @@ function isCoreCell(gx: number, gy: number): boolean {
   );
 }
 
-function minCoreDist(gx: number, gy: number): number {
+function computeMinCoreDist(gx: number, gy: number): number {
   let best = Infinity;
   for (const c of CORE_CELLS) {
     const dx = Math.abs(gx - c.gx);
@@ -264,6 +264,15 @@ function minCoreDist(gx: number, gy: number): number {
     if (d < best) best = d;
   }
   return best;
+}
+
+const CORE_DIST = Float64Array.from({ length: GRID_COLS * GRID_ROWS }, (_, i) =>
+  computeMinCoreDist(i % GRID_COLS, Math.floor(i / GRID_COLS)),
+);
+
+/** Only for tiles on the grid. */
+function minCoreDist(gx: number, gy: number): number {
+  return CORE_DIST[gy * GRID_COLS + gx];
 }
 
 /**
@@ -339,6 +348,13 @@ function isUnitPassable(
   return true;
 }
 
+// Working memory of `runAStar`, reused because enemies look for a path often.
+// Searches never overlap: nothing it calls starts another one.
+const gScore = new Float64Array(GRID_COLS * GRID_ROWS);
+const fScore = new Float64Array(GRID_COLS * GRID_ROWS);
+const cameFrom = new Int32Array(GRID_COLS * GRID_ROWS);
+const closed = new Uint8Array(GRID_COLS * GRID_ROWS);
+
 function runAStar(
   start: GridPoint,
   canStep: (gx: number, gy: number) => boolean,
@@ -354,11 +370,10 @@ function runAStar(
   const dxStart = start.gx - refPoint.gx;
   const dyStart = start.gy - refPoint.gy;
 
-  const totalCells = GRID_COLS * GRID_ROWS;
-  const gScore = new Float64Array(totalCells).fill(Infinity);
-  const fScore = new Float64Array(totalCells).fill(Infinity);
-  const cameFrom = new Int32Array(totalCells).fill(-1);
-  const closed = new Uint8Array(totalCells);
+  gScore.fill(Infinity);
+  fScore.fill(Infinity);
+  cameFrom.fill(-1);
+  closed.fill(0);
 
   const startIdx = start.gy * GRID_COLS + start.gx;
 
