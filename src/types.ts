@@ -12,7 +12,6 @@ export type GamePhase =
   | 'PREP'
   | 'COMBAT'
   | 'REWARD'
-  | 'SHOP'
   | 'VICTORY'
   | 'DEFEAT';
 

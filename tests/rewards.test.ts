@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { CLASS_MINOR_UPGRADES } from '../src/data/classes';
 import { getBaseFamilyId } from '../src/data/evolutions';
 import { HELD_ITEMS, POKEMON_SPECIES, REWARD_POOL } from '../src/data/pokemon';
 import { isActiveSpecies } from '../src/data/roster';
@@ -9,8 +10,8 @@ import {
   type RewardChoiceOptions,
   SHOP_OFFER_COUNT,
   countTeamBuildTags,
+  doesMinorUpgradeMatchSpecies,
   generateRewardChoices,
-  getEligibleMinorUpgrades,
   getShopRerollCost,
   getSpeciesBuildTags,
   getWaveClearGold,
@@ -56,7 +57,9 @@ function rollMany(
 
 const ALL_RELIC_IDS = REWARD_POOL.map((r) => r.id);
 const ALL_TEAM_UPGRADE_IDS = [...STARTING_TEAM].flatMap((id) =>
-  getEligibleMinorUpgrades(POKEMON_SPECIES[id]).map((u) => u.id),
+  CLASS_MINOR_UPGRADES.filter((u) =>
+    doesMinorUpgradeMatchSpecies(u, POKEMON_SPECIES[id]),
+  ).map((u) => u.id),
 );
 
 describe('generateRewardChoices', () => {

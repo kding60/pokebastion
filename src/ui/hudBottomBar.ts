@@ -37,7 +37,7 @@ function renderBadges(badges: readonly UnitStatusBadge[]): string {
 }
 
 function renderItemPips(snap: GameSnapshot, unit: ActiveUnit): string {
-  const canEdit = snap.phase === 'PREP' || snap.phase === 'SHOP';
+  const canEdit = snap.phase === 'PREP';
   return Array.from({ length: MAX_HELD_ITEMS }, (_, idx) => {
     const item = HELD_ITEMS[unit.heldItems[idx] ?? ''];
     if (!item) return '<span class="bp-item"></span>';
