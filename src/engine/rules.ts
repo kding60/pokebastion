@@ -40,7 +40,7 @@ export const MAX_ACTIVE_UNITS = 6;
 export const MAX_RESERVE_UNITS = 3;
 export const MAX_HELD_ITEMS = 3;
 export const SHOP_OFFER_COUNT = 4;
-export const BOSS_HP_MULT = 3.5;
+export const BOSS_HP_MULT = 3;
 export const BOSS_ATK_MULT = 1.6;
 export const BOSS_BOUNTY_MULT = 3;
 
@@ -451,6 +451,13 @@ export function getWaveClearGold(
   return Math.round(
     (40 + 5 * Math.max(1, wave)) * RUN_DIFFICULTY_BY_ID[difficulty].bountyMult,
   );
+}
+
+/** Share of its max HP the Core gets back when a boss falls. */
+const BOSS_CORE_REPAIR = 0.25;
+
+export function getBossCoreRepair(coreHp: number, coreMaxHp: number): number {
+  return Math.round(Math.min(coreMaxHp - coreHp, coreMaxHp * BOSS_CORE_REPAIR));
 }
 
 export interface EnemySpawnStats {

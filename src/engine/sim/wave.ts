@@ -1,6 +1,7 @@
 import { isNewAct } from '../../data/waves';
 import { applyRunDefeatRewards, applyRunVictoryRewards } from '../save';
 import {
+  getBossCoreRepair,
   getWaveClearGold,
   pickShopItemIds,
   SHOP_OFFER_COUNT,
@@ -96,12 +97,18 @@ export function completeWave(sim: SimContext): void {
     winRun(sim);
     return;
   }
+  const repaired = currentWaveDef(state)?.bossId
+    ? getBossCoreRepair(state.coreHp, state.coreMaxHp)
+    : 0;
+  state.coreHp += repaired;
   state.rewardRerollsUsed = 0;
   state.rewardChoices = rollRewardChoices(sim);
   state.phase = 'REWARD';
   setStatus(
     sim,
-    `Wave ${state.wave} cleared! +₽${clearGold}, +${WAVE_AP_RECOVERY} AP. Choose a reward.`,
+    `Wave ${state.wave} cleared! +₽${clearGold}, +${WAVE_AP_RECOVERY} AP.` +
+      (repaired > 0 ? ` The Core recovers ${repaired} HP.` : '') +
+      ' Choose a reward.',
   );
 }
 

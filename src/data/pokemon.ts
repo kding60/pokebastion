@@ -298,7 +298,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   },
   '0023': GEN1_ENEMIES['0023'],
   '0024': GEN1_ENEMIES['0024'],
-  '0066': GEN1_ENEMIES['0066'],
+  '0066': { ...GEN1_ENEMIES['0066'], wallDmgMult: 2 },
   '0068': GEN1_ENEMIES['0068'],
   '0111': GEN1_ENEMIES['0111'],
   '0112': GEN1_ENEMIES['0112'],
@@ -308,7 +308,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0123': GEN1_ENEMIES['0123'],
   '0142': GEN1_ENEMIES['0142'],
   '0093': GEN1_ENEMIES['0093'],
-  // Only fought as the wave 10 boss, so its base HP is set for that fight.
+  // Only fought as bosses, so their base stats are set for those fights.
   '0094': { ...GEN1_ENEMIES['0094'], maxHp: 620 },
   '0109': GEN1_ENEMIES['0109'],
   '0010': GEN1_ENEMIES['0010'],
@@ -333,7 +333,14 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0121': GEN1_ENEMIES['0121'],
   '0126': GEN1_ENEMIES['0126'],
   '0148': GEN1_ENEMIES['0148'],
-  '0150': GEN1_ENEMIES['0150'],
+  '0150': {
+    ...GEN1_ENEMIES['0150'],
+    maxHp: 1000,
+    atk: 42,
+    speed: 1.4,
+    movementType: 'ground',
+    wallDmgMult: 3,
+  },
 };
 
 export const HELD_ITEMS: Record<string, HeldItemSpec> = HELD_ITEM_CATALOG;
