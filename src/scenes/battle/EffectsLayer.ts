@@ -10,6 +10,9 @@ const MERGE_WINDOW_MS = 380;
 /** The same callout is not repeated this close and this soon. */
 const CALLOUT_QUIET_MS = 700;
 const CALLOUT_QUIET_PX = 80;
+/** Numbers of targets standing together are stacked up to this many rows. */
+const MAX_NUMBER_ROWS = 4;
+const NUMBER_ROW_PX = 13;
 
 export interface NumberStyle {
   color: string;
@@ -22,6 +25,10 @@ interface RunningNumber {
   label: Phaser.GameObjects.Text;
   total: number;
   startedAtMs: number;
+  /** Where it was asked for, and how many rows above it went. */
+  x: number;
+  y: number;
+  row: number;
 }
 
 /** Short-lived visuals that never affect play: impacts, numbers and shakes. */
@@ -106,17 +113,49 @@ export class EffectsLayer {
     const current = this.running.get(key);
     if (current?.label.active && now - current.startedAtMs < MERGE_WINDOW_MS) {
       current.total += amount;
+      current.x = x;
+      current.y = y;
+      const top = y - current.row * NUMBER_ROW_PX;
       current.label
         .setText(`${prefix}${Math.round(current.total)}${suffix}`)
         .setColor(color)
-        .setPosition(x, y);
+        .setPosition(x, top);
       this.scene.tweens.killTweensOf(current.label);
-      this.riseAndFade(current.label.setAlpha(1), y, FLOAT_MS);
+      this.riseAndFade(current.label.setAlpha(1), top, FLOAT_MS);
       return;
     }
     const text = `${prefix}${Math.round(amount)}${suffix}`;
-    const label = this.floatText(x, y, text, color, fontSize);
-    this.running.set(key, { label, total: amount, startedAtMs: now });
+    const row = this.findFreeRow(x, y, now);
+    const label = this.floatText(
+      x,
+      y - row * NUMBER_ROW_PX,
+      text,
+      color,
+      fontSize,
+    );
+    this.running.set(key, {
+      label,
+      total: amount,
+      startedAtMs: now,
+      x,
+      y,
+      row,
+    });
+  }
+
+  /** The lowest row above a spot that no fresh number nearby is using. */
+  private findFreeRow(x: number, y: number, now: number): number {
+    const taken = new Set<number>();
+    for (const n of this.running.values()) {
+      const isFresh = now - n.startedAtMs < MERGE_WINDOW_MS;
+      if (isFresh && Math.abs(n.x - x) < 26 && Math.abs(n.y - y) < 12) {
+        taken.add(n.row);
+      }
+    }
+    for (let row = 0; row < MAX_NUMBER_ROWS; row++) {
+      if (!taken.has(row)) return row;
+    }
+    return 0;
   }
 
   /** A bigger word for something worth learning, like a reaction. */
