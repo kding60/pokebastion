@@ -1,11 +1,8 @@
 import Phaser from 'phaser';
 import { BGM_ASSETS, SFX_ASSETS } from '../audio/sfx';
-import {
-  ENEMY_SPECIES,
-  STARTER_UNLOCKED_IDS,
-  STRUCTURE_SPECS,
-} from '../data/pokemon';
-import { loadPlayerSave } from '../engine/save';
+import { ENEMY_SPECIES, STRUCTURE_SPECS } from '../data/pokemon';
+import { WAVE_DEFINITIONS } from '../data/waves';
+import { getUnlockedIds, loadPlayerSave } from '../engine/save';
 
 interface VfxManifestEntry {
   path: string;
@@ -199,13 +196,10 @@ export class BootScene extends Phaser.Scene {
       });
     }
 
-    const save = loadPlayerSave();
-    const preloadIds = new Set<string>(STARTER_UNLOCKED_IDS);
-    for (const [id, entry] of Object.entries(save.pokemon)) {
-      if (entry.unlocked) preloadIds.add(id);
-    }
-    for (const en of Object.values(ENEMY_SPECIES)) {
-      preloadIds.add(en.spriteId ?? en.id);
+    // Everything else loads on demand through `ensureSpeciesSpritesLoaded`.
+    const preloadIds = new Set<string>(getUnlockedIds(loadPlayerSave()));
+    for (const { speciesId } of WAVE_DEFINITIONS.flatMap((w) => w.spawns)) {
+      preloadIds.add(ENEMY_SPECIES[speciesId]?.spriteId ?? speciesId);
     }
 
     for (const id of preloadIds) {

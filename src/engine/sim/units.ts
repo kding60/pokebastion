@@ -130,7 +130,13 @@ function stepLeftovers(sim: SimContext, unit: SimUnit, dtMs: number): void {
   unit.leftoversTimerMs += dtMs;
   if (unit.leftoversTimerMs < 4000) return;
   unit.leftoversTimerMs -= 4000;
-  healUnit(sim, unit, Math.max(1, Math.round(data.maxHp * 0.02)), unit, 'item');
+  healUnit(
+    sim,
+    unit,
+    Math.max(1, Math.round(data.maxHp * 0.02)),
+    unit,
+    'regen',
+  );
 }
 
 // --- Movement ----------------------------------------------------------------

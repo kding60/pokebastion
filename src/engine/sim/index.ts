@@ -10,6 +10,7 @@ export type * from './events';
 export type * from './types';
 export { shatterBarrier } from './bosses';
 export { addUlt, damageUnit, dealDamage, gainAp, healUnit } from './damage';
+export { getUltBlocker } from './combatCommands';
 export { knockbackEnemy } from './enemies';
 export { placeHazard } from './hazards';
 export {

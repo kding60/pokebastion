@@ -73,7 +73,7 @@ export function completeWave(sim: SimContext): void {
     }
     if (data.heldItems.includes('leftovers')) {
       const amount = Math.max(1, Math.round(data.maxHp * 0.15));
-      healUnit(sim, unit, amount, unit, 'item');
+      healUnit(sim, unit, amount, unit, 'regen');
     }
   }
   const clearGold =
