@@ -109,10 +109,29 @@ export type StructureKind =
   | 'lightning_rod'
   | 'barrel';
 
+/** Stackable enemy statuses. Reactions between them live in `src/engine/status.ts`. */
+export type StatusKind = 'burn' | 'poison' | 'soaked' | 'chill' | 'shock';
+
+/** Build archetypes used to tag branches, relics, items and reward cards. */
+export type BuildTag = 'storm' | 'toxic' | 'fortress' | 'blink' | 'battery';
+
+export type RunAct = 1 | 2 | 3;
+export type BossId = 'onix_tunneler' | 'gengar_curse' | 'mewtwo_barrier';
+
+export interface BossSpec {
+  id: BossId;
+  speciesId: string;
+  name: string;
+  mechanicName: string;
+  mechanicDesc: string;
+  counterplay: string;
+}
+
 export interface PokemonBranch {
   id: string;
   name: string;
   desc: string;
+  tags?: readonly BuildTag[];
   atkMult?: number;
   hpMult?: number;
   defBonus?: number;
@@ -130,6 +149,7 @@ export interface PokemonBranch {
 
 export interface HeldItemSpec {
   id: string;
+  tags?: readonly BuildTag[];
   name: string;
   rarity?: PokemonRarity;
   spriteSlug?: string;
@@ -166,6 +186,7 @@ export interface HeldItemSpec {
 
 export interface ArtifactSpec {
   id: string;
+  tags?: readonly BuildTag[];
   name: string;
   rarity: PokemonRarity;
   spriteSlug: string;
@@ -285,6 +306,7 @@ export interface ActiveUnit {
 
 export interface RewardOption {
   id: string;
+  tags?: readonly BuildTag[];
   kind: 'upgrade' | 'artifact' | 'recruit' | 'evolve' | 'item';
   rarity?: PokemonRarity;
   title: string;
@@ -326,6 +348,10 @@ export interface GameSnapshot {
   heldItemInventory: string[];
   shopOfferItemIds: string[];
   shopPurchasedItemIds: string[];
+  /** Cost of the next shop reroll. The shop is open during every PREP phase. */
+  shopRerollCost?: number;
+  /** Meta rewards granted by the run that just ended (VICTORY or DEFEAT). */
+  lastRunReward?: RunMetaReward | null;
   structures: GridStructure[];
   artifacts: string[];
   upgrades: string[];

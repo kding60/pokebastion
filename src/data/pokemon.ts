@@ -1,10 +1,12 @@
 import { GEN1_ENEMIES, GEN1_POKEMON } from './gen1';
 import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from './items';
 import {
+  BossId,
   EnemySpecies,
   HeldItemSpec,
   PokemonSpecies,
   RewardOption,
+  RunAct,
   StructureKind,
   StructureSpec,
 } from '../types';
@@ -20,6 +22,10 @@ export interface WaveSpawnGroup {
 
 export interface WaveDefinition {
   wave: number;
+  act?: RunAct;
+  bossId?: BossId;
+  /** Per-wave enemy HP multiplier, applied on top of the difficulty multiplier. */
+  hpMult?: number;
   title: string;
   desc: string;
   spawns: WaveSpawnGroup[];
