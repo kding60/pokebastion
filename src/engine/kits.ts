@@ -1,5 +1,8 @@
+import { ACTIVE_KITS } from '../data/activeKits';
 import { POKEMON_SPECIES } from '../data/pokemon';
 import { HazardKind, MovementType } from '../types';
+import type { BuildEffect } from './effectTypes';
+import { isTriggered } from './effectTypes';
 import { getSpeciesTypes } from './typeChart';
 
 export type UltMode =
@@ -55,6 +58,8 @@ export interface SpeciesKit {
   ultHealSelfRatio?: number;
   // Passive entry hazard placement
   passiveHazardKind?: HazardKind;
+  /** Statuses and rules, resolved by `src/engine/effects.ts`. */
+  effects?: readonly BuildEffect[];
 }
 
 export const HAZARD_SPECS: Record<
@@ -144,94 +149,8 @@ export function computeHazardDamage(
   return Math.max(6, Math.round(casterAtk * 0.25));
 }
 
-/**
- * Handcrafted kits for iconic Pokémon inspired by their mainline movesets & lore.
- */
-export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
-  // Starters & Evolutions
-  '0001': {
-    // Bulbasaur: Sweet Scent / Synthesis + Overgrow Aura
-    auraAtkPct: 0.1,
-    auraRadius: 2,
-    ultMode: 'heal_aoe',
-    onHitLifestealPct: 0.1,
-  },
-  '0002': {
-    // Ivysaur
-    auraAtkPct: 0.12,
-    auraRadius: 2,
-    ultMode: 'heal_aoe',
-    onHitPoison: { dps: 5, durationMs: 3000 },
-  },
-  '0003': {
-    // Venusaur: Thick Fat + Overgrow Canopy + Solar/Synthesis
-    auraAtkPct: 0.15,
-    auraRadius: 2,
-    stationaryDrPct: 0.12,
-    ultMode: 'heal_aoe',
-    onHitPoison: { dps: 7, durationMs: 3000 },
-  },
-  '0004': {
-    // Charmander: Blaze + Ember
-    onHitBurn: { dps: 6, durationMs: 3000 },
-    ultBurn: { dps: 8, durationMs: 3500 },
-  },
-  '0005': {
-    // Charmeleon
-    onHitBurn: { dps: 8, durationMs: 3000 },
-    critEveryN: 5,
-    ultBurn: { dps: 10, durationMs: 4000 },
-  },
-  '0006': {
-    // Charizard: Drought / Inferno
-    onHitBurn: { dps: 10, durationMs: 3500 },
-    onHitSplash: { dmgRatio: 0.35, radius: 1.5 },
-    ultBurn: { dps: 14, durationMs: 4000 },
-    ultPowerMult: 1.15,
-  },
-  '0007': {
-    // Squirtle: Shell Guard + Hydro Knockback
-    nearWallOrWaterDefPct: 0.25,
-    onHitSlowMs: 1400,
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-  },
-  '0008': {
-    // Wartortle
-    nearWallOrWaterDefPct: 0.28,
-    onHitSlowMs: 1800,
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-  },
-  '0009': {
-    // Blastoise: Mega Bastion + Rain Dish Aura
-    nearWallOrWaterDefPct: 0.3,
-    auraDefPct: 0.15,
-    auraRadius: 2,
-    onHitSplash: { dmgRatio: 0.35, radius: 1.4 },
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-  },
-
-  // Sticky Web / Bug Status & Web
-  '0010': {
-    // Caterpie: String Shot (Sticky Web)
-    onHitSlowMs: 2200,
-    ultMode: 'hazard',
-    ultHazardKind: 'sticky_web',
-  },
-  '0011': {
-    // Metapod: Harden
-    stationaryDrPct: 0.25,
-    thornsPct: 0.25,
-  },
-  '0012': {
-    // Butterfree: Compound Eyes Sleep/Slow Powder
-    onHitSlowMs: 3000,
-    ultMode: 'heal_aoe',
-    ultSlowMs: 3500,
-    ultStunMs: 1500,
-  },
+/** Handcrafted kits of dormant species. Active ones live in `activeKits.ts`. */
+const DORMANT_KITS: Record<string, SpeciesKit> = {
   '0013': {
     onHitPoison: { dps: 5, durationMs: 3000 },
     ultPoison: { dps: 7, durationMs: 4000 },
@@ -252,19 +171,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultExecuteBonusPct: 0.35,
     ultKillRefundRatio: 0.5,
   },
-
-  // Bird Snipers (Manual Priority Ult!)
-  '0016': { antiAirBonusPct: 0.2, atkSpdBonusPct: 0.1 },
-  '0017': { antiAirBonusPct: 0.25, atkSpdBonusPct: 0.12 },
-  '0018': {
-    // Pidgeot: Sky Attack Sniper
-    antiAirBonusPct: 0.3,
-    stationaryAtkPct: 0.15,
-    ultMode: 'sniper',
-    ultRange: 14,
-    ultRadius: 1.2,
-    ultPowerMult: 2.3,
-  },
   '0021': { antiAirBonusPct: 0.2, critEveryN: 5 },
   '0022': {
     // Fearow: Drill Peck Sniper
@@ -276,31 +182,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultPowerMult: 2.25,
   },
 
-  // Pikachu & Raichu
-  '0025': {
-    ultChargeBonusPct: 0.1,
-    onHitChain: { dmgRatio: 0.35, targets: 1 },
-  },
-  '0026': {
-    ultChargeBonusPct: 0.2,
-    onHitChain: { dmgRatio: 0.45, targets: 2 },
-    onHitStunEveryN: { everyN: 5, durationMs: 700 },
-    antiAirBonusPct: 0.25,
-    ultMode: 'chain_storm',
-  },
-
-  // Sandshrew / Sandslash (Spikes Setter)
-  '0027': {
-    nearWallOnlyDefPct: 0.2,
-    thornsPct: 0.2,
-  },
-  '0028': {
-    thornsPct: 0.25,
-    passiveHazardKind: 'spikes',
-    ultMode: 'hazard',
-    ultHazardKind: 'spikes',
-  },
-
   // Nido Family
   '0031': {
     // Nidoqueen: Royal Guard DEF Aura + Poison
@@ -310,22 +191,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultMode: 'knockback_aoe',
     ultKnockback: true,
   },
-  '0034': {
-    // Nidoking: Sheer Force Aura + Armor Pierce
-    auraAtkPct: 0.12,
-    auraRadius: 2,
-    armorPiercePct: 0.2,
-  },
-
-  // Support Auras (Clefable, Wigglytuff, Chansey)
-  '0035': { auraRegenPerSec: 3, auraRadius: 2, ultMode: 'heal_aoe' },
-  '0036': {
-    auraDefPct: 0.15,
-    auraRegenPerSec: 4,
-    auraRadius: 2,
-    ultChargeOnHitTaken: 18,
-    ultMode: 'heal_aoe',
-  },
   '0039': { onHitSlowMs: 1800, ultStunMs: 1600 },
   '0040': {
     auraRegenPerSec: 4,
@@ -333,13 +198,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultChargeOnHitTaken: 18,
     ultMode: 'heal_aoe',
     ultStunMs: 1500,
-  },
-
-  // Poison / Lifesteal / Status
-  '0041': { onHitLifestealPct: 0.18, antiAirBonusPct: 0.15 },
-  '0042': {
-    onHitLifestealPct: 0.22,
-    onHitPoison: { dps: 6, durationMs: 3000 },
   },
   '0046': {
     onHitPoison: { dps: 6, durationMs: 3000 },
@@ -358,38 +216,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultSlowMs: 2500,
   },
 
-  // Poliwag Line (Water Absorb)
-  '0060': { onHitSlowMs: 1500, ultHealSelfRatio: 0.15, ultSlowMs: 2500 },
-  '0061': { onHitSlowMs: 1800, ultHealSelfRatio: 0.2, ultSlowMs: 3000 },
-  '0062': {
-    onHitSlowMs: 2000,
-    ultHealSelfRatio: 0.25,
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-  },
-
-  // Psychic Teleporters!
-  '0063': {
-    // Abra: Instant Teleport!
-    canTeleport: true,
-    onHitChain: { dmgRatio: 0.3, targets: 1 },
-  },
-  '0064': {
-    // Kadabra: Instant Teleport + Psychic Confusion
-    canTeleport: true,
-    armorPiercePct: 0.15,
-    onHitChain: { dmgRatio: 0.35, targets: 1 },
-  },
-  '0065': {
-    // Alakazam: Instant Teleport + Armor-Piercing Sniper Future Sight!
-    canTeleport: true,
-    armorPiercePct: 0.25,
-    ultMode: 'sniper',
-    ultRange: 14,
-    ultRadius: 1.2,
-    ultPowerMult: 2.4,
-  },
-
   // Tentacool / Tentacruel (Acid Rain & Slow)
   '0072': {
     onHitSlowMs: 1800,
@@ -401,22 +227,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     onHitPoison: { dps: 9, durationMs: 3500 },
     ultSlowMs: 3500,
     ultPoison: { dps: 10, durationMs: 4000 },
-  },
-
-  // Geodude / Graveler / Golem (Wall-Synergy Juggernauts)
-  '0074': {
-    nearWallOnlyDefPct: 0.3,
-  },
-  '0075': {
-    nearWallOnlyDefPct: 0.3,
-    stationaryDrPct: 0.12,
-  },
-  '0076': {
-    nearWallOnlyDefPct: 0.35,
-    stationaryDrPct: 0.18,
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-    ultStunMs: 1200,
   },
 
   // Slowpoke / Slowbro (Defensive Recovery Tanks)
@@ -441,31 +251,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultSlowMs: 3200,
   },
 
-  // Ghost Line (Haunter & Gengar have Instant Teleport; Gastly uses Hex)
-  '0092': {
-    onHitPoison: { dps: 6, durationMs: 3000 },
-    statusBonusDmgPct: 0.2,
-  },
-  '0093': {
-    canTeleport: true,
-    onHitPoison: { dps: 8, durationMs: 3500 },
-    statusBonusDmgPct: 0.3,
-  },
-  '0094': {
-    canTeleport: true,
-    statusBonusDmgPct: 0.35,
-    onHitPoison: { dps: 9, durationMs: 3500 },
-    ultPoison: { dps: 12, durationMs: 4000 },
-  },
-
-  // Onix (Stealth Rock Setter)
-  '0095': {
-    nearWallOnlyDefPct: 0.25,
-    passiveHazardKind: 'stealth_rock',
-    ultMode: 'hazard',
-    ultHazardKind: 'stealth_rock',
-  },
-
   // Drowzee / Hypno (Hypnosis & Dream Eater)
   '0096': { onHitSlowMs: 1800, ultStunMs: 1600 },
   '0097': {
@@ -483,21 +268,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultPowerMult: 2.4,
   },
 
-  // Koffing / Weezing (Toxic Spikes)
-  '0109': {
-    onHitPoison: { dps: 7, durationMs: 3500 },
-    thornsPct: 0.2,
-    ultMode: 'hazard',
-    ultHazardKind: 'toxic_spikes',
-  },
-  '0110': {
-    onHitPoison: { dps: 10, durationMs: 4000 },
-    onHitSplash: { dmgRatio: 0.35, radius: 1.4 },
-    passiveHazardKind: 'toxic_spikes',
-    ultMode: 'hazard',
-    ultHazardKind: 'toxic_spikes',
-  },
-
   // Rhyhorn / Rhydon (Armored Horn Drill)
   '0111': {
     nearWallOnlyDefPct: 0.25,
@@ -510,14 +280,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultKnockback: true,
   },
 
-  // Chansey (Defensive Recovery Healer + Regen Aura)
-  '0113': {
-    auraRegenPerSec: 6,
-    auraRadius: 2,
-    ultChargeOnHitTaken: 22,
-    ultMode: 'heal_aoe',
-  },
-
   // Tangela (Sticky Web)
   '0114': {
     onHitSlowMs: 2000,
@@ -525,15 +287,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultMode: 'hazard',
     ultHazardKind: 'sticky_web',
   },
-
-  // Mr. Mime (Barrier DEF Aura)
-  '0122': {
-    auraDefPct: 0.18,
-    auraRadius: 2,
-  },
-
-  // Scyther / Pinsir
-  '0123': { atkSpdBonusPct: 0.2, critEveryN: 4, soloAtkPct: 0.15 },
   '0127': {
     // Pinsir: Guillotine Sniper Execute!
     executeBonusDmgPct: 0.3,
@@ -550,32 +303,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     onHitSplash: { dmgRatio: 0.35, radius: 1.5 },
     ultMode: 'knockback_aoe',
     ultKnockback: true,
-  },
-  '0131': {
-    auraDefPct: 0.15,
-    auraRadius: 2,
-    onHitSlowMs: 2200,
-    ultHealSelfRatio: 0.2,
-    ultSlowMs: 3500,
-  },
-
-  // Eevee & Eeveelutions
-  '0133': { atkSpdBonusPct: 0.2, packAtkPerAllyPct: 0.05 },
-  '0134': {
-    nearWallOrWaterDefPct: 0.25,
-    ultHealSelfRatio: 0.25,
-    ultMode: 'heal_aoe',
-  },
-  '0135': {
-    auraSpdPct: 0.15,
-    auraRadius: 2,
-    thornsPct: 0.2,
-    onHitChain: { dmgRatio: 0.4, targets: 2 },
-  },
-  '0136': {
-    onHitBurn: { dps: 10, durationMs: 3500 },
-    onHitSplash: { dmgRatio: 0.35, radius: 1.4 },
-    ultBurn: { dps: 14, durationMs: 4000 },
   },
 
   // Fossils (Omastar / Kabutops / Aerodactyl Sniper)
@@ -607,15 +334,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     ultPowerMult: 2.4,
   },
 
-  // Snorlax (Defensive Recovery Juggernaut)
-  '0143': {
-    stationaryDrPct: 0.25,
-    ultChargeOnHitTaken: 20,
-    ultMode: 'knockback_aoe',
-    ultKnockback: true,
-    ultStunMs: 1500,
-  },
-
   // Legendary Birds & Mewtwo / Mew / Dragonite / Lucario
   '0144': {
     // Articuno: Sheer Cold
@@ -637,23 +355,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     onHitSplash: { dmgRatio: 0.4, radius: 1.6 },
     ultBurn: { dps: 18, durationMs: 4500 },
   },
-  '0147': {
-    // Dratini: Shed Skin + Dragon Pulse
-    armorPiercePct: 0.15,
-    atkSpdBonusPct: 0.1,
-  },
-  '0148': {
-    // Dragonair: Dragon Rage + Rain/Aura
-    armorPiercePct: 0.2,
-    onHitSplash: { dmgRatio: 0.25, radius: 1.2 },
-    ultSlowMs: 2500,
-  },
-  '0149': {
-    // Dragonite: Multiscale + Outrage
-    stationaryDrPct: 0.2,
-    onHitSplash: { dmgRatio: 0.35, radius: 1.5 },
-    ultPowerMult: 1.2,
-  },
   '0150': {
     // Mewtwo: Instant Teleport + Psystrike Sniper!
     canTeleport: true,
@@ -672,11 +373,6 @@ export const SIGNATURE_KITS: Record<string, SpeciesKit> = {
     auraRadius: 2,
     ultChargeBonusPct: 0.15,
     ultMode: 'heal_aoe',
-  },
-  '0448': {
-    // Lucario: Every 4th hit guaranteed crit + Aura Storm
-    critEveryN: 4,
-    critMult: 1.75,
   },
 };
 
@@ -769,12 +465,52 @@ function deriveFallbackKit(speciesId: string): SpeciesKit {
   return kit;
 }
 
+/**
+ * Mirrors a kit's status effects into the older timer fields, so code that
+ * does not resolve `effects` yet still burns, poisons and slows. Delete this
+ * once the simulation applies statuses through `effects.ts`.
+ */
+function withLegacyStatusFields(kit: SpeciesKit): SpeciesKit {
+  const legacy: SpeciesKit = { ...kit };
+  for (const effect of kit.effects ?? []) {
+    if (!isTriggered(effect)) continue;
+    if (effect.everyN || effect.when) continue;
+    for (const action of effect.do) {
+      if (action.do !== 'status') continue;
+      const { status, stacks } = action;
+      if (effect.on === 'hit') {
+        if (status === 'burn') {
+          legacy.onHitBurn = { dps: 7, durationMs: 3000 };
+        } else if (status === 'poison') {
+          legacy.onHitPoison = { dps: 7, durationMs: 3000 };
+        } else if (status !== 'shock') {
+          legacy.onHitSlowMs = Math.max(kit.onHitSlowMs ?? 0, 1800);
+        }
+      } else if (effect.on === 'ultCast') {
+        if (status === 'burn') {
+          legacy.ultBurn = { dps: 3 * stacks, durationMs: 4000 };
+        } else if (status === 'poison') {
+          legacy.ultPoison = { dps: 3 * stacks, durationMs: 4000 };
+        } else if (status !== 'shock') {
+          legacy.ultSlowMs = Math.max(kit.ultSlowMs ?? 0, 3000);
+        }
+      }
+    }
+  }
+  return legacy;
+}
+
 export function getSpeciesKit(speciesId: string): SpeciesKit {
   const cached = kitCache.get(speciesId);
   if (cached) return cached;
 
-  const sig = SIGNATURE_KITS[speciesId];
-  const kit = sig ? { ...sig } : deriveFallbackKit(speciesId);
+  const active = ACTIVE_KITS[speciesId];
+  const dormant = DORMANT_KITS[speciesId];
+  const kit = active
+    ? withLegacyStatusFields(active)
+    : dormant
+      ? { ...dormant }
+      : deriveFallbackKit(speciesId);
   kitCache.set(speciesId, kit);
   return kit;
 }

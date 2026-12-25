@@ -501,7 +501,7 @@ Each Pokémon has **3 branching specialization options** (e.g., distinct combat 
 
 After a Pokémon's branch is selected, subsequent upgrades come in two tiers:
 
-- **Minor Upgrades (Class/Role-based):** Drawn from the Pokémon's class/role pool—such as attack, HP, defense, attack speed, attack range, or movement AP efficiency.
+- **Class Upgrades:** Drawn from the Pokémon's class pool (3 per class). Each one adds a rule for that class, such as empowered attacks after a move.
 - **Major Upgrades (Branch-specific):** High-impact upgrades unique to the chosen branch—such as transforming passive abilities, adding chain/AoE/status effects to basic attacks, or expanding ultimate functionality and cooldowns.
 
 Use a combination of predictable progression and occasional randomized choices.
@@ -526,10 +526,10 @@ Artifact categories:
 
 ### Example Artifacts
 
-- **Arcane Conduit:** Electric Pokémon gain attack speed when another Electric Pokémon is nearby.
-- **Commander's Insignia:** Gain additional Pokédollars for each distinct Pokémon role on the team.
-- **Temporal Gear:** Pokémon recover movement AP faster after defeating an enemy.
-- **Fortification Core:** Walls gain additional durability.
+- **Thunder Stone:** Conduct arcs apply Shock and reach farther.
+- **Commander's Insignia:** Kills pay more Pokédollars.
+- **Temporal Gear:** Pokémon recover movement AP after fewer kills.
+- **Fortification Core:** Walls have more HP and share damage with the walls touching them.
 - **Emergency Supplies:** Gain additional Pokédollars after surviving a wave without losing a wall.
 
 ## Held Items (Equippable)
@@ -794,8 +794,10 @@ This section tracks what is **currently playable in the repository** versus the 
 - **Pathfinding & Live Previews:** 8-directional A* (`src/engine/pathfinding.ts`) supporting `ground`, `burrow` (wall-bypassing), and `fly` (wall- and water-bypassing) movement, nearest-wall fallback when all routes are sealed, 2-tile border + portal no-build buffers, and live dashed path previews during `PREP` (including speculative hover previews).
 - **Playable Roster (152 Species) & 10-Point Starter Draft:**
   - `151` Gen 1 species (`src/data/gen1.ts`) plus `Lucario` (`src/data/pokemon.ts`), with `10`-point pre-game `DRAFT` (`Squirtle`, `Charmander`, and `Bulbasaur` unlocked by default at `3 pts`; remaining species unlocked via Eggs/Shards). Up to `6` active units and `3` reserve units (`MAX_RESERVE_UNITS = 3`).
-  - **Classes, Subclasses & Evolutions:** 6 Pokémon classes and 18 subclasses (`src/data/classes.ts`), evolution chains (`src/data/evolutions.ts`), and 3-option branching specializations (`branches` on `POKEMON_SPECIES`), purchased for Pokédollars during Prep.
-  - **Held Items & Artifacts:** `24` held items (`HELD_ITEM_CATALOG`, up to `3` slots per Pokémon) and `17` global artifacts (`ARTIFACT_CATALOG`) in `src/data/items.ts`.
+  - **Classes, Subclasses & Evolutions:** 6 Pokémon classes and 18 subclasses (`src/data/classes.ts`), evolution chains (`src/data/evolutions.ts`), and 3-option branching specializations (`src/data/branches.ts` for the 30 active lines), purchased for Pokédollars during Prep. All three branches cost the same, and every active branch changes a rule.
+  - **Held Items & Artifacts:** `24` held items (`HELD_ITEM_CATALOG`, up to `3` slots per Pokémon) and `27` relics (`ARTIFACT_CATALOG`) in `src/data/items.ts`, plus `18` class upgrades in `src/data/classes.ts`.
+  - **Builds:** Branches, relics, items, and class upgrades carry one or more of 5 build tags (Storm, Toxic, Fortress, Blink, Battery). `tests/builds.test.ts` keeps at least 4 lines and 3 relics behind each.
+- **Statuses & Reactions (engine only, not wired into `BattleScene` yet):** Burn, Poison, Soaked, Chill, and Shock stack per source in `src/engine/status.ts`. Electric hits on Soaked enemies **Conduct**, Fire hits on Poisoned enemies **Combust**, Burn and Soaked make **Steam**, and Rock, Ground, or Fighting hits **Shatter** Frozen enemies. `src/engine/effects.ts` resolves every kit, branch, relic, item, and upgrade effect.
 - **Enemy Roster & Waves (20–50 Waves by Difficulty):** `27` core `ENEMY_SPECIES` in `src/data/pokemon.ts` plus `151` `GEN1_ENEMIES` in `src/data/gen1.ts`, across 4 run difficulties (`Easy` 20 waves, `Normal` 30, `Hard` 40, `Expert` 50) in `src/data/waves.ts`, with boss waves every 10 waves and Merchant Shops every 5 waves.
 - **Structures (9) & Economy:** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free `PREP` relocation, `70%` sell refund, ruined state, proportional repair (`50%` base rate), and global artifact buffs (no per-structure upgrades).
 - **Real-Time Combat, Hazards & AP:** Shared AP pool (`8` start, `10` max, `+3` per wave, `+1` every `6` kills or `4` with `Temporal Gear`), flat `1 AP` combat movement (`0 AP` in `PREP`), manual & auto-cast ultimates, `1×`/`2×` speed toggle, entry hazards (`stealth_rock`, `spikes`, `toxic_spikes` in `src/engine/kits.ts`), and wave-scaling heal (`₽15` base) / revive (`₽35` base) costs.

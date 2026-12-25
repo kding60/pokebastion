@@ -39,7 +39,8 @@ describe('Pokemon Kits, Teleport, Hazards & Sniper Ults', () => {
         Boolean(kit.onHitStunEveryN) ||
         Boolean(kit.ultStunMs) ||
         Boolean(kit.thornsPct) ||
-        Boolean(kit.ultMode);
+        Boolean(kit.ultMode) ||
+        (kit.effects?.length ?? 0) > 0;
       expect(hasMechanic, `${sp.id} (${sp.name}) should have a kit`).toBe(true);
     }
   });
