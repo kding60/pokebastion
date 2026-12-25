@@ -718,6 +718,49 @@ export function findNearestBlockingWall(
   return fallbackWall;
 }
 
+/**
+ * 4-directional walk from `start` to a standing `target` wall, avoiding water,
+ * trees and every other blocked tile. Falls back to a straight hop when the
+ * wall cannot be reached.
+ */
+export function findPathToWall(
+  start: GridPoint,
+  target: GridPoint,
+  tiles: TileKind[][],
+  blockedWalls: ReadonlySet<string>,
+): GridPoint[] {
+  const startIdx = start.gy * GRID_COLS + start.gx;
+  const targetIdx = target.gy * GRID_COLS + target.gx;
+  if (startIdx === targetIdx) return [start];
+
+  const cameFrom = new Int32Array(GRID_COLS * GRID_ROWS).fill(-1);
+  cameFrom[startIdx] = startIdx;
+  const queue = [startIdx];
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
+    if (cur === targetIdx) {
+      const path: GridPoint[] = [];
+      for (let idx = cur; idx !== startIdx; idx = cameFrom[idx]) {
+        path.push({ gx: idx % GRID_COLS, gy: (idx / GRID_COLS) | 0 });
+      }
+      path.push(start);
+      return path.reverse();
+    }
+    for (const d of DIRS) {
+      const nx = (cur % GRID_COLS) + d.gx;
+      const ny = ((cur / GRID_COLS) | 0) + d.gy;
+      if (!inBounds(nx, ny)) continue;
+      if (tiles[ny][nx] === 'water' || tiles[ny][nx] === 'tree') continue;
+      const nIdx = ny * GRID_COLS + nx;
+      if (cameFrom[nIdx] !== -1) continue;
+      if (nIdx !== targetIdx && blockedWalls.has(`${nx},${ny}`)) continue;
+      cameFrom[nIdx] = cur;
+      queue.push(nIdx);
+    }
+  }
+  return [start, { gx: target.gx, gy: target.gy }];
+}
+
 export function isPortalBufferTile(
   gx: number,
   gy: number,

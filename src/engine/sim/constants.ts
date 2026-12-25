@@ -1,0 +1,43 @@
+import type { GridPoint } from '../pathfinding';
+
+/** Fixed simulation step. Every timer in the sim is a multiple of it in practice. */
+export const SIM_STEP_MS = 25;
+
+export const INITIAL_AP = 8;
+export const MAX_AP = 10;
+export const MOVE_AP_COST = 1;
+
+export const BERRY_HEAL_PER_SEC = 3;
+export const TEMPO_ULT_PER_SEC = 3;
+export const BARREL_DAMAGE = 85;
+export const BARREL_RADIUS = 1.8;
+export const LIGHTNING_ROD_INTERVAL_MS = 2200;
+export const LIGHTNING_ROD_RANGE = 3;
+
+export const ULT_RADIUS = 1.5;
+export const ULT_CHARGE_PER_KILL = 15;
+export const BOSS_SLOW_MULT = 0.5;
+export const SLOW_SPEED_MULT = 0.6;
+export const DOT_TICK_MS = 500;
+export const KNOCKBACK_PX = 28;
+
+export const PROJECTILE_PX_PER_SEC = 380;
+export const PROJECTILE_MIN_MS = 90;
+/** Delay before the Rapid-Fire passive's extra bolt follows the first one. */
+export const EXTRA_BOLT_DELAY_MS = 100;
+
+export const PASSIVE_HAZARD_INTERVAL_MS = 9000;
+export const STATIONARY_MS = 500;
+export const ENEMY_REPATH_MS = 400;
+
+/** An enemy this close to the Core (Chebyshev tiles) counts as leaking. */
+export const LEAK_DISTANCE = 3;
+
+export const PREP_INITIAL_POSITIONS: readonly GridPoint[] = [
+  { gx: 12, gy: 7 },
+  { gx: 15, gy: 7 },
+  { gx: 12, gy: 10 },
+  { gx: 15, gy: 10 },
+  { gx: 11, gy: 8 },
+  { gx: 16, gy: 9 },
+];
