@@ -61,6 +61,29 @@ function ignoresUnits(state: RunState, enemy: SimEnemy): boolean {
   return state.isFinalRush || (enemySpec(enemy).ignoresUnits ?? false);
 }
 
+/**
+ * Whether one step brings an enemy next to a unit that stands diagonally from
+ * it. If walls or water fill both corners, the way round is long: an enemy that
+ * set off on it would lose sight of the unit, turn back, see it again and never
+ * get anywhere.
+ */
+function canStepUpTo(
+  state: RunState,
+  enemy: SimEnemy,
+  unit: GridPoint,
+): boolean {
+  const movementType = movementTypeOf(enemy);
+  if (movementType === 'fly') return true;
+  const isOpen = (gx: number, gy: number): boolean => {
+    const tile = state.tiles[gy][gx];
+    if (tile === 'water' || tile === 'tree') return false;
+    if (movementType === 'burrow') return true;
+    const structure = getStructureAt(state, gx, gy);
+    return !structure || !isBlockingWall(structure);
+  };
+  return isOpen(unit.gx, enemy.gy) || isOpen(enemy.gx, unit.gy);
+}
+
 export function stepEnemies(sim: SimContext, dtMs: number): void {
   const { state } = sim;
   const livingUnits: EnemyTargetUnit[] = [];
@@ -125,6 +148,7 @@ function stepEnemy(
     gy: enemy.gy,
     range: spec.range ?? 1,
     aggroRadius: 1,
+    canReach: (unit) => canStepUpTo(state, enemy, unit),
     ignoresUnits: ignoresUnits(state, enemy),
     movementType,
     units: livingUnits,

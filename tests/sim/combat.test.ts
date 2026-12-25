@@ -187,6 +187,23 @@ describe('structures', () => {
     expect(brokenBy('0019')).toBe(0);
   });
 
+  it('do not trap enemies in front of a unit they cannot get to', () => {
+    const sim = createPrepSim({ waves: [quietWave()] });
+    sim.state.gold = 1e5;
+    for (const [gx, gy] of [
+      [9, 8],
+      [7, 9],
+      [6, 9],
+    ]) {
+      expect(sim.placeStructure('stone_wall', gx, gy)).toBe(true);
+    }
+    addUnit(sim, '0143', 7, 10).data.attackCooldownMs = 1e9;
+    sim.startWave();
+    addEnemy(sim, '0019', 2, 8, { hp: 1e6, maxHp: 1e6 });
+    runUntil(sim, () => sim.state.coreHp < sim.state.coreMaxHp);
+    expect(sim.state.coreHp).toBeLessThan(sim.state.coreMaxHp);
+  });
+
   it('do not stop flying and burrowing enemies', () => {
     for (const speciesId of ['0041', '0050']) {
       const sim = createPrepSim({ waves: [quietWave()] });
