@@ -9,10 +9,14 @@ import {
   findPath,
   findUnitPath,
   findWallbreakerPath,
+  getClosingPortal,
+  getWallTraversalCost,
   isNoBuildTile,
   isPortalBufferTile,
+  planGroundRoute,
   rollWavePortals,
   rotateWavePortals,
+  type SpawnPortal,
 } from '../src/engine/pathfinding';
 import { GridStructure } from '../src/types';
 
@@ -154,18 +158,18 @@ describe('A* Pathfinding & Grid Rules', () => {
   it('rolls randomized wave portals on open border tiles with 1-tile no-build buffers', () => {
     const grid = createBaseGrid();
     const w1Portals = rollWavePortals(1, grid, [], () => 0.35);
-    const w3Portals = rollWavePortals(3, grid, [], () => 0.65);
+    const w6Portals = rollWavePortals(6, grid, [], () => 0.65);
 
     expect(w1Portals).toHaveLength(2);
-    expect(w3Portals).toHaveLength(3);
-    expect(new Set(w3Portals.map((p) => p.side)).size).toBe(3);
+    expect(w6Portals).toHaveLength(3);
+    expect(new Set(w6Portals.map((p) => p.side)).size).toBe(3);
 
-    for (const p of w3Portals) {
+    for (const p of w6Portals) {
       expect(p.cells.length).toBeGreaterThanOrEqual(2);
       for (const c of p.cells) {
         expect(grid[c.gy][c.gx]).not.toBe('tree');
-        expect(isNoBuildTile(c.gx, c.gy, grid, w3Portals)).toBe(true);
-        expect(isPortalBufferTile(c.gx, c.gy, w3Portals)).toBe(true);
+        expect(isNoBuildTile(c.gx, c.gy, grid, w6Portals)).toBe(true);
+        expect(isPortalBufferTile(c.gx, c.gy, w6Portals)).toBe(true);
       }
     }
   });
@@ -228,12 +232,17 @@ describe('A* Pathfinding & Grid Rules', () => {
     expect(isPortalBufferTile(1, 9, portals)).toBe(false);
   });
 
-  it('rolls 2-cell portals on Wave 1 and 3-cell portals on Wave 2+', () => {
+  it('rolls 2-cell portals in act 1 and 3-cell portals after it', () => {
     const grid = createBaseGrid();
-    const w1 = rollWavePortals(1, grid, [], () => 0.25);
-    const w2 = rollWavePortals(2, grid, [], () => 0.25);
-    expect(w1.every((p) => p.cells.length === 2)).toBe(true);
-    expect(w2.every((p) => p.cells.length === 3)).toBe(true);
+    for (const [wave, span] of [
+      [1, 2],
+      [5, 2],
+      [6, 3],
+      [15, 3],
+    ]) {
+      const portals = rollWavePortals(wave, grid, [], () => 0.25);
+      expect(portals.every((p) => p.cells.length === span)).toBe(true);
+    }
   });
 
   it('finds unit walking paths around structures/core and returns null when walled off', () => {
@@ -360,30 +369,31 @@ describe('A* Pathfinding & Grid Rules', () => {
     expect(path!.length).toBeGreaterThan(2);
   });
 
-  it('rotates 1 portal every 2 waves in rotateWavePortals', () => {
+  it('keeps portals for an act and changes one thing between acts', () => {
     const grid = createBaseGrid();
-    const w1 = rotateWavePortals(1, [], grid, [], () => 0.25);
-    expect(w1).toHaveLength(2);
+    const next = (wave: number, current: SpawnPortal[]) =>
+      rotateWavePortals(wave, current, grid, [], () => 0.5);
+    const act1 = next(1, []);
+    expect(act1).toHaveLength(2);
+    for (const wave of [2, 3, 4, 5]) expect(next(wave, act1)).toEqual(act1);
+    expect(getClosingPortal(5, act1)).toBeUndefined();
 
-    // Wave 2 keeps Wave 1 portals unchanged
-    const w2 = rotateWavePortals(2, w1, grid, [], () => 0.75);
-    expect(w2).toEqual(w1);
+    // Act 2 opens a third portal and keeps the first two.
+    const act2 = next(6, act1);
+    expect(act2).toHaveLength(3);
+    expect(act2.slice(0, 2)).toEqual(act1);
+    expect(new Set(act2.map((p) => p.side)).size).toBe(3);
+    for (const wave of [7, 8, 9, 10]) expect(next(wave, act2)).toEqual(act2);
 
-    // Wave 3 expands to 3 portals without moving Wave 1-2 portals
-    const w3 = rotateWavePortals(3, w2, grid, [], () => 0.5);
-    expect(w3).toHaveLength(3);
-    expect(w3.slice(0, 2)).toEqual(w2);
-    expect(new Set(w3.map((p) => p.side)).size).toBe(3);
-
-    // Wave 4 keeps all 3 portals
-    const w4 = rotateWavePortals(4, w3, grid, [], () => 0.5);
-    expect(w4).toEqual(w3);
-
-    // Wave 5 drops the oldest portal (w4[0]), keeps w4[1..2], and opens 1 new portal
-    const w5 = rotateWavePortals(5, w4, grid, [], () => 0.5);
-    expect(w5).toHaveLength(3);
-    expect(w5.slice(0, 2)).toEqual(w4.slice(1));
-    expect(w5[2].id).not.toBe(w4[0].id);
+    // Act 3 closes the oldest, which wave 10 announces, and opens another.
+    expect(getClosingPortal(9, act2)).toBeUndefined();
+    expect(getClosingPortal(10, act2)).toBe(act2[0]);
+    const act3 = next(11, act2);
+    expect(act3).toHaveLength(3);
+    expect(act3.slice(0, 2)).toEqual(act2.slice(1));
+    expect(act3[2].id).not.toBe(act2[0].id);
+    for (const wave of [12, 15]) expect(next(wave, act3)).toEqual(act3);
+    expect(getClosingPortal(15, act3)).toBeUndefined();
   });
 
   it('allows water placement and pathfinding when allowWater is true, and supports structure pass-through', () => {
@@ -549,25 +559,19 @@ describe('A* Pathfinding & Grid Rules', () => {
       gy: breachRes!.targetWall!.gy,
     });
 
-    // 3. Upgrading the West wall to stone_walls deters breaching there (or forces detour/weaker side)
-    const fortified: GridStructure[] = longWoodWall.map((w) =>
-      w.gx === 12 ? { ...w, kind: 'stone_wall', hp: 300, maxHp: 300 } : w,
-    );
-    const fortifiedRes = findWallbreakerPath(SPAWN_WEST[1], grid, fortified);
-    expect(fortifiedRes).not.toBeNull();
-    if (fortifiedRes!.targetWall) {
-      expect(fortifiedRes!.targetWall.kind).toBe('wood_wall');
-    }
-    // 4. Regular ground units (isWallbreaker = false) still detour around moderate walls,
-    //    but breach if the open entry is very far away (Clash of Clans style).
-    const regularModerate = findWallbreakerPath(
-      SPAWN_WEST[1],
-      grid,
-      longWoodWall,
-      false,
-    );
-    expect(regularModerate).not.toBeNull();
-    expect(regularModerate!.targetWall).toBeNull();
+    // 3. Behind stone walls the way round is worth it to regular ground units,
+    //    but not to wall-breakers.
+    const stoneWalls = longWoodWall.map((w): GridStructure => ({
+      ...w,
+      kind: 'stone_wall',
+      hp: 300,
+      maxHp: 300,
+    }));
+    const targetOf = (isBreaker: boolean) =>
+      findWallbreakerPath(SPAWN_WEST[1], grid, stoneWalls, isBreaker)!
+        .targetWall;
+    expect(targetOf(false)).toBeNull();
+    expect(targetOf(true)).not.toBeNull();
 
     // Huge wall across gx = 6 from gy = 1..15 leaving only gy = 16 open (very far detour)
     const hugeWall: GridStructure[] = [];
@@ -582,5 +586,50 @@ describe('A* Pathfinding & Grid Rules', () => {
     );
     expect(regularFar).not.toBeNull();
     expect(regularFar!.targetWall).not.toBeNull();
+  });
+
+  it('makes walls cost more HP by HP, and less for wall-breakers', () => {
+    expect(getWallTraversalCost(300, false)).toBeGreaterThan(
+      getWallTraversalCost(120, false),
+    );
+    expect(getWallTraversalCost(120, true)).toBeLessThan(
+      getWallTraversalCost(120, false),
+    );
+  });
+
+  it('sends enemies round a maze whose detour is worth less than its walls', () => {
+    const grid = createBaseGrid();
+    // A line with one gap: 4 tiles of detour, less than a barricade is worth.
+    const line = [6, 7, 8, 9, 10].map((gy) => makeWall(`w${gy}`, 4, gy));
+    const route = planGroundRoute({ gx: 2, gy: 8 }, grid, line, false);
+    expect(route!.targetWall).toBeNull();
+    expect(route!.path.some((p) => p.gx === 4)).toBe(true);
+  });
+
+  it('sends wall-breakers to structures beside their route, but not to traps', () => {
+    const grid = createBaseGrid();
+    const start = { gx: 2, gy: 8 };
+    const route = (s: Partial<GridStructure>, isBreaker = true) =>
+      planGroundRoute(
+        start,
+        grid,
+        [{ ...makeWall('s', 4, 10), ...s }],
+        isBreaker,
+      )!;
+    expect(route({}).targetWall?.uid).toBe('s');
+    expect(route({ kind: 'berry_bush' }).targetWall?.uid).toBe('s');
+    expect(route({ kind: 'barrel' }).targetWall).toBeNull();
+    expect(route({ kind: 'honey_trap' }).targetWall).toBeNull();
+    expect(route({ ruined: true, hp: 0 }).targetWall).toBeNull();
+    expect(route({ gy: 12 }).targetWall).toBeNull();
+    expect(route({}, false).targetWall).toBeNull();
+    // The path leads up to the structure one tile at a time.
+    const { path } = route({});
+    expect(path[0]).toEqual(start);
+    expect(path[path.length - 1]).toEqual({ gx: 4, gy: 10 });
+    for (let i = 1; i < path.length; i++) {
+      expect(Math.abs(path[i].gx - path[i - 1].gx)).toBeLessThanOrEqual(1);
+      expect(Math.abs(path[i].gy - path[i - 1].gy)).toBeLessThanOrEqual(1);
+    }
   });
 });

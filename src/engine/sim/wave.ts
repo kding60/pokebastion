@@ -6,7 +6,12 @@ import {
   WAVE_AP_RECOVERY,
 } from '../rules';
 import { computeStartingUlt } from '../combat';
-import { rollWavePortals, rotateWavePortals } from '../pathfinding';
+import {
+  getClosingPortal,
+  isPortalChangeWave,
+  rollWavePortals,
+  rotateWavePortals,
+} from '../pathfinding';
 import { gainAp, healUnit } from './damage';
 import { endWaveHazards } from './hazards';
 import { rollRewardChoices } from './rewards';
@@ -179,20 +184,15 @@ export function advanceToNextPrep(sim: SimContext, prefix: string): void {
   restockShop(sim);
 
   const added = state.portals.find((p) => !prevIds.has(p.id));
-  const fading = getClosingPortal(state);
+  const fading = getClosingPortal(state.wave, state.portals);
   const hint = added
     ? ` New ${added.side} portal opened!`
     : fading
-      ? ` (${fading.side} portal fades next wave)`
-      : '';
+      ? ` The ${fading.side} portal closes after this wave.`
+      : isPortalChangeWave(state.wave + 1)
+        ? ' Another portal opens after this wave.'
+        : '';
   setStatus(sim, `${prefix} Prepare for Wave ${state.wave}!${hint}`);
-}
-
-/** The portal that will close before the next wave, if any. */
-export function getClosingPortal(
-  state: RunState,
-): RunState['portals'][number] | undefined {
-  return state.wave >= 4 && state.wave % 2 === 0 ? state.portals[0] : undefined;
 }
 
 export function restockShop(sim: SimContext): void {

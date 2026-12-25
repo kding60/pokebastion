@@ -166,11 +166,25 @@ describe('structures', () => {
     const sim = createPrepSim({ waves: [quietWave()] });
     ringOfWalls(sim);
     sim.startWave();
-    addEnemy(sim, '0074', 4, 8);
+    addEnemy(sim, '0019', 4, 8);
     runUntil(sim, () => eventsOf(sim, 'structure-destroyed').length > 0);
     const before = sim.state.coreHp;
     runUntil(sim, () => sim.state.coreHp < before);
     expect(sim.state.structures.filter((s) => s.data.ruined)).toHaveLength(1);
+  });
+
+  it('draw wall-breakers in from beside their route', () => {
+    const brokenBy = (speciesId: string): number => {
+      const sim = createPrepSim({ waves: [quietWave()] });
+      sim.state.gold = 1e5;
+      expect(sim.placeStructure('berry_bush', 5, 10)).toBe(true);
+      sim.startWave();
+      addEnemy(sim, speciesId, 2, 8);
+      runUntil(sim, () => sim.state.coreHp < sim.state.coreMaxHp);
+      return sim.state.structures.filter((s) => s.data.ruined).length;
+    };
+    expect(brokenBy('0074')).toBe(1);
+    expect(brokenBy('0019')).toBe(0);
   });
 
   it('do not stop flying and burrowing enemies', () => {

@@ -14,7 +14,7 @@ import {
   computeUnitMaxHp,
 } from './combat';
 import type { EffectTrace } from './effects';
-import { getEnemySpawnStats, getWaveTotals } from './rules';
+import { BUILD_TAGS, getEnemySpawnStats, getWaveTotals } from './rules';
 import { createDefaultSave, type PlayerSave } from './save';
 import { createSeededRng, RunSim, SIM_STEP_MS, type SimHooks } from './sim';
 import { type BotKind, createBot, draftTeam } from './sim/bots';
@@ -107,7 +107,7 @@ export interface RunOptions {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
-  /** The build a tactician follows. It picks one itself when this is left out. */
+  /** The build a tactician follows. A random one when left out. */
   tag?: BuildTag | null;
   collection?: Collection;
   /** Potential stars on every unlocked species. */
@@ -217,7 +217,10 @@ export function simulateRun(options: RunOptions): RunRecord {
   });
   sim.openDifficultySelect();
   sim.selectDifficulty(difficulty);
-  const tag = options.bot === 'tactician' ? (options.tag ?? null) : null;
+  const tag =
+    options.bot === 'tactician'
+      ? (options.tag ?? BUILD_TAGS[Math.floor(botRng() * BUILD_TAGS.length)])
+      : null;
   draftTeam(sim, botRng, tag);
   sim.confirmDraft();
 

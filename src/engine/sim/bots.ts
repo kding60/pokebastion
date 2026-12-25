@@ -1,13 +1,18 @@
 import { getEvolutionTargets } from '../../data/evolutions';
 import {
+  ENEMY_SPECIES,
   HELD_ITEMS,
   POKEMON_SPECIES,
   STRUCTURE_SPECS,
 } from '../../data/pokemon';
-import type { BuildTag, RewardOption, StructureKind } from '../../types';
-import { findPath, type GridPoint } from '../pathfinding';
+import type {
+  BuildTag,
+  MovementType,
+  RewardOption,
+  StructureKind,
+} from '../../types';
+import { findPath, planGroundRoute, type GridPoint } from '../pathfinding';
 import {
-  BUILD_TAGS,
   canDraftSpecies,
   getBranchCost,
   getHealCost,
@@ -28,7 +33,13 @@ import {
   tileCenterY,
 } from './geometry';
 import type { RunSim } from './RunSim';
-import { getBlockedWallKeys, isValidBuildTile, isValidUnitTile } from './state';
+import {
+  currentWaveDef,
+  getBlockedWallKeys,
+  isStanding,
+  isValidBuildTile,
+  isValidUnitTile,
+} from './state';
 import { computeLiveStats } from './stats';
 import { getBuildCost } from './structureCommands';
 import type { SimEnemy, SimUnit } from './types';
@@ -53,7 +64,7 @@ export type BotKind = 'passive' | 'static' | 'tactician';
 export const BOT_KINDS: readonly BotKind[] = ['passive', 'static', 'tactician'];
 
 export interface Bot {
-  /** The build it works towards, once it has seen its team. */
+  /** The build it works towards. */
   readonly tag: BuildTag | null;
   prep(sim: RunSim): void;
   /** Called before every combat step. */
@@ -125,22 +136,11 @@ export function draftTeam(
 /** What a bot is building towards. Shared by its purchases, picks and moves. */
 interface Plan {
   tag: BuildTag | null;
+  /** What it could not afford last time, to buy first next time. */
+  saving: GoalMaker | null;
 }
 
-/** The tag most of the team can specialize in, with ties broken at random. */
-function pickTag(sim: RunSim, rng: () => number): BuildTag | null {
-  const tags = sim.state.units.flatMap((u) =>
-    getSpeciesBuildTags(u.data.speciesId),
-  );
-  return (
-    maxBy(
-      BUILD_TAGS,
-      (tag) => tags.filter((t) => t === tag).length + rng() * 1.5,
-    ) ?? null
-  );
-}
-
-/** `tag` makes a tactician follow one build instead of picking its own. */
+/** `tag` is the build a tactician works towards; the others have none. */
 export function createBot(
   kind: BotKind,
   rng: () => number,
@@ -158,17 +158,11 @@ export function createBot(
       },
     };
   }
-  const plan: Plan = { tag: null };
-  const prep = createPrepPlan(rng, plan);
   const isTactician = kind === 'tactician';
+  const plan: Plan = { tag: isTactician ? tag : null, saving: null };
   return {
-    get tag() {
-      return plan.tag;
-    },
-    prep: (sim) => {
-      if (isTactician) plan.tag ??= tag ?? pickTag(sim, rng);
-      prep(sim);
-    },
+    tag: plan.tag,
+    prep: createPrepPlan(rng, plan),
     tick: isTactician ? createTactics(plan) : () => undefined,
     pickReward: (sim) => pickGoodReward(sim, rng, plan),
   };
@@ -214,6 +208,8 @@ interface Goal {
   buy: () => boolean;
 }
 
+type GoalMaker = (sim: RunSim, rng: () => number, plan: Plan) => Goal | null;
+
 /** Recovers the team, sets it up, then saves for one random goal at a time. */
 function createPrepPlan(rng: () => number, plan: Plan): (sim: RunSim) => void {
   return (sim) => {
@@ -224,8 +220,15 @@ function createPrepPlan(rng: () => number, plan: Plan): (sim: RunSim) => void {
     recoverTeam(sim);
     equipBag(sim, rng, plan);
     for (let i = 0; i < 40; i++) {
-      const goal = chooseGoal(sim, rng, plan);
-      if (!goal || sim.state.gold < goal.cost || !goal.buy()) break;
+      const make = plan.saving ?? pickGoalMaker(sim, rng, plan);
+      plan.saving = null;
+      const goal = make?.(sim, rng, plan);
+      if (!goal) continue;
+      if (sim.state.gold < goal.cost) {
+        plan.saving = make ?? null;
+        break;
+      }
+      if (!goal.buy()) break;
     }
     equipBag(sim, rng, plan);
     placeTeam(sim, plan);
@@ -276,15 +279,30 @@ function equipBag(sim: RunSim, rng: () => number, { tag }: Plan): void {
   }
 }
 
-function chooseGoal(
+/** Specializations first, then evolutions; the rest fills the gaps. */
+function pickGoalMaker(
   sim: RunSim,
   rng: () => number,
   plan: Plan,
-): Goal | undefined {
-  const makers = [specializeGoal, evolveGoal, itemGoal, structureGoal];
-  if (plan.tag === 'fortress') makers.push(structureGoal);
-  const goals = makers.flatMap((make) => make(sim, rng, plan) ?? []);
-  return pickRandom(rng, goals);
+): GoalMaker | undefined {
+  const { units } = sim.state;
+  const isFortress = plan.tag === 'fortress';
+  const weights: [GoalMaker, number][] = [
+    [specializeGoal, units.some((u) => !u.data.branchId) ? 4 : 0],
+    [evolveGoal, units.some(canEvolve) ? 2 : 0],
+    [itemGoal, 2],
+    [structureGoal, isFortress ? 4 : 1],
+  ];
+  return pickRandom(
+    rng,
+    weights.flatMap(([make, weight]) =>
+      new Array<GoalMaker>(weight).fill(make),
+    ),
+  );
+}
+
+function canEvolve({ data }: SimUnit): boolean {
+  return getEvolutionTargets(data.speciesId).length > 0;
 }
 
 function specializeGoal(
@@ -312,12 +330,7 @@ function specializeGoal(
 }
 
 function evolveGoal(sim: RunSim, rng: () => number): Goal | null {
-  const unit = pickRandom(
-    rng,
-    sim.state.units.filter(
-      (u) => getEvolutionTargets(u.data.speciesId).length > 0,
-    ),
-  );
+  const unit = pickRandom(rng, sim.state.units.filter(canEvolve));
   if (!unit) return null;
   const { uid, speciesId } = unit.data;
   const target = pickRandom(rng, getEvolutionTargets(speciesId));
@@ -372,18 +385,55 @@ function structureGoal(
 
 // --- Placement ---------------------------------------------------------------
 
-/** The last stretch before the Core of every route the open portals feed. */
-function getApproaches(sim: RunSim): GridPoint[][] {
+/** The end of a route that part of the next wave takes. */
+interface Approach {
+  tiles: GridPoint[];
+  /** Share of the wave's HP that moves this way. */
+  weight: number;
+}
+
+/** Tiles in front of a wall count this often: enemies stop there to break it. */
+const WALL_DWELL = 4;
+
+/** Every route of the next wave, by portal and by how the enemies move. */
+function getApproaches(sim: RunSim): Approach[] {
   const { state } = sim;
-  const blocked = getBlockedWallKeys(state);
-  return state.portals.map((portal) => {
-    const start = portal.cells[0];
-    const route =
-      findPath(start, state.tiles, blocked, 'ground') ??
-      findPath(start, state.tiles, new Set(), 'burrow') ??
-      [];
-    return route.filter((p) => coreDistance(p.gx, p.gy) <= BASE_RADIUS);
-  });
+  const hpByMovement = new Map<MovementType, number>();
+  let totalHp = 0;
+  for (const { speciesId, count } of currentWaveDef(state)?.spawns ?? []) {
+    const { movementType, maxHp } = ENEMY_SPECIES[speciesId];
+    const hp = count * maxHp;
+    hpByMovement.set(movementType, (hpByMovement.get(movementType) ?? 0) + hp);
+    totalHp += hp;
+  }
+  return state.portals.flatMap(({ cells }) =>
+    [...hpByMovement].map(([movement, hp]) => ({
+      tiles: getApproach(sim, cells[Math.floor(cells.length / 2)], movement),
+      weight: hp / totalHp,
+    })),
+  );
+}
+
+function getApproach(
+  { state }: RunSim,
+  start: GridPoint,
+  movement: MovementType,
+): GridPoint[] {
+  const isNear = (p: GridPoint): boolean =>
+    coreDistance(p.gx, p.gy) <= BASE_RADIUS;
+  if (movement !== 'ground') {
+    const route = findPath(start, state.tiles, new Set(), movement);
+    return (route ?? []).filter(isNear);
+  }
+  const structures = state.structures.map((s) => s.data);
+  const route = planGroundRoute(start, state.tiles, structures, false);
+  if (!route) return [];
+  const { path, targetWall } = route;
+  if (!targetWall) return path.filter(isNear);
+  const stop = path[Math.max(0, path.length - 2)];
+  return [...path, ...new Array<GridPoint>(WALL_DWELL).fill(stop)].filter(
+    isNear,
+  );
 }
 
 function* tilesAroundCore(): Generator<GridPoint> {
@@ -410,6 +460,10 @@ function placeTeam(sim: RunSim, { tag }: Plan): void {
     })
     .sort((a, b) => b.dps - a.dps);
 
+  const isNextToWall = ({ gx, gy }: GridPoint): boolean =>
+    sim.state.structures.some(
+      (s) => isStanding(s) && chebyshevDist(s.data.gx, s.data.gy, gx, gy) <= 1,
+    );
   const placed: GridPoint[] = [];
   for (const { unit, range, dps } of team) {
     const covers = (tile: GridPoint, route: readonly GridPoint[]): number =>
@@ -422,9 +476,9 @@ function placeTeam(sim: RunSim, { tag }: Plan): void {
     const score = (tile: GridPoint): number => {
       let total = 0;
       let nearest = Infinity;
-      approaches.forEach((route, i) => {
-        total += covers(tile, route) / (20 + firepower[i]);
-        for (const p of route) {
+      approaches.forEach(({ tiles, weight }, i) => {
+        total += (weight * covers(tile, tiles)) / (20 + firepower[i]);
+        for (const p of tiles) {
           nearest = Math.min(
             nearest,
             chebyshevDist(tile.gx, tile.gy, p.gx, p.gy),
@@ -437,6 +491,7 @@ function placeTeam(sim: RunSim, { tag }: Plan): void {
         ).length;
         total *= 1 + 0.15 * near;
       }
+      if (tag === 'fortress' && isNextToWall(tile)) total *= 1.25;
       const isExposed = nearest <= 1;
       return total * (isExposed && range > 2 ? 0.7 : 1);
     };
@@ -452,7 +507,7 @@ function placeTeam(sim: RunSim, { tag }: Plan): void {
     if (best.gx !== gx || best.gy !== gy) {
       sim.moveUnitInPrep(uid, best.gx, best.gy);
     }
-    approaches.forEach((route, i) => {
+    approaches.forEach(({ tiles: route }, i) => {
       if (covers(best, route) > 0) firepower[i] += dps;
     });
   }
@@ -500,7 +555,7 @@ function findStructureTile(sim: RunSim, kind: StructureKind): GridPoint | null {
   const candidates = isSupport
     ? [...tilesAroundCore()]
     : getApproaches(sim)
-        .flat()
+        .flatMap(({ tiles }) => tiles)
         .filter((p) => coreDistance(p.gx, p.gy) >= 3);
   const reach = state.units.map((unit) => ({
     data: unit.data,

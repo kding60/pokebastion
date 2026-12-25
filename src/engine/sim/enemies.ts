@@ -4,10 +4,9 @@ import { selectEnemyTarget, type EnemyTargetUnit } from '../combat';
 import {
   CORE_CELLS,
   findEnemyPathToTarget,
-  findNearestBlockingWall,
   findPath,
-  findPathToWall,
-  findWallbreakerPath,
+  isWallbreaker,
+  planGroundRoute,
   type GridPoint,
 } from '../pathfinding';
 import { isFlyingSpecies } from '../rules';
@@ -202,11 +201,11 @@ export function computeEnemyPath(
 
   let path: GridPoint[] | null;
   if (!aggroUnit && movementType === 'ground') {
-    const route = findWallbreakerPath(
+    const route = planGroundRoute(
       start,
       state.tiles,
       state.structures.map((s) => s.data),
-      spec.wallDmgMult >= 2,
+      isWallbreaker(spec),
     );
     path = route?.path ?? null;
     enemy.targetWallUid = route?.targetWall?.uid ?? null;
@@ -228,28 +227,7 @@ export function computeEnemyPath(
       : findPath(start, state.tiles, blockedWalls, movementType, blockedFlyers);
   }
 
-  if (path && path.length > 0) {
-    enemy.path = path;
-  } else {
-    enemy.path = [start];
-    const wall =
-      movementType === 'ground'
-        ? findNearestBlockingWall(
-            start,
-            state.tiles,
-            state.structures.map((s) => s.data),
-          )
-        : null;
-    if (wall) {
-      enemy.targetWallUid = wall.uid;
-      enemy.path = findPathToWall(
-        start,
-        wall,
-        state.tiles,
-        getBlockedWallKeys(state),
-      );
-    }
-  }
+  enemy.path = path && path.length > 0 ? path : [start];
   skipPassedWaypoint(enemy);
 }
 
@@ -469,7 +447,7 @@ function attackCore(sim: SimContext, enemy: SimEnemy, cell: GridPoint): void {
   });
 }
 
-/** Hits the wall in the way once next to it. True if the enemy is busy with it. */
+/** Hits the wall it is after once next to it. True if the enemy is busy with it. */
 function tryAttackBlockingWall(sim: SimContext, enemy: SimEnemy): boolean {
   if (movementTypeOf(enemy) !== 'ground' || !enemy.targetWallUid) return false;
   const wall = findStructure(sim.state, enemy.targetWallUid);
