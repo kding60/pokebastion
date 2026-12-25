@@ -167,8 +167,10 @@ describe('Data & Asset Manifest Integrity', () => {
         expect(POKEMON_SPECIES[toId]).toBeDefined();
         const baseId = getBaseFamilyId(toId);
         expect(POKEMON_SPECIES[baseId]).toBeDefined();
-        expect(POKEMON_SPECIES[toId].branches).toEqual(
-          POKEMON_SPECIES[baseId].branches,
+        // Same ids, so a chosen branch survives evolution. Eevee's evolutions
+        // give those branches different effects.
+        expect(POKEMON_SPECIES[toId].branches.map((b) => b.id)).toEqual(
+          POKEMON_SPECIES[baseId].branches.map((b) => b.id),
         );
       }
     }

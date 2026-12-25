@@ -631,18 +631,14 @@ const RARITY_BRANCH_BASE_COST: Record<PokemonRarity, number> = {
   Epic: 125,
   Legendary: 160,
 };
-const BRANCH_INDEX_COST_MULT = [1, 1.25, 1.5] as const;
 
-/** Specialization cost scales with Pokémon rarity and branch index (Path 1 < Path 2 < Path 3). */
-export function getBranchCost(speciesId: string, branchIndex: number): number {
-  const rarity = POKEMON_SPECIES[speciesId]?.rarity ?? 'Common';
-  const base = RARITY_BRANCH_BASE_COST[rarity];
-  const mult =
-    BRANCH_INDEX_COST_MULT[
-      Math.max(0, Math.min(BRANCH_INDEX_COST_MULT.length - 1, branchIndex))
-    ];
-  return Math.round(base * mult);
-}
+/** Branches are equal alternatives, so the price only depends on rarity. */
+export const getBranchCost: (
+  speciesId: string,
+  /** Not used. Kept so callers that pass an index still compile. */
+  branchIndex?: number,
+) => number = (speciesId) =>
+  RARITY_BRANCH_BASE_COST[POKEMON_SPECIES[speciesId]?.rarity ?? 'Common'];
 
 export function getRewardRerollCost(rerollsUsed: number, wave = 1): number {
   const base = Math.round(20 * (1 + Math.max(0, wave - 1) * 0.15));

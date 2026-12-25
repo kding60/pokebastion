@@ -40,15 +40,16 @@ describe('Held Item & Artifact Catalogs', () => {
         item.rangeBonus !== undefined ||
         item.attackIntervalMult !== undefined ||
         item.ultChargeMult !== undefined ||
-        item.special !== undefined;
+        item.special !== undefined ||
+        (item.effects?.length ?? 0) > 0;
       expect(hasEffect).toBe(true);
     }
     expect(seenRarities.size).toBe(5);
   });
 
-  it('defines 17 artifacts across all 5 rarities with valid sprite slugs', () => {
+  it('defines 27 artifacts across all 5 rarities with valid sprite slugs', () => {
     const artifacts = Object.values(ARTIFACT_CATALOG);
-    expect(artifacts).toHaveLength(17);
+    expect(artifacts).toHaveLength(27);
 
     const seenRarities = new Set<PokemonRarity>();
     for (const art of artifacts) {
@@ -101,20 +102,18 @@ describe('Held Item & Artifact Catalogs', () => {
       getEffectiveDef('0003', null, []) + 8,
     );
 
-    // Muscle Band gives +14% ATK on melee (0068 Machamp) and +6% on ranged (0025 Pikachu)
-    const machampBase = getEffectiveAtk('0068', [], false, null, []);
+    // Muscle Band is conditional: no flat ATK, see tests/effects.test.ts
     expect(getEffectiveAtk('0068', [], false, null, ['muscle_band'])).toBe(
-      Math.round(machampBase * 1.14),
-    );
-
-    const pikaBase = getEffectiveAtk('0025', [], false, null, []);
-    expect(getEffectiveAtk('0025', [], false, null, ['muscle_band'])).toBe(
-      Math.round(pikaBase * 1.06),
+      getEffectiveAtk('0068', [], false, null, []),
     );
   });
 
-  it('has a downloaded PokeAPI sprite file and HUD icon for every held item', () => {
+  it('has a downloaded PokeAPI sprite file for every held item and relic', () => {
     const itemsDir = path.resolve(process.cwd(), 'public/assets/items');
+    for (const relic of Object.values(ARTIFACT_CATALOG)) {
+      const spritePath = path.join(itemsDir, `${relic.spriteSlug}.png`);
+      expect(fs.existsSync(spritePath), relic.id).toBe(true);
+    }
     for (const item of Object.values(HELD_ITEM_CATALOG)) {
       const spritePath = path.join(itemsDir, `${item.spriteSlug}.png`);
       expect(fs.existsSync(spritePath)).toBe(true);
@@ -131,8 +130,8 @@ describe('Held Item & Artifact Catalogs', () => {
     const baseDef = getEffectiveDef('0025', null, []);
 
     expect(getEffectiveAtk('0025', [], false, null, ['choice_band'])).toBe(
-      Math.round(baseAtk * 1.32),
-    );
+      baseAtk,
+    ); // its damage bonus is conditional
     expect(
       getEffectiveAttackIntervalMs('0025', [], null, ['choice_band'], []),
     ).toBe(Math.round(baseInt * 1.1));
@@ -142,14 +141,14 @@ describe('Held Item & Artifact Catalogs', () => {
     );
     expect(
       getEffectiveAttackIntervalMs('0025', [], null, ['choice_scarf'], []),
-    ).toBe(Math.round(baseInt * 0.78));
+    ).toBe(baseInt); // its speed bonus needs a move
 
     expect(
       getEffectiveAttackIntervalMs('0025', [], null, ['quick_claw'], []),
     ).toBe(Math.round(baseInt * 0.9));
 
     expect(getEffectiveDef('0025', null, ['iron_plate_vest'])).toBe(
-      baseDef + 6,
+      baseDef + 4,
     );
     expect(getEffectiveMaxHp('0025', [], null, ['leftovers'])).toBe(
       Math.round(baseHp * 1.25),
