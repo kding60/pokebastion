@@ -29,7 +29,7 @@ import {
 } from './geometry';
 import type { RunSim } from './RunSim';
 import { getBlockedWallKeys, isValidBuildTile, isValidUnitTile } from './state';
-import { computeLiveStats } from './stats';
+import { computeLiveStats, getUnitRange } from './stats';
 import { getBuildCost } from './structureCommands';
 import type { SimEnemy, SimUnit } from './types';
 
@@ -504,7 +504,7 @@ function findStructureTile(sim: RunSim, kind: StructureKind): GridPoint | null {
         .filter((p) => coreDistance(p.gx, p.gy) >= 3);
   const reach = state.units.map((unit) => ({
     data: unit.data,
-    range: isSupport ? 1 : computeLiveStats(sim, unit).range,
+    range: isSupport ? 1 : getUnitRange(sim, unit),
   }));
   return (
     maxBy(
@@ -575,7 +575,7 @@ function createTactics(plan: Plan): (sim: RunSim, dtMs: number) => void {
 
 function hasTarget(sim: RunSim, unit: SimUnit): boolean {
   const { gx, gy } = unit.data;
-  const { range } = computeLiveStats(sim, unit);
+  const range = getUnitRange(sim, unit);
   return sim.state.enemies.some(
     (e) => e.hp > 0 && isInCircularRange(gx, gy, e.gx, e.gy, range),
   );
@@ -593,7 +593,7 @@ function findLeader(sim: RunSim): SimEnemy | undefined {
 function findUncoveredThreat(sim: RunSim): SimEnemy | undefined {
   const guards = sim.state.units.filter(canFight).map((unit) => ({
     data: unit.data,
-    range: computeLiveStats(sim, unit).range,
+    range: getUnitRange(sim, unit),
   }));
   const threats = sim.state.enemies.filter(
     (e) =>
@@ -609,7 +609,7 @@ function findUncoveredThreat(sim: RunSim): SimEnemy | undefined {
 /** Walks to the closest tile from which the unit reaches the enemy. */
 function moveIntoReach(sim: RunSim, unit: SimUnit, enemy: SimEnemy): boolean {
   const { uid, speciesId } = unit.data;
-  const { range } = computeLiveStats(sim, unit);
+  const range = getUnitRange(sim, unit);
   const tiles = [...tilesAroundCore()].filter(
     (t) =>
       isInCircularRange(t.gx, t.gy, enemy.gx, enemy.gy, range) &&
@@ -627,7 +627,7 @@ function moveIntoReach(sim: RunSim, unit: SimUnit, enemy: SimEnemy): boolean {
 /** Any step breaks a curse, so take one that keeps enemies in reach. */
 function escapeCurse(sim: RunSim, unit: SimUnit): void {
   const { gx, gy, uid, speciesId } = unit.data;
-  const { range } = computeLiveStats(sim, unit);
+  const range = getUnitRange(sim, unit);
   const tiles = [...tilesAroundCore()].filter(
     (t) =>
       chebyshevDist(t.gx, t.gy, gx, gy) <= 2 &&

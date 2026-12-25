@@ -10,6 +10,7 @@ import {
   type StructureView,
   type UnitView,
 } from '../effects';
+import type { LiveStats } from './hooks';
 import { potentialOf, subclassOf } from './state';
 import { computeLiveStats } from './stats';
 import type { RunState, SimContext, SimStructure, SimUnit } from './types';
@@ -22,6 +23,13 @@ export interface EffectRuntime {
   team: CompiledTeam;
   /** What `team` was compiled from, to notice when it is out of date. */
   source: TeamSource;
+  /** Stats before auras and effects, by unit. Emptied with every new `team`. */
+  baseStats: Map<string, BaseStats>;
+}
+
+export interface BaseStats extends LiveStats {
+  /** The Potential they were worked out for. */
+  potential: number;
 }
 
 interface TeamSource {
@@ -41,6 +49,7 @@ export function createEffectRuntime(): EffectRuntime {
     depth: 0,
     team: compileTeam({ members: [] }),
     source: { members: [], artifacts: [], upgrades: [] },
+    baseStats: new Map(),
   };
 }
 
@@ -50,23 +59,28 @@ function isSameList(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
-function isUpToDate({ members, ...rest }: TeamSource, run: RunState): boolean {
+function isUpToDate(source: TeamSource, run: RunState): boolean {
+  const { members } = source;
   if (
     members.length !== run.units.length ||
-    !isSameList(rest.artifacts, run.artifacts) ||
-    !isSameList(rest.upgrades, run.upgrades)
+    !isSameList(source.artifacts, run.artifacts) ||
+    !isSameList(source.upgrades, run.upgrades)
   ) {
     return false;
   }
-  return members.every((member, i) => {
+  for (let i = 0; i < members.length; i++) {
+    const member = members[i];
     const { data } = run.units[i];
-    return (
-      member.uid === data.uid &&
-      member.speciesId === data.speciesId &&
-      member.branchId === data.branchId &&
-      isSameList(member.heldItems, data.heldItems)
-    );
-  });
+    if (
+      member.uid !== data.uid ||
+      member.speciesId !== data.speciesId ||
+      member.branchId !== data.branchId ||
+      !isSameList(member.heldItems, data.heldItems)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -88,6 +102,7 @@ export function getEffects(sim: SimContext): EffectRuntime {
     artifacts: [...state.artifacts],
     upgrades: [...state.upgrades],
   };
+  effects.baseStats.clear();
   effects.team = compileTeam({
     ...effects.source,
     trace: sim.trace,
@@ -203,10 +218,12 @@ export function viewStructure(structure: SimStructure): StructureView {
 export function viewBoard(sim: SimContext): BoardView {
   const { state } = sim;
   let structures: StructureView[] | undefined;
+  const units: UnitView[] = [];
+  for (const unit of state.units) {
+    if (!unit.data.fainted) units.push(viewUnit(sim, unit));
+  }
   return {
-    units: state.units
-      .filter((unit) => !unit.data.fainted)
-      .map((unit) => viewUnit(sim, unit)),
+    units,
     enemies: state.enemies,
     get structures() {
       return (structures ??= state.structures.map(viewStructure));

@@ -52,6 +52,11 @@ export interface SimHooks {
     stats: LiveStats,
     badges?: UnitStatusBadge[],
   ): void;
+  /**
+   * The range `modifyUnitStats` would give, without the rest. Asked for every
+   * idle unit in every step, so it must stay cheap.
+   */
+  modifyUnitRange(sim: SimContext, unit: SimUnit, range: number): number;
   /** Returns the damage a hit should deal, before boss mitigation. */
   modifyDamage(sim: SimContext, enemy: SimEnemy, hit: EnemyHit): number;
   /** Returns what an enemy attack should do to a unit, after its defences. */
@@ -133,6 +138,7 @@ const noop = (): void => undefined;
 
 export const NOOP_HOOKS: SimHooks = {
   modifyUnitStats: noop,
+  modifyUnitRange: (_sim, _unit, range) => range,
   modifyDamage: (_sim, _enemy, hit) => hit.amount,
   modifyUnitDamage: (_sim, _unit, amount) => amount,
   modifyStructureDamage: (_sim, _structure, amount) => amount,

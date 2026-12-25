@@ -24,7 +24,7 @@ import {
 } from './geometry';
 import { launchProjectile } from './projectiles';
 import { nextUid, passiveOf, potentialOf } from './state';
-import { computeLiveStats, computeMaxHp } from './stats';
+import { computeLiveStats, computeMaxHp, getUnitRange } from './stats';
 import { applySlow, applyStun, inflictStatus } from './statuses';
 import type { SimContext, SimEnemy, SimUnit } from './types';
 import { castUltimate, findAutoUltTarget } from './ults';
@@ -112,9 +112,9 @@ function stepUnit(sim: SimContext, unit: SimUnit, dtMs: number): void {
   }
   if (data.attackCooldownMs > 0 || sim.state.enemies.length === 0) return;
 
-  const stats = computeLiveStats(sim, unit);
-  const target = findTargetInRange(sim, unit, stats.range);
+  const target = findTargetInRange(sim, unit, getUnitRange(sim, unit));
   if (!target) return;
+  const stats = computeLiveStats(sim, unit);
   data.facingDir = vectorToPmdDir(
     target.x - unit.x,
     target.y - unit.y,
