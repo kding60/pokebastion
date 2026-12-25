@@ -348,7 +348,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0150': {
     ...GEN1_ENEMIES['0150'],
     maxHp: 1000,
-    atk: 38,
+    atk: 32,
     speed: 1.4,
     movementType: 'ground',
     wallDmgMult: 3,
