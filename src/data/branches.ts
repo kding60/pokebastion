@@ -65,6 +65,14 @@ function branch(
   };
 }
 
+/** What a Fortress is for: Pokémon fight better from behind their own walls. */
+const braced: BuildEffect = {
+  mod: 'damage',
+  pct: 0.15,
+  count: { per: 'adjacentWalls' },
+  max: 0.45,
+};
+
 const LINE_BRANCHES: Record<string, Branches> = {
   // Bulbasaur: gardener that feeds the team
   '0001': [
@@ -84,6 +92,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Briar Walls',
       ['fortress', 'toxic'],
       [
+        braced,
         on('structureHit', [status('poison', 2)], { within: 2 }),
         { mod: 'thorns', pct: 0.25, radius: 2 },
       ],
@@ -132,6 +141,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Shell Wall',
       ['fortress'],
       [
+        braced,
         { mod: 'guard', covers: 'structures', pct: 0.4, radius: 1 },
         on('structureHit', [status('soaked'), strike(0.5)], {
           within: 2,
@@ -176,6 +186,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Silk Cocoon',
       ['fortress'],
       [
+        braced,
         on('interval', [{ do: 'repair', maxHp: 0.08, radius: 2 }], {
           everyMs: 5000,
         }),
@@ -268,7 +279,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'sandshrew_spiked_bulwark',
       'Spiked Bulwark',
       ['fortress'],
-      [{ mod: 'thorns', pct: 0.6, radius: 2 }],
+      [braced, { mod: 'thorns', pct: 0.6, radius: 2 }],
     ),
     branch(
       'sandshrew_dig',
@@ -349,6 +360,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Moonlit Walls',
       ['fortress'],
       [
+        braced,
         on('ultCast', [
           { do: 'repair', maxHp: 0.25, radius: 3 },
           { do: 'shield', maxHp: 0.12, ms: 6000, to: allies(2) },
@@ -436,6 +448,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Moss Walls',
       ['fortress', 'toxic'],
       [
+        braced,
         on('statusDamage', [{ do: 'repair', damage: 1, radius: 3 }], {
           status: 'poison',
         }),
@@ -464,6 +477,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Guard Dog',
       ['fortress'],
       [
+        braced,
         { mod: 'guard', covers: 'structures', pct: 0.25, radius: 2 },
         on('structureHit', [status('burn', 1), strike(0.7)], {
           within: 2,
@@ -545,6 +559,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Barrier Mind',
       ['fortress', 'battery'],
       [
+        braced,
         on('structureHit', [charge(5)], { within: 3 }),
         { mod: 'guard', covers: 'structures', pct: 0.2, radius: 3 },
       ],
@@ -557,6 +572,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Brick Breaker',
       ['fortress'],
       [
+        braced,
         on('hit', [status('chill', 1)], { when: [nextTo('wall')] }),
         on('reaction', [strike(1.5, others(1))], { reaction: 'shatter' }),
       ],
@@ -587,6 +603,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Rubble Mine',
       ['fortress'],
       [
+        braced,
         on('structureHit', [strike(0.6, around(1))], {
           within: 3,
           cooldownMs: 1000,
@@ -640,6 +657,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Magnetic Walls',
       ['fortress', 'storm'],
       [
+        braced,
         on('structureHit', [status('shock', 1), status('soaked', 1)], {
           within: 3,
         }),
@@ -700,6 +718,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Living Wall',
       ['fortress'],
       [
+        braced,
         {
           mod: 'guard',
           covers: 'structures',
@@ -759,6 +778,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Demolition',
       ['fortress', 'toxic'],
       [
+        braced,
         on(
           'structureBroken',
           [strike(1.5, around(1)), status('poison', 4, around(1))],
@@ -796,6 +816,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Field Hospital',
       ['fortress'],
       [
+        braced,
         on('interval', [{ do: 'repair', maxHp: 0.03, radius: 2 }], {
           everyMs: 2000,
         }),
@@ -853,6 +874,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Invisible Walls',
       ['fortress'],
       [
+        braced,
         on('structureBroken', [{ do: 'rebuild', hp: 0.4 }], {
           within: 3,
           cooldownMs: 12000,
@@ -903,6 +925,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Blade Sentinel',
       ['fortress'],
       [
+        braced,
         on('hit', [{ do: 'damage', amount: { damage: 0.5 }, to: others(1) }], {
           when: [nextTo('wall')],
         }),
@@ -916,6 +939,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Frozen Moat',
       ['fortress'],
       [
+        braced,
         on('structureHit', [status('chill', 1)], { within: 3 }),
         rule('freezeStacks', 4),
       ],
@@ -955,6 +979,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Bodyguard',
       ['fortress'],
       [
+        braced,
         { mod: 'guard', covers: 'allies', pct: 0.4, radius: 2, redirect: true },
         {
           mod: 'guard',

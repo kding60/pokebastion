@@ -37,7 +37,7 @@ import {
 /** A full Ult waits this long for a good target before any will do. */
 const HOLD_MS = 3000;
 /** Enemies a good Ult hits, and how little is enough after the wait. */
-const GOOD_HITS = 1.8;
+const GOOD_HITS = 1.2;
 const ENOUGH_HITS = 0.45;
 /** Units below this share of their HP leave the front. */
 const RETREAT_BELOW = 0.3;

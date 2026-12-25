@@ -452,7 +452,7 @@ function getModPct(mod: ModEffect, p: Profile): number {
   const { statusOdds, density, tag } = p.outlook;
   switch (mod.count?.per) {
     case 'adjacentWalls':
-      count = tag === 'fortress' ? 2 : 0.2;
+      count = tag === 'fortress' ? 2.5 : 0.2;
       break;
     case 'enemiesWithin':
       count = (p.range <= 1 ? density : density * 0.4) * mod.count.radius;

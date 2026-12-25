@@ -1,17 +1,19 @@
 import { ENEMY_SPECIES } from '../../../data/pokemon';
 import type { BuildTag, MovementType, StructureKind } from '../../../types';
 import { findPath, planGroundRoute, type GridPoint } from '../../pathfinding';
-import { isInCircularRange } from '../../rules';
+import { getBranchSpec, isInCircularRange } from '../../rules';
 import { chebyshevDist, coreDistance, keyOf } from '../geometry';
 import type { RunSim } from '../RunSim';
 import {
   currentWaveDef,
   getBlockedWallKeys,
+  isBlockingWall,
   isStanding,
   isValidBuildTile,
   isValidUnitTile,
 } from '../state';
 import { computeLiveStats, getUnitRange } from '../stats';
+import type { SimUnit } from '../types';
 import { BASE_RADIUS, GATE_RADIUS, maxBy, tilesAroundCore } from './shared';
 
 /** Where bots put units and structures, from the routes of the next wave. */
@@ -171,6 +173,80 @@ export function findGateTile({ state }: RunSim): GridPoint | null {
     if (gate) return gate;
   }
   return null;
+}
+
+/** Walls next to a Pokémon count up to this many times. */
+const MAX_BRACING_WALLS = 3;
+
+/** Specialized for having walls right next to it. */
+function needsWalls({ data }: SimUnit): boolean {
+  const effects = getBranchSpec(data.speciesId, data.branchId)?.effects ?? [];
+  return effects.some(
+    (e) => 'mod' in e && 'count' in e && e.count?.per === 'adjacentWalls',
+  );
+}
+
+/** Units that still gain from another wall next to them. */
+function findUnbraced(
+  { state }: RunSim,
+  ignoredUids: ReadonlySet<string>,
+): SimUnit[] {
+  const walls = state.structures.filter(
+    (s) => isBlockingWall(s) && !ignoredUids.has(s.data.uid),
+  );
+  return state.units.filter(
+    (u) =>
+      needsWalls(u) &&
+      walls.filter(
+        ({ data: w }) => chebyshevDist(w.gx, w.gy, u.data.gx, u.data.gy) <= 1,
+      ).length < MAX_BRACING_WALLS,
+  );
+}
+
+export interface BracingSpot extends GridPoint {
+  /** Units that get their next wall here. */
+  units: SimUnit[];
+}
+
+/** Where a wall stands next to the most Pokémon that fight better beside one. */
+export function findBracingSpot(
+  sim: RunSim,
+  ignoredUids: ReadonlySet<string> = new Set(),
+): BracingSpot | undefined {
+  const units = findUnbraced(sim, ignoredUids);
+  if (units.length === 0) return undefined;
+  const onRoute = new Set(
+    getApproaches(sim).flatMap(({ tiles }) =>
+      tiles.map((t) => keyOf(t.gx, t.gy)),
+    ),
+  );
+  const spots = [...tilesAroundCore()]
+    .filter((t) => isValidBuildTile(sim.state, t.gx, t.gy))
+    .map((t) => ({
+      ...t,
+      units: units.filter(
+        ({ data }) => chebyshevDist(t.gx, t.gy, data.gx, data.gy) <= 1,
+      ),
+    }))
+    .filter((spot) => spot.units.length > 0);
+  // In the enemies' way it would send them round, past the team's cover.
+  return maxBy(
+    spots,
+    (s) => s.units.length - (onRoute.has(keyOf(s.gx, s.gy)) ? 0.9 : 0),
+  );
+}
+
+/** Moves every wall next to the team, which is free between waves. */
+export function braceTeam(sim: RunSim): void {
+  const left = new Set(
+    sim.state.structures.filter(isBlockingWall).map((s) => s.data.uid),
+  );
+  for (const uid of [...left]) {
+    const spot = findBracingSpot(sim, left);
+    if (!spot) return;
+    sim.moveStructure(uid, spot.gx, spot.gy);
+    left.delete(uid);
+  }
 }
 
 /** Support next to the team; walls and traps on the best-covered approach. */

@@ -33,7 +33,12 @@ import type { RunSim } from '../RunSim';
 import { currentWaveDef, potentialOf } from '../state';
 import { getBuildCost } from '../structureCommands';
 import type { SimUnit } from '../types';
-import { findGateTile, findStructureTile, placeTeam } from './placement';
+import {
+  braceTeam,
+  findBracingSpot,
+  findStructureTile,
+  placeTeam,
+} from './placement';
 import { maxBy } from './shared';
 import {
   estimateMove,
@@ -326,9 +331,9 @@ interface Option {
   buy: () => boolean;
 }
 
-const HEAL_BELOW_RATIO = 0.65;
+const HEAL_BELOW_RATIO = 0.75;
 /** Something better has to be this much better to be worth the wait. */
-const PATIENCE = 0.75;
+const PATIENCE = 0.6;
 /** Points per gold that are not worth it while better may still turn up. */
 const POOR_VALUE = 0.04;
 const MAX_SHOP_REROLLS = 3;
@@ -397,6 +402,9 @@ function rateSupport(
   return kind === 'berry_bush' ? 4 * power : 0;
 }
 
+/** Share of a braced Pokémon's worth that each wall next to it adds. */
+const WALL_GAIN = 0.13;
+
 const SUPPORT_KINDS: readonly StructureKind[] = [
   'lightning_rod',
   'tempo_shrine',
@@ -412,15 +420,15 @@ function listStructureOptions(sim: RunSim, appraiser: Appraiser): Option[] {
       return tile !== null && sim.placeStructure(kind, tile.gx, tile.gy);
     },
   }));
-  const gate = appraiser.outlook.tag === 'fortress' ? findGateTile(sim) : null;
-  if (gate) {
-    // The whole build waits for something to hit its walls.
-    const isEarly = sim.state.wave <= 2;
-    const kind = isEarly ? 'wood_wall' : 'stone_wall';
+  const spot = findBracingSpot(sim);
+  if (spot) {
     options.push({
-      cost: getBuildCost(sim, kind),
-      gain: isEarly ? 6 : 10,
-      buy: () => sim.placeStructure(kind, gate.gx, gate.gy),
+      cost: getBuildCost(sim, 'wood_wall'),
+      gain: spot.units.reduce(
+        (sum, u) => sum + appraiser.rate(u.data) * WALL_GAIN,
+        0,
+      ),
+      buy: () => sim.placeStructure('wood_wall', spot.gx, spot.gy),
     });
   }
   return options;
@@ -546,12 +554,15 @@ export function prepareExpert(sim: RunSim, plan: ExpertPlan): void {
   manageBench(sim, plan);
   recoverTeam(sim, plan);
   equipBag(sim, plan);
+  placeTeam(sim, plan.tag);
+  braceTeam(sim);
   spend(sim, plan);
   // It aims every Ult itself.
   for (const { data } of sim.state.units) {
     if (data.autoUlt) sim.toggleAutoUlt(data.uid);
   }
   placeTeam(sim, plan.tag);
+  braceTeam(sim);
 }
 
 // --- Rewards -----------------------------------------------------------------
