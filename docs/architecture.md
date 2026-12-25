@@ -16,17 +16,21 @@ pokebastion/
 ├── .github/workflows/deploy.yml  # CI build & GitHub Pages deploy on main/master
 ├── .husky/pre-commit             # Runs lint-staged (ESLint + Prettier) on commit
 ├── docs/
-│   ├── agent-guidelines.md       # Agent conventions & workflow rules
+│   ├── agent-guidelines.md       # UI and Phaser polish standards
 │   ├── architecture.md           # System architecture & engineering notes
 │   ├── developer-guide.md        # Developer onboarding guide
-│   ├── gdd.md                    # Full Game Design Document + prototype status
+│   ├── gdd.md                    # Game design; section 19 lists what is playable
 │   ├── placeholders.md           # Asset placeholder tracking
-│   └── prototype-spec.md         # Original prototype specification
+│   ├── prototype-spec.md         # Original prototype specification (history)
+│   └── screenshots/              # README images
 ├── e2e/
 │   ├── game.spec.ts              # Playwright end-to-end gameplay tests
+│   ├── helpers.ts                # Reads the live scene and clicks tiles for the specs
 │   └── perf.spec.ts              # Playwright frame-time & performance checks
 ├── public/assets/
-│   ├── pokemon/                  # PMDCollab 8-dir spritesheets + manifest.json
+│   ├── pokemon/                  # PMDCollab 8-dir spritesheets + manifest.json, dormant species included
+│   ├── items/                    # Held item and relic icons
+│   ├── maps/                     # Map preview images, removed maps included
 │   ├── vfx/                      # PVFX Foundry spritesheets + manifest.json
 │   ├── structures/               # Core, walls, berry bush, barrel, trees, props
 │   └── tiles/                    # ekat-route224.png (16×16 sub-tiles)
@@ -42,14 +46,16 @@ pokebastion/
 │   │   └── sfx.ts                # Procedural Web Audio SFX synthesizer
 │   ├── data/
 │   │   ├── activeKits.ts         # Kits, subclasses and card text of the 68 active species
+│   │   ├── bosses.ts             # BOSS_SPECS: names, mechanics and counterplay text
 │   │   ├── branches.ts           # 3 branches for each of the 30 active lines, as effect data
 │   │   ├── classes.ts            # 6 Pokémon classes, 18 subclasses, 18 class upgrades
 │   │   ├── evolutions.ts         # Linear & branching evolution chains (EVOLUTION_NEXT)
-│   │   ├── gen1.ts               # 151 GEN1_POKEMON + 151 GEN1_ENEMIES
+│   │   ├── gen1.ts               # 151 GEN1_POKEMON + 151 GEN1_ENEMIES, dormant ones included
 │   │   ├── items.ts              # 24 HELD_ITEM_CATALOG + 27 ARTIFACT_CATALOG entries
-│   │   ├── maps.ts               # 4 playable maps (MapSpec), terrain, difficulty, wave themes
-│   │   ├── pokemon.ts            # 152 POKEMON_SPECIES (GEN1 + Lucario), 27 ENEMY_SPECIES, 9 structures, 7 base rewards, 10 base waves
-│   │   └── waves.ts              # RUN_DIFFICULTIES (20–50 waves), MAP_WAVE_OVERRIDES, getWavesForRun
+│   │   ├── maps.ts               # MAP_CATALOG (Viridian Outpost) and terrain grids
+│   │   ├── pokemon.ts            # POKEMON_SPECIES (gen1 + Lucario + ROSTER_TUNING), starters, 50 ENEMY_SPECIES, 9 structures
+│   │   ├── roster.ts             # The 30 playable lines; everything else is dormant
+│   │   └── waves.ts              # The 15 waves and RUN_DIFFICULTIES multipliers
 │   ├── engine/                   # Pure TypeScript rules (zero Phaser imports)
 │   │   ├── sim/                  # The whole run, headless: state, commands, combat, events, hooks, bots
 │   │   ├── balanceReport.ts      # Text tables for npm run balance
@@ -62,8 +68,8 @@ pokebastion/
 │   │   ├── kits.ts               # Species passive kits, auras, ultimates, and HAZARD_SPECS
 │   │   ├── pathfinding.ts        # 8-dir A* (ground/burrow/fly + unit walking), wall fallback, portals, no-build rules
 │   │   ├── progression.ts        # Shard costs, Potential ★0–★5, Egg rates, Achievements
-│   │   ├── rules.ts              # AP movement cost, stat/artifact math, economy, reward rolls
-│   │   ├── save.ts               # localStorage PlayerSave serialization, egg hatching, victory rewards
+│   │   ├── rules.ts              # Draft, plain stats, costs, wave totals, reward and shop rolls
+│   │   ├── save.ts               # localStorage PlayerSave serialization, egg hatching, run rewards
 │   │   ├── status.ts             # 5 statuses, 4 reactions, boss resistance, tuning tables
 │   │   └── typeChart.ts          # 18-type elemental effectiveness chart
 │   ├── scenes/
@@ -93,7 +99,7 @@ pokebastion/
 │       ├── hudShared.ts          # Shared HTML escaping, icons and formatting helpers
 │       └── styles/               # HUD CSS by area, imported from src/styles.css
 └── tests/
-    ├── sim/                      # Tests the simulation: combat, passives, bosses, run flow
+    ├── sim/                      # Tests the simulation: combat, passives, bosses, run flow, old saves
     ├── balance.test.ts           # Tests the bots, the report and static balance audits
     ├── builds.test.ts            # Tests build tags, branches, relic coverage and card text
     ├── classes.test.ts           # Tests class/subclass definitions and upgrades
@@ -108,24 +114,29 @@ pokebastion/
     ├── pathfinding.test.ts       # Tests 8-dir A*, unit walking paths, burrow/fly, nearest-wall, no-build buffers
     ├── perf.test.ts              # Engine performance benchmarks
     ├── progression.test.ts       # Tests shard, Potential ★0–★5, egg, and achievement logic
-    ├── rules.test.ts             # Tests AP movement cost, stat/artifact math, economy, reward pool
-    ├── save.test.ts              # Tests PlayerSave persistence, egg hatching, and victory rewards
+    ├── rewards.test.ts           # Tests reward cards, shop offers and gold per wave
+    ├── roster.test.ts            # Tests the active lines, starters and legal first teams
+    ├── rules.test.ts             # Tests stats, draft limits, costs and terrain rules
+    ├── save.test.ts              # Tests PlayerSave persistence, dormant species, and run rewards
     ├── status.test.ts            # Tests status stacks, credit, ticks and reactions
     ├── typeChart.test.ts         # Tests 18-type effectiveness chart
-    └── waves.test.ts             # Tests difficulty wave generation and boss/shop cadence
+    └── waves.test.ts             # Tests the 15 waves, their HP curve, bosses and difficulties
 ```
 
 ---
 
 ## Data & Control Flow
 
-The simulation (`RunSim`) owns the run. `BattleScene` draws it and forwards input. The UI (`HudOverlay`) talks to `BattleScene` through a unidirectional **snapshot-and-command** loop:
+The simulation (`RunSim`) owns the run, and nothing else changes it. `BattleScene` draws it and forwards input. The UI (`HudOverlay`) talks to `BattleScene` through a unidirectional **snapshot-and-command** loop:
 
 ```mermaid
 flowchart LR
   Boot["BootScene\n(Assets + Procedural Fallbacks)"] -->|starts| Battle["BattleScene\n(Phaser Loop, Input, Views, VFX)"]
   Rules["src/engine/\n(rules.ts, combat.ts, pathfinding.ts)"] -->|pure rules| Sim["RunSim\n(State, Commands, Combat)"]
-  Data["src/data/\n(Species, Waves, Rewards)"] --> Sim
+  Data["src/data/\n(Species, Branches, Relics, Waves)"] --> Sim
+  Data -->|BuildEffect data| Effects["effects.ts + status.ts\n(Resolver, Reactions)"]
+  Sim -->|hooks: hit, kill, move, ult, tick...| Effects
+  Effects -->|requests: damage, status, heal, charge...| Sim
   Battle -->|commands, step| Sim
   Sim -->|events| Battle
   Bots["Balance bots"] -->|commands, step| Sim
@@ -135,6 +146,7 @@ flowchart LR
 
 - **Canvas & Viewport:** `src/main.ts` boots Phaser at `896×576` (`28×18` tiles at `32px`, `pixelArt: true`) using `Phaser.Scale.RESIZE` inside `#phaser-host`, with a `ResizeObserver` refreshing scale on layout changes.
 - **Asset Pipeline:** `BootScene` reads `public/assets/pokemon/manifest.json` and `public/assets/vfx/manifest.json` (generated by `scripts/sync-assets.mjs`), registers 8-directional `Walk` / `Idle` / `Attack` animations (`pmd:<id>:<anim>`), and generates procedural fallback textures if any sheet is missing.
+- **Phases:** `HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → (`PREP` → `COMBAT` → `REWARD`) × 15 → `VICTORY` or `DEFEAT`. The HUD picks the only map by itself, so players never see `MAP_SELECT`. The shop is part of `PREP`.
 - **Pathfinding & Live Previews:** `src/engine/pathfinding.ts` implements 8-directional A* (`findPath`) supporting `ground`, `burrow` (Diglett bypasses walls), and `fly` (Zubat bypasses walls & water), plus `findUnitPath` for player Pokémon (avoids `water`, `tree`, `core`, and active structures while passing through allies). During `PREP`, `PathPreview` computes live dashed path previews from active `SpawnPortal`s to the `2×2` `CORE_CELLS`, including speculative previews when hovering a wall tool.
 - **Unit Movement (`PREP` vs `COMBAT`):** `PREP` repositioning is instant and free (`0 AP`). During `COMBAT`, ordering a unit to any reachable tile costs `1 AP` (validated via `findUnitPath` before spending AP) and walks tile-by-tile at `2.5 + moveRange * 1.5` tiles/s. Walking units reserve their destination `moveTarget`, remain targetable while pausing basic attacks/auto-ult, support mid-move redirects from their current tile, and clear movement state on faint or wave end.
 
@@ -161,27 +173,31 @@ flowchart LR
 
 ## Builds, Statuses and Effects
 
-Kits, branches, relics, held items, and class upgrades declare plain `BuildEffect` data (`src/engine/effectTypes.ts`). An effect is either triggered (`on('kill', [...actions], { when, everyN, perWave, ... })`) or a modifier (`stat`, `damage`, `guard`, `thorns`, `rule`). Card text is generated from the same data, so never write a description by hand: change the effect and the text follows.
+Kits, branches, relics, held items, and class upgrades declare most of what they do as plain `BuildEffect` data (`src/engine/effectTypes.ts`). An effect is either triggered (`on('kill', [...actions], { when, everyN, perWave, ... })`) or a modifier (`stat`, `damage`, `guard`, `thorns`, `rule`). Card text is generated from the same data, so change the effect and the text follows. The few rules that code looks up by id (such as Sacred Ash) carry a hand-written `ruleDesc` or `specialDesc`.
 
-The simulation uses `src/engine/effects.ts` like this:
+The simulation runs `src/engine/effects.ts` through its hooks (`src/engine/sim/hooks.ts`):
 
 1. `compileTeam({ members, upgrades, artifacts })` whenever the roster, a branch, an item, or a relic changes.
 2. `resolveHit(...)` for every basic or Ult hit. It returns the final damage, the reactions, and a list of requests.
 3. `resolveEvent(...)` for every other hook (kill, move, Ult cast, overflow, damage taken, status damage, structure hit or broken, tick, wave start and end, faint).
 4. Apply the returned `EffectRequest`s through the normal damage, heal, and charge paths, and reuse `request.depth` for any event they cause.
 
-Nothing in these modules keeps a reference to the scene. Counters, cooldowns, and temporary buffs live in an `EffectLedger` that the caller owns.
+These modules keep no state of their own. Counters, cooldowns, and temporary buffs live in an `EffectLedger` that the caller owns.
 
 **Loop safety.** Reactions, arcs, bursts, and damage over time never go back through `resolveHit`, so they cannot cause reactions. Events deeper than `MAX_EFFECT_DEPTH` do nothing. Effects fill at most half an Ult bar between two casts, a move never refunds more AP than it cost, and a team gets at most `AP_REFUND_CAP` AP back per wave.
 
-All status and reaction numbers are in the tables at the top of `src/engine/status.ts`.
+**Statuses.** `src/engine/status.ts` keeps the stacks on each enemy together with who applied them, so damage, kills, and Ult charge go to the right Pokémon. All status and reaction numbers are in the tables at the top of that file. The [GDD](gdd.md#statuses-and-reactions) describes the statuses and reactions for players.
 
-The rules above are tested, but `src/engine/sim/` does not call them yet. Until it does, it runs the kits through the older burn, poison, and slow fields that `src/engine/kits.ts` derives from the same data.
+---
+
+## Active and Dormant Species
+
+`src/data/roster.ts` lists the playable lines. All other species are dormant: their data, sprites, and tests stay, but `isActiveSpecies` keeps them out of the draft, rewards, eggs, and Pokédex. Enemies may use any species. Saves keep dormant entries as they are, so nothing is lost when a line returns. To bring one back, see the [developer guide](developer-guide.md#bring-back-a-dormant-line).
 
 ---
 
 ## Engineering Guidelines
 
 1. **Keep `src/engine/` framework-free:** New mechanics belong in `src/engine/`: formulas as pure functions, behaviour in `src/engine/sim/`, both with Vitest tests. Then draw their events in `src/scenes/battle/`.
-2. **Validate data against manifests:** All `public/assets/` sprites and manifests are already committed in the repository (`scripts/sync-assets.mjs` expects local external asset packs and is only for regenerating manifests). When editing `src/data/pokemon.ts`, run `npm test` so `tests/dataIntegrity.test.ts` catches missing manifest entries.
+2. **Validate data against manifests:** All `public/assets/` sprites and manifests are already committed in the repository (`scripts/sync-assets.mjs` expects local external asset packs and is only for regenerating manifests). When editing species, items, or waves, run `npm test` so `tests/dataIntegrity.test.ts` catches missing manifest entries.
 3. **Keep the scene a renderer:** `BattleScene` and `src/scenes/battle/` read `RunSim` state and events. They never change a run except through its commands.

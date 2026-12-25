@@ -1,6 +1,6 @@
 # PokéBastion TD — Developer Onboarding Guide
 
-Welcome to **PokéBastion TD**. This guide explains how the codebase is structured, how data flows between the Phaser simulation and the DOM UI, and where to make changes safely.
+Welcome to **PokéBastion TD**. This guide explains how the codebase is structured, how data flows between the simulation, the Phaser scene, and the DOM UI, and how to add content. To jump to a recipe, see [section 4](#4-adding-content).
 
 ---
 
@@ -27,9 +27,9 @@ flowchart LR
 ```
 
 1. **`src/data/`** holds static definitions and balance tables.
-2. **`src/engine/`** holds **framework-free** pure TypeScript functions (A* pathfinding, damage/stat formulas, economy, meta-progression, save serialization). Because there are zero Phaser imports here, all core logic is fast to unit-test in Vitest. `src/engine/sim/` is the running game itself (`RunSim`): state, player commands, and combat in fixed 25 ms steps.
+2. **`src/engine/`** holds **framework-free** pure TypeScript functions (A* pathfinding, damage/stat formulas, economy, meta-progression, save serialization). Because there are zero Phaser imports here, all core logic is fast to unit-test in Vitest. `src/engine/sim/` is the running game itself (`RunSim`): state, player commands, and combat in fixed 25 ms steps. The balance bots play the same `RunSim`.
 3. **`src/scenes/BattleScene.ts`** draws a `RunSim` and forwards pointer input to it: grid rendering, sprites, audio triggers, and VFX (in `src/scenes/battle/`). Whenever UI-visible state changes, it emits a `GameSnapshot` event.
-4. **`src/ui/HudOverlay.ts`** (with `hudSidePanel.ts`, `hudModals.ts`, and `hudShared.ts`) subscribes to `snapshot` events, renders the HUD/modals in DOM, and forwards user actions back to public methods on `BattleScene`.
+4. **`src/ui/HudOverlay.ts`** (with the other files in `src/ui/`) subscribes to `snapshot` events, renders the HUD/modals in DOM, and forwards user actions back to public methods on `BattleScene`.
 
 ---
 
@@ -38,66 +38,138 @@ flowchart LR
 ### Entry, Types & Styling
 
 - [`src/main.ts`](../src/main.ts) — Creates the `Phaser.Game` (`Phaser.Scale.RESIZE`, `pixelArt: true`) with `[BootScene, BattleScene]`, attaches `ResizeObserver` on `#phaser-host`, and instantiates `HudOverlay`.
-- [`src/types.ts`](../src/types.ts) — Shared domain types (`GameSnapshot`, `UnitState`, `EnemyState`, `StructureState`, `PlayerSave`, `EggTier`, `MapDifficulty`, etc.) and grid constants (`GRID_COLS = 28`, `GRID_ROWS = 18`, `TILE_SIZE = 32`).
-- [`src/styles.css`](../src/styles.css) — Global HUD, side panel, modal, and responsive layout styles.
+- [`src/types.ts`](../src/types.ts) — Shared domain types (`GameSnapshot`, `GamePhase`, `PokemonSpecies`, `BuildTag`, `StatusKind`, etc.) and grid constants (`GRID_COLS = 28`, `GRID_ROWS = 18`, `TILE_SIZE = 32`).
+- [`src/styles.css`](../src/styles.css) — Imports the HUD styles, split by area in `src/ui/styles/`.
 
 ### Static Game Data (`src/data/`)
 
-- [`src/data/pokemon.ts`](../src/data/pokemon.ts) — Core species definitions (`POKEMON_SPECIES`, merging `GEN1_POKEMON` + `Lucario`), `ENEMY_SPECIES`, structure specs (`STRUCTURE_SPECS`), base reward pool (`REWARD_POOL`), base wave definitions (`WAVE_DEFINITIONS`), and the legacy 3-item `HELD_ITEMS` subset.
-- [`src/data/gen1.ts`](../src/data/gen1.ts) — Extended Gen 1 playable roster (`GEN1_POKEMON`, 151 species) and enemy roster (`GEN1_ENEMIES`, 151 species) merged into `POKEMON_SPECIES` and `ENEMY_SPECIES`.
-- [`src/data/evolutions.ts`](../src/data/evolutions.ts) — Linear and Eevee evolution chains (`EVOLUTION_NEXT`); 3-way specialization `branches` are defined directly on `POKEMON_SPECIES` in `pokemon.ts`/`gen1.ts`.
-- [`src/data/classes.ts`](../src/data/classes.ts) — 6 Pokémon classes, 18 subclasses (`CLASS_DEFINITIONS`, `SUBCLASS_DEFINITIONS`), and class/subclass minor upgrades.
-- [`src/data/items.ts`](../src/data/items.ts) — Full 24-item held item catalog (`HELD_ITEM_CATALOG`) and 17 global artifacts (`ARTIFACT_CATALOG`).
-- [`src/data/maps.ts`](../src/data/maps.ts) — Map layouts (`MapSpec`), terrain tiles (`waterTiles`, `treeTiles`), difficulty tiers, and map wave themes.
-- [`src/data/waves.ts`](../src/data/waves.ts) — Run difficulty presets (`RUN_DIFFICULTIES`, 20–50 waves), per-map overrides (`MAP_WAVE_OVERRIDES`), and wave list builder (`getWavesForRun`).
+- [`src/data/roster.ts`](../src/data/roster.ts) — The 30 playable evolution lines. Every other species is **dormant**: data and assets stay, players never see it.
+- [`src/data/pokemon.ts`](../src/data/pokemon.ts) — `POKEMON_SPECIES` (`GEN1_POKEMON` + Lucario), draft costs and rarities tuned for the draft (`ROSTER_TUNING`), the 9 starters, `ENEMY_SPECIES`, and `STRUCTURE_SPECS`.
+- [`src/data/gen1.ts`](../src/data/gen1.ts) — Base stats, attack text, and VFX of all 151 Gen 1 species, active and dormant, plus their enemy versions (`GEN1_ENEMIES`).
+- [`src/data/activeKits.ts`](../src/data/activeKits.ts) — Passive, Ult, and subclass of the 68 active species.
+- [`src/data/branches.ts`](../src/data/branches.ts) — The 3 specializations of every active line. Eevee's evolutions have their own versions.
+- [`src/data/evolutions.ts`](../src/data/evolutions.ts) — Linear and Eevee evolution chains (`EVOLUTION_NEXT`).
+- [`src/data/classes.ts`](../src/data/classes.ts) — 6 classes, 18 subclasses, and 18 class upgrades (3 per class).
+- [`src/data/items.ts`](../src/data/items.ts) — 24 held items (`HELD_ITEM_CATALOG`) and 27 relics (`ARTIFACT_CATALOG`; "artifact" is the code name for relic).
+- [`src/data/waves.ts`](../src/data/waves.ts) — The 15 waves (`WAVE_DEFINITIONS`) and the difficulty multipliers (`RUN_DIFFICULTIES`).
+- [`src/data/bosses.ts`](../src/data/bosses.ts) — Boss names, mechanics, and counterplay text.
+- [`src/data/maps.ts`](../src/data/maps.ts) — `MAP_CATALOG` (Viridian Outpost) and `createGridForMap`.
 
 ### Pure Simulation Engine (`src/engine/`)
 
 - [`src/engine/pathfinding.ts`](../src/engine/pathfinding.ts) — 8-directional A* (`findPath`) supporting `ground`, `burrow`, and `fly` movement types, `findUnitPath` for player Pokémon, portal placement, and no-build zone rules.
-- [`src/engine/rules.ts`](../src/engine/rules.ts) — Stat/upgrade/artifact math (`getEffectiveMaxHp`, `getEffectiveAtk`, `getEffectiveStructureMaxHp`, etc.), AP movement costs, structure build/repair/sell economy, and post-wave reward rolling.
-- [`src/engine/combat.ts`](../src/engine/combat.ts) — Pure combat calculations (damage, armor/DEF, crit, AoE/status helpers).
-- [`src/engine/kits.ts`](../src/engine/kits.ts) — Species-specific passive kits, auras, ultimate behavior specs (`SpeciesKit`), and entry hazard definitions (`HAZARD_SPECS` for `stealth_rock`, `spikes`, `toxic_spikes`).
+- [`src/engine/rules.ts`](../src/engine/rules.ts) — Draft rules, plain stat math (`getEffectiveMaxHp`, `getEffectiveAtk`, ...), prices, wave totals, and the rolls for reward cards and shop offers.
+- [`src/engine/combat.ts`](../src/engine/combat.ts) — Pure combat calculations (damage, armor/DEF, crit, targeting, `special` held items, subclass passives).
+- [`src/engine/effectTypes.ts`](../src/engine/effectTypes.ts) — The effect language: triggers, conditions, actions, and modifiers, with short builders such as `on(...)`.
+- [`src/engine/effects.ts`](../src/engine/effects.ts) — Resolves effects for the simulation. [`effectText.ts`](../src/engine/effectText.ts) and [`kitText.ts`](../src/engine/kitText.ts) write card text from the same data.
+- [`src/engine/status.ts`](../src/engine/status.ts) — Statuses, reactions, and every number that tunes them.
+- [`src/engine/kits.ts`](../src/engine/kits.ts) — The `SpeciesKit` type, kits of dormant species, and entry hazards (`HAZARD_SPECS` for `stealth_rock`, `spikes`, `toxic_spikes`, `sticky_web`).
 - [`src/engine/typeChart.ts`](../src/engine/typeChart.ts) — 18-type Pokémon elemental effectiveness chart (`POKEMON_ELEMENT_TYPES`).
 - [`src/engine/progression.ts`](../src/engine/progression.ts) — Meta-progression constants & helpers: `UNLOCK_SHARD_COST`, `POTENTIAL_UPGRADE_COSTS` (★0–★5), `EGG_HATCH_RATES`, `EGG_DUPLICATE_SHARDS`, `FIRST_CLEAR_EGGS`, `REPEAT_WIN_EGG_DROP_CHANCE`, `PITY_WIN_THRESHOLD`, and `ACHIEVEMENTS`.
-- [`src/engine/save.ts`](../src/engine/save.ts) — `localStorage` save/load (`PlayerSave`), shard & universal shard accounting, egg hatching (`hatchEggFromSave`), and run victory reward application (`applyRunVictoryRewards`).
-- `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. See the architecture overview.
+- [`src/engine/save.ts`](../src/engine/save.ts) — `localStorage` save/load (`PlayerSave`), shard & universal shard accounting, egg hatching (`hatchEggFromSave`), and the pay for won and lost runs (`applyRunVictoryRewards`, `applyRunDefeatRewards`).
+- `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. See the [architecture overview](architecture.md#the-simulation-srcenginesim).
 - [`src/engine/balanceSim.ts`](../src/engine/balanceSim.ts) — Plays bot runs on `RunSim` for `npm run balance`.
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
 - [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`; registers animations and generates procedural fallback textures if assets are missing.
-- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Main gameplay orchestrator (`HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). Steps the simulation, handles pointer input, and emits snapshots.
+- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Draws the run and takes input through its phases (`HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). `MAP_SELECT` passes by unseen, because there is one map. Steps the simulation, handles pointer input, and emits snapshots.
 - `src/scenes/battle/` — Views for units, enemies and structures, boss telegraphs, path previews, camera, and `SimEventPresenter`, which turns simulation events into VFX, sounds and floating text.
 - [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Tilemap and environmental prop rendering helpers extracted from `BattleScene`.
 - [`src/audio/sfx.ts`](../src/audio/sfx.ts) — Web Audio / procedural SFX synthesizer.
 
 ### DOM UI (`src/ui/`)
 
-- [`src/ui/HudOverlay.ts`](../src/ui/HudOverlay.ts) — Main HUD controller, keyboard shortcuts (`Esc`), event delegation (`data-action`), and snapshot subscription.
-- [`src/ui/hudSidePanel.ts`](../src/ui/hudSidePanel.ts) — Right/side panel rendering (squad roster, unit inspector, structure tools, relics/upgrades/artifacts).
-- [`src/ui/hudModals.ts`](../src/ui/hudModals.ts) — Modals for Map Select, Draft, Pokédex (shard unlocks & potential upgrades), Eggs, Rewards, and Victory/Defeat summaries.
+- [`src/ui/HudOverlay.ts`](../src/ui/HudOverlay.ts) — Main HUD controller: snapshot subscription, clicks (`data-action`), keyboard shortcuts, and focus.
+- `hudTopBar.ts`, `hudSidePanel.ts`, `hudBottomBar.ts` — Resources and wave track; next wave, build, and shop tabs; the team.
+- `hudModals.ts` and `modals/` — Picks the open dialog; one file per dialog.
+- `waveIntel.ts`, `rewardInsight.ts`, `draftPlan.ts`, `buildTags.ts`, `glossary.ts` — Pure helpers that work out what the HUD tells the player.
 - [`src/ui/hudShared.ts`](../src/ui/hudShared.ts) — Shared HTML escaping and UI formatting helpers.
 
 ### Assets, Scripts & Tests
 
 - `public/assets/` — Spritesheets (`pokemon/`, `vfx/`), structures, and tilesets. Manifests (`manifest.json`) are committed in git.
-- `scripts/sync-assets.mjs` & `scripts/check-bundle-size.mjs` — Asset manifest generator (for local asset pack updates) and bundle-size CI check.
-- `tests/` — Vitest unit and data-integrity suites (`tests/*.test.ts`).
+- `scripts/` — `balance.mjs` (`npm run balance`), `sync-assets.mjs` (manifest generator for local asset pack updates), and `check-bundle-size.mjs` (CI check).
+- `tests/` — Vitest unit and data-integrity suites (`tests/*.test.ts`) and simulation tests (`tests/sim/`).
 - `e2e/` — Playwright browser tests (`game.spec.ts`, `perf.spec.ts`).
 
 ---
 
-## 4. Key Design Conventions
+## 4. Adding Content
 
-- **No per-structure upgrades:** Structures (`wood_wall`, `stone_wall`, `thorn_wall`, `flame_brazier`, `berry_bush`, `tempo_shrine`, `honey_trap`, `lightning_rod`, `barrel`) do not level up individually. Instead, structures are buffed globally by run **artifacts** (e.g., `fortification_core` in `REWARD_POOL` via `getEffectiveStructureMaxHp`).
-- **Two-tier progression:**
-  - _In-run:_ Draft team → place structures & held items in `PREP` → fight waves in `COMBAT` → pick upgrades/artifacts/recruits/evolutions in `REWARD`.
-  - _Meta (between runs):_ Earn species shards (`RECRUIT_SHARDS`, `VICTORY_SQUAD_SHARDS`) and Eggs (`FIRST_CLEAR_EGGS`, repeat win drops/pity, `ACHIEVEMENTS`) saved via `save.ts` to unlock species and upgrade Potential (★0–★5).
+Cards describe themselves. Write effects with the builders in `src/engine/effectTypes.ts`; the card text, the simulation, and the balance bots all read that data. If the effect language cannot say what you need, extend `effectTypes.ts`, `effects.ts`, and `effectText.ts` together, with a test in `tests/effects.test.ts`.
+
+After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report.
+
+### Add a specialization (branch)
+
+Each line has exactly 3 branches in `LINE_BRANCHES` (`src/data/branches.ts`), listed under the id of its base form. To change one, replace its entry:
+
+```ts
+branch(
+  'scyther_cross_poison', // unique id
+  'Cross Poison',
+  ['toxic'], // build tags
+  [on('hit', [status('poison', 3)], { when: [onCrit] })],
+),
+```
+
+- Change a rule. Plain stats (the optional last argument) are only for a small extra or a drawback.
+- Give a line's branches at least two different tags between them.
+- Only use a tag if the effects feed that build. `tests/builds.test.ts` checks this.
+- All 3 branches cost the same, so none may be a clear upgrade over the others.
+
+### Add a relic
+
+1. Add an entry to `RELIC_DATA` in `src/data/items.ts`: name, rarity, tags, `spriteSlug`, and `effects`. Set `targetClass` if it only helps one class.
+2. Put the icon at `public/assets/items/<spriteSlug>.png`. Icons are not shared between relics and items.
+3. If the simulation has to look the relic up by id, implement it there and describe it in `ruleDesc`.
+4. Update the relic count in `tests/items.test.ts`.
+
+The reward pool picks it up by itself. Held items work the same way in `HELD_ITEM_DATA`, with a price, and class upgrades in `CLASS_MINOR_UPGRADES` (`src/data/classes.ts`).
+
+### Add or change a wave
+
+1. Edit `WAVE_DEFINITIONS` in `src/data/waves.ts`. `group(id, count, intervalMs, delayMs)` sends enemies through every open portal.
+2. Every enemy must be in `ENEMY_SPECIES` (`src/data/pokemon.ts`). Most Gen 1 species only need a line such as `'0023': GEN1_ENEMIES['0023']`.
+3. Give the wave one idea, say it in `desc`, and show a new threat alone before it comes in numbers.
+4. Use `hpMult` to keep the curve in `tests/waves.test.ts`: total HP climbs, bosses are spikes, and the wave after a boss may dip a little.
+
+A boss wave also needs a `bossId`, its entry in `src/data/bosses.ts`, and its mechanic in `src/engine/sim/bosses.ts`. The run length follows the list, but acts and boss waves (5, 10, 15) are fixed in the tests.
+
+### Bring back a dormant line
+
+The sprites, stats, and attack text of all Gen 1 species are still in place. For each line:
+
+1. Add the base form's id to `ACTIVE_LINE_BASE_IDS` in `src/data/roster.ts`. Evolutions follow by themselves.
+2. Write its 3 branches in `src/data/branches.ts`.
+3. Add a kit (`ACTIVE_KITS`) and a subclass of its class (`ACTIVE_SUBCLASSES`) for **every** form in `src/data/activeKits.ts`.
+4. Check its cost and rarity. Base forms cost 1 to 4 points and each evolution costs more than the form before it. Override the old values in `ROSTER_TUNING` (`src/data/pokemon.ts`).
+5. Remove what is now unused: the old `branches`, `passiveDesc`, and `ultDesc` in `src/data/gen1.ts`, and any `DORMANT_KITS` entry in `src/engine/kits.ts`.
+6. Update the counts of lines and species in `tests/roster.test.ts` and `tests/builds.test.ts`. If you bring back Rattata (`0019`), pick another dormant example for the roster and save tests.
+
+Players who had the Pokémon before get it back with its shards and Potential.
+
+To retire a line, take its id out of `roster.ts`, move its text and kit back, and keep its assets.
+
+### Add a new line
+
+For a species with no data yet, first add its stats, attack text, and VFX keys to `src/data/gen1.ts` (or `src/data/pokemon.ts`, as for Lucario), its evolutions to `src/data/evolutions.ts`, and its types to `src/engine/typeChart.ts`. Its sprites go to `public/assets/pokemon/<id>/` with an entry in `manifest.json`. Then follow the steps for a dormant line.
+
+---
+
+## 5. Key Design Conventions
+
+- **No per-structure upgrades:** Structures do not level up. Relics change them all at once, for example `fortification_core` through `getEffectiveStructureMaxHp`.
+- **Two kinds of progress:**
+  - _In a run:_ draft → build, shop, and specialize in `PREP` → fight in `COMBAT` → pick a card in `REWARD`.
+  - _Between runs:_ shards, eggs, and achievements in `save.ts` unlock species and raise Potential (★0–★5). Lost runs pay too.
+- **Never drop save data:** `loadPlayerSave` keeps entries it does not use. `tests/sim/oldSave.test.ts` plays on from a save written before the roster was cut to 30 lines.
 - **Keep `BattleScene.ts` a renderer:** Put new formulas in `src/engine/` and new behaviour in `src/engine/sim/`, with tests, then draw the events.
 
 ---
 
-## 5. Common Commands
+## 6. Common Commands
 
 ```bash
 npm install          # Install dependencies & Husky git hooks
