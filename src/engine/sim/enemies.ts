@@ -1,10 +1,15 @@
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import { TILE_SIZE, type MovementType } from '../../types';
-import { selectEnemyTarget, type EnemyTargetUnit } from '../combat';
+import {
+  isEnemyInAttackRange,
+  selectEnemyTarget,
+  type EnemyTargetUnit,
+} from '../combat';
 import {
   CORE_CELLS,
   findEnemyPathToTarget,
   findPath,
+  isStructureTarget,
   isWallbreaker,
   planGroundRoute,
   type GridPoint,
@@ -40,7 +45,13 @@ import {
 } from './state';
 import { applySlow, stepStatuses, stepTileStatuses } from './statuses';
 import { enemyHitsStructure, explodeBarrel } from './structures';
-import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
+import type {
+  RunState,
+  SimContext,
+  SimEnemy,
+  SimStructure,
+  SimUnit,
+} from './types';
 
 /** Shoves are checked this often, so nothing is pushed through an obstacle. */
 const SHOVE_STEP_PX = TILE_SIZE / 2;
@@ -183,6 +194,8 @@ function stepEnemy(
     attackCore(sim, enemy, decision.attackCoreCell);
     return;
   }
+
+  if (tryShootStructure(sim, enemy)) return;
 
   if (enemy.path.length === 0 || enemy.repathTimerMs <= 0) {
     computeEnemyPath(sim, enemy, undefined, flyBlocked);
@@ -479,17 +492,40 @@ function tryAttackBlockingWall(sim: SimContext, enemy: SimEnemy): boolean {
   const { gx, gy } = wall.data;
   if (manhattanDist(enemy.gx, enemy.gy, gx, gy) > 1) return false;
 
-  const tx = tileCenterX(gx);
-  const ty = tileCenterY(gy);
-  if (beginAttack(sim, enemy, tx, ty, 'structure')) {
-    sim.emit({
-      type: 'impact',
-      vfxKey: enemySpec(enemy).hitVfx,
-      x: tx,
-      y: ty,
-      scale: 0.85,
-    });
-    enemyHitsStructure(sim, enemy, wall);
-  }
+  swingAtStructure(sim, enemy, wall);
   return true;
+}
+
+/** Shooters stop to fire at the nearest structure in range. True if they do. */
+function tryShootStructure(sim: SimContext, enemy: SimEnemy): boolean {
+  const range = enemySpec(enemy).range ?? 1;
+  if (range <= 1 || ignoresUnits(sim.state, enemy)) return false;
+  let nearest: SimStructure | null = null;
+  let nearestDist = Infinity;
+  for (const struct of sim.state.structures) {
+    const { gx, gy } = struct.data;
+    if (!isStructureTarget(struct.data)) continue;
+    if (!isEnemyInAttackRange(enemy.gx, enemy.gy, gx, gy, range)) continue;
+    const dist = Math.hypot(gx - enemy.gx, gy - enemy.gy);
+    if (dist < nearestDist) {
+      nearest = struct;
+      nearestDist = dist;
+    }
+  }
+  if (!nearest) return false;
+  swingAtStructure(sim, enemy, nearest);
+  return true;
+}
+
+function swingAtStructure(
+  sim: SimContext,
+  enemy: SimEnemy,
+  struct: SimStructure,
+): void {
+  const tx = tileCenterX(struct.data.gx);
+  const ty = tileCenterY(struct.data.gy);
+  if (!beginAttack(sim, enemy, tx, ty, 'structure')) return;
+  deliverAttack(sim, enemy, tx, ty, 0.85, () =>
+    enemyHitsStructure(sim, enemy, struct),
+  );
 }

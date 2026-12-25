@@ -94,7 +94,7 @@ export const STATUS_TUNING = {
 
 export const REACTION_TUNING = {
   conductRadius: 3,
-  conductPct: 0.6,
+  conductPct: 0.5,
   /** Combust needs this many Poison stacks, so small doses are not wasted. */
   combustMinStacks: 3,
   combustRadius: 1,

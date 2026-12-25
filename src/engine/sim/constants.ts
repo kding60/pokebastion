@@ -12,7 +12,7 @@ export const TEMPO_ULT_PER_SEC = 3;
 export const BARREL_DAMAGE = 85;
 export const BARREL_RADIUS = 1.8;
 export const BRAZIER_BURN_DPS = 6;
-export const LIGHTNING_ROD_DAMAGE = 18;
+export const LIGHTNING_ROD_DAMAGE = 24;
 export const LIGHTNING_ROD_INTERVAL_MS = 2200;
 export const LIGHTNING_ROD_RANGE = 3;
 

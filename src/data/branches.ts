@@ -107,7 +107,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'charmander_flame_charge',
       'Flame Charge',
       ['blink'],
-      [on('moved', [empower(3, 0.5), status('burn', 2, around(1))])],
+      [on('moved', [empower(4, 0.8), status('burn', 2, around(1))])],
     ),
     branch(
       'charmander_inferno_engine',
@@ -133,7 +133,10 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['fortress'],
       [
         { mod: 'guard', covers: 'structures', pct: 0.4, radius: 1 },
-        on('structureHit', [status('soaked')], { within: 1 }),
+        on('structureHit', [status('soaked'), strike(0.5)], {
+          within: 2,
+          cooldownMs: 500,
+        }),
       ],
     ),
     branch(
@@ -150,7 +153,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           status('soaked', 1, around(2)),
           push(1, around(2)),
-          empower(2, 0.3),
+          empower(3, 0.6),
         ]),
         on('hit', [{ do: 'stun', ms: 400, to: target }], { when: [empowered] }),
       ],
@@ -175,6 +178,9 @@ const LINE_BRANCHES: Record<string, Branches> = {
       [
         on('interval', [{ do: 'repair', maxHp: 0.08, radius: 2 }], {
           everyMs: 5000,
+        }),
+        on('structureHit', [{ do: 'slow', ms: 2000, to: target }], {
+          within: 3,
         }),
         on(
           'structureBroken',
@@ -205,8 +211,8 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on(
           'moved',
           [
-            { do: 'buff', stat: 'speed', pct: 0.4, ms: 4000, to: actor },
-            { do: 'buff', stat: 'speed', pct: 0.4, ms: 4000, to: self },
+            { do: 'buff', stat: 'speed', pct: 0.6, ms: 6000, to: actor },
+            { do: 'buff', stat: 'speed', pct: 0.6, ms: 6000, to: self },
           ],
           { who: 'ally' },
         ),
@@ -247,7 +253,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Volt Switch',
       ['blink', 'storm'],
       [
-        on('moved', [empower(3, 0.4)]),
+        on('moved', [empower(4, 0.6)]),
         on(
           'hit',
           [{ do: 'damage', amount: { damage: 0.5 }, to: chainTo(2, 3) }],
@@ -272,7 +278,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           { do: 'stun', ms: 800, to: around(1) },
           { do: 'hazard', kind: 'spikes', at: 'origin' },
-          empower(2, 0.5),
+          empower(4, 0.8),
         ]),
       ],
     ),
@@ -324,7 +330,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Horn Charge',
       ['blink'],
       [
-        on('moved', [empower(1, 1)]),
+        on('moved', [empower(2, 1.5)]),
         on('hit', [push(1)], { when: [empowered] }),
         on('kill', [ap(1)], { when: [empowered] }),
       ],
@@ -347,6 +353,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
           { do: 'repair', maxHp: 0.25, radius: 3 },
           { do: 'shield', maxHp: 0.12, ms: 6000, to: allies(2) },
         ]),
+        on('structureHit', [charge(5)], { within: 3, cooldownMs: 500 }),
       ],
     ),
     branch(
@@ -356,7 +363,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       [
         on('moved', [
           { do: 'heal', maxHp: 0.12, to: allies(2) },
-          empower(2, 0.4, neighbours(2)),
+          empower(4, 0.6, neighbours(2)),
         ]),
       ],
     ),
@@ -405,7 +412,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Acrobatics',
       ['blink'],
       [
-        on('moved', [empower(2, 0.75)]),
+        on('moved', [empower(4, 0.9)]),
         on('kill', [ap(1)], { cooldownMs: 6000 }),
       ],
     ),
@@ -450,7 +457,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'growlithe_extreme_speed',
       'Extreme Speed',
       ['blink'],
-      [on('moved', [ap(1)], { perWave: 2 }), on('moved', [empower(3, 0.4)])],
+      [on('moved', [ap(1)], { perWave: 2 }), on('moved', [empower(4, 0.6)])],
     ),
     branch(
       'growlithe_guard_dog',
@@ -458,7 +465,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['fortress'],
       [
         { mod: 'guard', covers: 'structures', pct: 0.25, radius: 2 },
-        on('structureHit', [status('burn', 1), strike(0.5)], {
+        on('structureHit', [status('burn', 1), strike(0.7)], {
           within: 2,
           cooldownMs: 500,
         }),
@@ -493,7 +500,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Surf Rider',
       ['blink'],
       [
-        on('moved', [empower(2, 0.4)]),
+        on('moved', [empower(4, 0.7)]),
         on(
           'moved',
           [
@@ -523,7 +530,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Phase Echo',
       ['blink'],
       [
-        on('moved', [strike(1.2, around(1))]),
+        on('moved', [strike(2.5, around(1))]),
         on('moved', [ap(1)], { perWave: 1 }),
       ],
     ),
@@ -559,7 +566,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Vital Throw',
       ['blink', 'toxic'],
       [
-        on('moved', [empower(1, 0.8)]),
+        on('moved', [empower(2, 1.5)]),
         on('hit', [push(3), status('poison', 3)], { when: [empowered] }),
       ],
     ),
@@ -579,7 +586,13 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'geodude_rubble_mine',
       'Rubble Mine',
       ['fortress'],
-      [on('structureBroken', [strike(2.5, around(1))], { within: 3 })],
+      [
+        on('structureHit', [strike(0.6, around(1))], {
+          within: 3,
+          cooldownMs: 1000,
+        }),
+        on('structureBroken', [strike(2.5, around(1))], { within: 3 }),
+      ],
     ),
     branch(
       'geodude_rollout',
@@ -589,7 +602,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           {
             do: 'damage',
-            amount: { atk: 0.5, atkPerTile: 0.25, perTileMax: 8 },
+            amount: { atk: 1.5, atkPerTile: 0.5, perTileMax: 8 },
             to: around(1),
           },
         ]),
@@ -651,7 +664,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Shadow Sneak',
       ['blink'],
       [
-        on('moved', [empower(3, 0.3)]),
+        on('moved', [empower(4, 0.5)]),
         {
           mod: 'damage',
           pct: 0.25,
@@ -710,7 +723,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       [
         on('moved', [
           { do: 'hazard', kind: 'stealth_rock', at: 'origin' },
-          strike(1.2, around(1)),
+          strike(2.5, around(1)),
           push(1, around(1)),
         ]),
       ],
@@ -860,7 +873,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on(
           'moved',
           [
-            empower(3, 0.5, actor),
+            empower(4, 0.6, actor),
             { do: 'shield', maxHp: 0.1, ms: 5000, to: actor },
           ],
           { who: 'ally' },
@@ -875,7 +888,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'U-turn',
       ['blink'],
       [
-        on('moved', [empower(2, 0.9), { do: 'readyAttack' }]),
+        on('moved', [empower(3, 1.2), { do: 'readyAttack' }]),
         on('kill', [ap(1)], { when: [empowered] }),
       ],
     ),
@@ -970,7 +983,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['blink'],
       [
         on('moved', [
-          strike(2, around(1)),
+          strike(3, around(1)),
           { do: 'stun', ms: 1000, to: around(1) },
         ]),
       ],
@@ -984,8 +997,8 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['blink'],
       [
         on('moved', [
-          { do: 'buff', stat: 'speed', pct: 0.15, maxStacks: 4, to: self },
-          { do: 'buff', stat: 'atk', pct: 0.1, maxStacks: 4, to: self },
+          { do: 'buff', stat: 'speed', pct: 0.2, maxStacks: 4, to: self },
+          { do: 'buff', stat: 'atk', pct: 0.15, maxStacks: 4, to: self },
         ]),
       ],
     ),
@@ -1021,7 +1034,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Extreme Speed',
       ['blink'],
       [
-        on('moved', [empower(3, 0.5)]),
+        on('moved', [empower(4, 0.9)]),
         on('kill', [ap(1)], { when: [empowered] }),
       ],
     ),
@@ -1055,7 +1068,7 @@ function eeveeBranches(
       ['blink'],
       [
         on('moved', [ap(1)], { perWave: 1 }),
-        on('moved', [empower(3, 0.5)]),
+        on('moved', [empower(4, 0.7)]),
         ...runAway,
       ],
     ),

@@ -590,8 +590,8 @@ export function findWallbreakerPath(
 const BREAKER_SEEK_RADIUS = 2;
 const BREAKER_SEEK_STEPS = 3;
 
-/** Traps are not worth a detour: an enemy sets them off by walking in. */
-function isBreakerBait(s: GridStructure): boolean {
+/** What enemies attack on purpose. Traps go off when they walk in. */
+export function isStructureTarget(s: GridStructure): boolean {
   return (
     !s.ruined && s.hp > 0 && s.kind !== 'barrel' && s.kind !== 'honey_trap'
   );
@@ -603,7 +603,7 @@ function seekStructureNearRoute(
   tiles: TileKind[][],
   structures: readonly GridStructure[],
 ): WallbreakerPathResult {
-  const bait = structures.filter(isBreakerBait);
+  const bait = structures.filter(isStructureTarget);
   if (bait.length === 0) return route;
   const blocked = new Set(
     bait

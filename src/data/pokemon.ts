@@ -321,7 +321,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0142': GEN1_ENEMIES['0142'],
   '0093': GEN1_ENEMIES['0093'],
   // Only fought as bosses, so their base stats are set for those fights.
-  '0094': { ...GEN1_ENEMIES['0094'], maxHp: 620 },
+  '0094': { ...GEN1_ENEMIES['0094'], maxHp: 560, speed: 1.7 },
   '0109': GEN1_ENEMIES['0109'],
   '0010': GEN1_ENEMIES['0010'],
   '0011': GEN1_ENEMIES['0011'],
@@ -361,7 +361,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   wood_wall: {
     kind: 'wood_wall',
     name: 'Wooden Barricade',
-    cost: 20,
+    cost: 15,
     maxHp: 120,
     blocksGround: true,
     consumable: false,
@@ -370,7 +370,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   stone_wall: {
     kind: 'stone_wall',
     name: 'Stone Wall',
-    cost: 50,
+    cost: 40,
     maxHp: 300,
     blocksGround: true,
     consumable: false,
@@ -379,16 +379,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   thorn_wall: {
     kind: 'thorn_wall',
     name: 'Thorn Barricade',
-    cost: 40,
+    cost: 35,
     maxHp: 180,
     blocksGround: true,
     consumable: false,
-    desc: 'Reflects 50% of incoming melee/wall-breaker damage back to attackers.',
+    desc: 'Deals 50% of every hit it takes back to the attacker.',
   },
   flame_brazier: {
     kind: 'flame_brazier',
     name: 'Flame Brazier',
-    cost: 55,
+    cost: 45,
     maxHp: 140,
     blocksGround: true,
     consumable: false,
@@ -397,7 +397,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   berry_bush: {
     kind: 'berry_bush',
     name: 'Berry Bush',
-    cost: 70,
+    cost: 55,
     maxHp: 150,
     blocksGround: false,
     consumable: false,
@@ -406,7 +406,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   tempo_shrine: {
     kind: 'tempo_shrine',
     name: 'Tempo Shrine',
-    cost: 80,
+    cost: 65,
     maxHp: 120,
     blocksGround: false,
     consumable: false,
@@ -415,7 +415,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   honey_trap: {
     kind: 'honey_trap',
     name: 'Honey Trap',
-    cost: 35,
+    cost: 25,
     maxHp: 80,
     blocksGround: false,
     consumable: false,
@@ -424,16 +424,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   lightning_rod: {
     kind: 'lightning_rod',
     name: 'Lightning Rod',
-    cost: 65,
+    cost: 50,
     maxHp: 160,
     blocksGround: false,
     consumable: false,
-    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 18 Electric dmg + 1.8s slow.',
+    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 24 Electric dmg + 1.8s slow.',
   },
   barrel: {
     kind: 'barrel',
     name: 'Explosive Barrel',
-    cost: 30,
+    cost: 25,
     maxHp: 40,
     blocksGround: false,
     consumable: true,

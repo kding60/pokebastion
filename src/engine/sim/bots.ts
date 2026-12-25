@@ -363,6 +363,20 @@ function itemGoal(sim: RunSim, rng: () => number, plan: Plan): Goal | null {
   };
 }
 
+/** Walls do nothing against flyers, so a Fortress team needs rods for them. */
+function needsLightningRod(sim: RunSim, tag: BuildTag | null): boolean {
+  if (tag !== 'fortress') return false;
+  const rods = sim.state.structures.filter(
+    (s) => s.data.kind === 'lightning_rod',
+  );
+  return (
+    rods.length < 2 &&
+    (currentWaveDef(sim.state)?.spawns ?? []).some(
+      (g) => ENEMY_SPECIES[g.speciesId].movementType === 'fly',
+    )
+  );
+}
+
 function structureGoal(
   sim: RunSim,
   rng: () => number,
@@ -376,7 +390,12 @@ function structureGoal(
   );
   // The first gates are cheap ones, to have gold left for a specialization.
   const isEarly = sim.state.wave <= 2;
-  const kind = gate && isEarly ? 'wood_wall' : pickRandom(rng, kinds);
+  const kind =
+    gate && isEarly
+      ? 'wood_wall'
+      : needsLightningRod(sim, tag)
+        ? 'lightning_rod'
+        : pickRandom(rng, kinds);
   if (!kind) return null;
   return {
     cost: getBuildCost(sim, kind),
