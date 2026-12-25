@@ -239,6 +239,7 @@ function stepOnix(
   if (boss.stage === 'tunnel') {
     boss.timerMs = Math.max(0, boss.timerMs - dtMs);
     moveEnemyAlongPath(sim, enemy, dtMs, undefined, tuning.tunnelSpeedMult);
+    if (enemy.hp <= 0) return true;
     const { surface } = boss;
     const hasArrived =
       !surface ||

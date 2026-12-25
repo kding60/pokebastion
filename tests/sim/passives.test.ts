@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addUlt,
-  applyBurn,
+  inflictStatus,
   computeLiveStats,
   placeHazard,
 } from '../../src/engine/sim';
@@ -162,8 +162,8 @@ describe('5-star subclass passives', () => {
     const [long, plain] = compare('0037', 'Status', (sim) => {
       const unit = addUnit(sim, '0037', 24, 14);
       const enemy = addDummy(sim, '0019', 8, 8);
-      applyBurn(sim, enemy, 5, 4000, unit.data.uid);
-      return enemy.burn.timerMs;
+      inflictStatus(sim, enemy, 'burn', 1, unit.data.uid);
+      return enemy.statuses.entries.burn?.remainingMs;
     });
     expect([long, plain]).toEqual([5000, 4000]);
   });
@@ -173,8 +173,8 @@ describe('5-star subclass passives', () => {
       const sim = createBattle({ potential: 4 });
       const unit = addUnit(sim, '0037', 24, 14);
       const enemy = addDummy(sim, '0019', 8, 8);
-      applyBurn(sim, enemy, 5, 4000, unit.data.uid);
-      expect(enemy.burn.timerMs).toBe(4000);
+      inflictStatus(sim, enemy, 'burn', 1, unit.data.uid);
+      expect(enemy.statuses.entries.burn?.remainingMs).toBe(4000);
     });
   });
 });

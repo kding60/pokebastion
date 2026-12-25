@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import { MAP_CATALOG } from '../data/maps';
 import { ACTIVE_SPECIES_IDS } from '../data/roster';
 import { RUN_DIFFICULTY_BY_ID } from '../data/waves';
 import type { BattleScene } from '../scenes/BattleScene';
@@ -535,18 +534,10 @@ export class HudOverlay {
     this.render(scene.getSnapshot());
   }
 
-  private goToDifficulty(scene: BattleScene): void {
-    scene.startPlayFromHome();
-    // There is one map, so the map step has nothing to ask.
-    if (scene.getSnapshot().phase === 'MAP_SELECT') {
-      scene.selectMapAndDraft(MAP_CATALOG[0].id);
-    }
-  }
-
   private openDifficulty(): void {
     this.modal.selectedDifficultyPreview =
       this.snap?.selectedDifficulty ?? 'normal';
-    this.batch((scene) => this.goToDifficulty(scene));
+    this.batch((scene) => scene.startPlayFromHome());
   }
 
   /** A new run on the same difficulty, with the same draft or a fresh pick. */
@@ -557,7 +548,7 @@ export class HudOverlay {
     this.modal.selectedDifficultyPreview = selectedDifficulty;
     this.batch((scene) => {
       scene.restartRun();
-      this.goToDifficulty(scene);
+      scene.startPlayFromHome();
       scene.selectDifficultyAndDraft(selectedDifficulty);
       if (!sameDraft) return;
       scene.clearDraft();

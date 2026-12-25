@@ -2,12 +2,12 @@ import { ENEMY_SPECIES } from '../../data/pokemon';
 import { GRID_COLS, GRID_ROWS } from '../../types';
 import type { GridPoint } from '../pathfinding';
 import { getEnemySpawnStats, isSpecialEnemy } from '../rules';
+import { createStatusState } from '../status';
 import { initBoss } from './bosses';
 import { FINAL_RUSH_AFTER_MS } from './constants';
 import { computeEnemyPath, invalidateEnemyPaths } from './enemies';
 import { tileCenterX, tileCenterY } from './geometry';
 import { currentWaveDef, nextUid, setStatus } from './state';
-import { createDot } from './statuses';
 import type { SimContext, SimEnemy, SpawnEntry } from './types';
 
 /**
@@ -93,10 +93,7 @@ export function spawnEnemy(
     hp: stats.maxHp,
     facingDir: point.gx < GRID_COLS / 2 ? 2 : 6,
     attackCooldownMs: 0,
-    burn: createDot(),
-    poison: createDot(),
-    slowTimerMs: 0,
-    stunTimerMs: 0,
+    statuses: createStatusState(),
     path: [],
     targetWallUid: null,
     aggroUnitUid: null,

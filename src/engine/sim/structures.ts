@@ -14,8 +14,16 @@ import { invalidateEnemyPaths } from './enemies';
 import { chebyshevDist, tileCenterX, tileCenterY } from './geometry';
 import { enemySpec, isStanding } from './state';
 import { hasPassiveNearby } from './stats';
-import { applyBurn, applySlow } from './statuses';
+import { applySlow, inflictStatus } from './statuses';
 import type { SimContext, SimEnemy, SimStructure } from './types';
+
+/** 6 damage per second for 3 seconds. */
+const BRAZIER_BURN = { power: 6, maxStacks: 1, durationMs: 3000 };
+
+/** A brazier keeps one stack burning, and any Burn already there alight. */
+function singe(sim: SimContext, enemy: SimEnemy, { data }: SimStructure): void {
+  inflictStatus(sim, enemy, 'burn', 1, data.uid, BRAZIER_BURN);
+}
 
 /** An enemy's melee swing at a structure: mitigation, retaliation, collapse. */
 export function enemyHitsStructure(
@@ -53,7 +61,7 @@ export function enemyHitsStructure(
       kind: 'structure',
     });
   } else if (struct.data.kind === 'flame_brazier') {
-    applyBurn(sim, enemy, 6, 3000, struct.data.uid);
+    singe(sim, enemy, struct);
   }
 }
 
@@ -155,7 +163,7 @@ export function stepSupportStructures(sim: SimContext, dtMs: number): void {
   const charged = new Set<string>();
   for (const struct of state.structures) {
     if (!isStanding(struct)) continue;
-    const { kind, gx, gy, uid } = struct.data;
+    const { kind, gx, gy } = struct.data;
     const isNear = (x: number, y: number): boolean =>
       chebyshevDist(x, y, gx, gy) <= 1;
 
@@ -176,7 +184,7 @@ export function stepSupportStructures(sim: SimContext, dtMs: number): void {
     } else if (kind === 'flame_brazier') {
       for (const enemy of state.enemies) {
         if (enemy.hp <= 0 || enemySpec(enemy).movementType === 'fly') continue;
-        if (isNear(enemy.gx, enemy.gy)) applyBurn(sim, enemy, 6, 3000, uid);
+        if (isNear(enemy.gx, enemy.gy)) singe(sim, enemy, struct);
       }
     }
   }

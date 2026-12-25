@@ -11,10 +11,12 @@ import {
   type GridPoint,
 } from '../pathfinding';
 import { isFlyingSpecies } from '../rules';
+import { getMissChance, getMoveFactor, isDisabled } from '../status';
 import { stepBoss } from './bosses';
 import { ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
 import { attackUnit } from './damage';
 import {
+  chebyshevDist,
   clamp,
   keyOf,
   manhattanDist,
@@ -34,11 +36,15 @@ import {
   getBlockedWallKeys,
   getFlyingUnitKeys,
   getStructureAt,
+  isBlockingWall,
   isStanding,
 } from './state';
-import { applySlow, getMoveFactor, isDisabled, stepStatuses } from './statuses';
+import { applySlow, stepStatuses, stepTileStatuses } from './statuses';
 import { enemyHitsStructure, explodeBarrel } from './structures';
 import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
+
+/** Shoves are checked this often, so nothing is pushed through an obstacle. */
+const SHOVE_STEP_PX = TILE_SIZE / 2;
 
 /** How the enemy gets around. Onix walks like any other when not tunnelling. */
 export function movementTypeOf(enemy: SimEnemy): MovementType {
@@ -93,7 +99,7 @@ function stepEnemy(
   enemy.repathTimerMs -= dtMs;
 
   stepStatuses(sim, enemy, dtMs);
-  if (enemy.hp <= 0 || isDisabled(enemy)) return;
+  if (enemy.hp <= 0 || isDisabled(enemy.statuses, enemy.isBoss)) return;
 
   if (stepBoss(sim, enemy, dtMs)) return;
 
@@ -260,7 +266,7 @@ function skipPassedWaypoint(enemy: SimEnemy): void {
 
 /** Pixels per second with slows applied. */
 export function getEnemyMoveSpeed(enemy: SimEnemy): number {
-  return enemy.speed * TILE_SIZE * getMoveFactor(enemy);
+  return enemy.speed * TILE_SIZE * getMoveFactor(enemy.statuses, enemy.isBoss);
 }
 
 export function moveEnemyAlongPath(
@@ -305,7 +311,10 @@ export function moveEnemyAlongPath(
   placeEnemy(sim, enemy, enemy.x + dx * ratio, enemy.y + dy * ratio);
 }
 
-/** Moves an enemy to a world position and reports tile changes to the hooks. */
+/**
+ * Moves an enemy to a world position. Poison and the hooks hear about every
+ * tile change, so the enemy may be dead afterwards.
+ */
 function placeEnemy(
   sim: SimContext,
   enemy: SimEnemy,
@@ -319,11 +328,52 @@ function placeEnemy(
   enemy.gx = to.gx;
   enemy.gy = to.gy;
   if (from.gx !== to.gx || from.gy !== to.gy) {
+    const tiles = chebyshevDist(from.gx, from.gy, to.gx, to.gy);
+    stepTileStatuses(sim, enemy, tiles);
     sim.hooks.onEnemyMovedTile(sim, enemy, from);
   }
 }
 
-/** Pushes an enemy away from a point, unless water or trees are in the way. */
+/** Whether a shove can carry an enemy onto a tile. Flyers go anywhere. */
+function canBeShovedTo(
+  sim: SimContext,
+  enemy: SimEnemy,
+  { gx, gy }: GridPoint,
+): boolean {
+  if (movementTypeOf(enemy) === 'fly') return true;
+  if (gx === enemy.gx && gy === enemy.gy) return true;
+  const tile = sim.state.tiles[gy][gx];
+  if (tile === 'water' || tile === 'tree' || tile === 'core') return false;
+  const structure = getStructureAt(sim.state, gx, gy);
+  return !structure || !isBlockingWall(structure);
+}
+
+/** Slides an enemy along a direction until something is in the way. */
+function shoveEnemy(
+  sim: SimContext,
+  enemy: SimEnemy,
+  dx: number,
+  dy: number,
+  distancePx: number,
+): void {
+  const length = Math.hypot(dx, dy);
+  if (isTunnelling(enemy) || length === 0) return;
+  let x = enemy.x;
+  let y = enemy.y;
+  for (let left = distancePx; left > 0; left -= SHOVE_STEP_PX) {
+    const step = Math.min(left, SHOVE_STEP_PX) / length;
+    const nx = clamp(x + dx * step, 12, WORLD_WIDTH - 12);
+    const ny = clamp(y + dy * step, 12, WORLD_HEIGHT - 12);
+    if (!canBeShovedTo(sim, enemy, worldToGrid(nx, ny))) break;
+    x = nx;
+    y = ny;
+  }
+  if (x === enemy.x && y === enemy.y) return;
+  enemy.path = [];
+  placeEnemy(sim, enemy, x, y);
+}
+
+/** Pushes an enemy away from a point. Water, trees and walls stop it. */
 export function knockbackEnemy(
   sim: SimContext,
   enemy: SimEnemy,
@@ -331,28 +381,31 @@ export function knockbackEnemy(
   fromY: number,
   strength = 1,
 ): void {
-  if (isTunnelling(enemy)) return;
-  const dx = enemy.x - fromX;
-  const dy = enemy.y - fromY;
-  const dist = Math.hypot(dx, dy) || 1;
-  const push = KNOCKBACK_PX * strength;
-  const nx = clamp(enemy.x + (dx / dist) * push, 12, WORLD_WIDTH - 12);
-  const ny = clamp(enemy.y + (dy / dist) * push, 12, WORLD_HEIGHT - 12);
-  const grid = worldToGrid(nx, ny);
-  const tile = sim.state.tiles[grid.gy][grid.gx];
-  if (
-    movementTypeOf(enemy) !== 'fly' &&
-    (tile === 'water' || tile === 'tree')
-  ) {
-    return;
-  }
-  enemy.path = [];
-  placeEnemy(sim, enemy, nx, ny);
+  shoveEnemy(
+    sim,
+    enemy,
+    enemy.x - fromX,
+    enemy.y - fromY,
+    KNOCKBACK_PX * strength,
+  );
+}
+
+/** Drags an enemy towards a point, but not past it. */
+export function pullEnemy(
+  sim: SimContext,
+  enemy: SimEnemy,
+  toX: number,
+  toY: number,
+  distancePx: number,
+): void {
+  const dx = toX - enemy.x;
+  const dy = toY - enemy.y;
+  shoveEnemy(sim, enemy, dx, dy, Math.min(distancePx, Math.hypot(dx, dy)));
 }
 
 // --- Attacks -----------------------------------------------------------------
 
-/** Turns to the target and starts the swing. False while on cooldown. */
+/** Turns to the target and swings. False while on cooldown or on a miss. */
 function beginAttack(
   sim: SimContext,
   enemy: SimEnemy,
@@ -364,6 +417,12 @@ function beginAttack(
   if (enemy.attackCooldownMs > 0) return false;
   enemy.attackCooldownMs = enemySpec(enemy).attackIntervalMs ?? 1000;
   sim.emit({ type: 'enemy-attacked', enemyUid: enemy.uid, target });
+  const missChance = getMissChance(enemy.statuses);
+  if (missChance > 0 && sim.rng() < missChance) {
+    const { uid, x, y } = enemy;
+    sim.emit({ type: 'enemy-missed', enemyUid: uid, x, y });
+    return false;
+  }
   return true;
 }
 

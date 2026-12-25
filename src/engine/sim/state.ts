@@ -23,6 +23,7 @@ import { getPotentialBonuses } from '../progression';
 import { canUnitEnterWater, isFlyingSpecies } from '../rules';
 import { getUnlockedIds, type PlayerSave } from '../save';
 import { INITIAL_AP, MAX_AP } from './constants';
+import { createEffectRuntime } from './effectState';
 import { chebyshevDist, keyOf } from './geometry';
 import type {
   RunState,
@@ -87,6 +88,7 @@ export function createRunState(
     shopPurchasedItemIds: new Set(),
     shopRerollsUsed: 0,
     lastRunReward: null,
+    effects: createEffectRuntime(),
     statusMessage: '',
     statusSeq: 0,
     seenSpecialEnemies: new Set(),
@@ -138,6 +140,10 @@ export function potentialOf(sim: SimContext, speciesId: string): number {
   return sim.save.pokemon[speciesId]?.mastery ?? 0;
 }
 
+export function subclassOf(speciesId: string): PokemonSubclass | undefined {
+  return POKEMON_SPECIES[speciesId]?.subclass;
+}
+
 /** The unit's active 5-star subclass passive, if it has one. */
 export function passiveOf(
   sim: SimContext,
@@ -145,10 +151,8 @@ export function passiveOf(
 ): PokemonSubclass | null {
   const potential = potentialOf(sim, unit.data.speciesId);
   if (potential < 5) return null;
-  return getPotentialBonuses(
-    potential,
-    POKEMON_SPECIES[unit.data.speciesId]?.subclass,
-  ).subclassPassive;
+  return getPotentialBonuses(potential, subclassOf(unit.data.speciesId))
+    .subclassPassive;
 }
 
 export function findUnit(

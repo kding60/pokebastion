@@ -34,6 +34,7 @@ export function startWave(sim: SimContext): boolean {
     unit.invulnTimerMs = 0;
     unit.weaknessPolicyTimerMs = 0;
     unit.leftoversTimerMs = 0;
+    unit.shield.hp = 0;
     if (data.heldItems.includes('quick_claw')) data.attackCooldownMs = 0;
     data.ult = Math.max(
       data.ult,
@@ -67,6 +68,7 @@ export function completeWave(sim: SimContext): void {
     unit.invulnTimerMs = 0;
     unit.weaknessPolicyTimerMs = 0;
     unit.leftoversTimerMs = 0;
+    unit.shield.hp = 0;
     if (data.fainted && hasAsh) {
       data.fainted = false;
       data.hp = Math.max(1, Math.round(data.maxHp * 0.5));

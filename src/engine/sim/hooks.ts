@@ -14,7 +14,7 @@ export interface LiveStats {
   attackIntervalMs: number;
 }
 
-/** `from` is the tile the unit stood on when the move was ordered. */
+/** `from` is the tile the unit started on, `tiles` how far it travelled. */
 export interface UnitMove {
   apSpent: number;
   tiles: number;
@@ -24,13 +24,14 @@ export interface UnitMove {
 /**
  * The one seam between the simulation and rule-changing effects
  * (specializations, relics, items, status reactions; see `../effects.ts`).
- * How long enemies are slowed, disabled or missing is decided in `statuses.ts`.
+ * `effectHooks.ts` implements it with the effect engine and is what a run uses
+ * unless told otherwise. Statuses themselves advance in `statuses.ts`.
  *
  * Contract:
  * - Hooks run synchronously inside the step or command that caused them, on
  *   live state. They may mutate the entities passed in and call the exported
  *   sim actions (`dealDamage`, `healUnit`, `addUlt`, `castUltimate`,
- *   `applyBurn`, `placeHazard`, `shatterBarrier`...).
+ *   `inflictStatus`, `placeHazard`, `shatterBarrier`...).
  * - All damage to enemies goes through `dealDamage`, so damage dealt from
  *   inside a hook calls the hooks again. Give it its own `kind` (`reaction`,
  *   `effect`...) and act only on direct hits (`basic`, `ult`) to avoid endless
@@ -82,7 +83,10 @@ export interface SimHooks {
     hit: EnemyHit,
     killer: SimUnit | null,
   ): void;
-  /** When a move is ordered (or a unit is placed in PREP, with `apSpent` 0). */
+  /**
+   * When a unit reaches the tile it was sent to, or was placed in PREP
+   * (`apSpent` 0). Orders given during a walk count as one longer move.
+   */
   onUnitMoved(sim: SimContext, unit: SimUnit, move: UnitMove): void;
   /** Once the charge is spent, before the ult's own damage and healing. */
   onUltCast(

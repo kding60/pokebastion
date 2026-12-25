@@ -3,10 +3,9 @@ import type { WaveDefinition } from '../../src/data/waves';
 import { getEnemySpawnStats, getWaveClearGold } from '../../src/engine/rules';
 import {
   addUlt,
-  applyBurn,
-  applyPoison,
   castUltimate,
   dealDamage,
+  inflictStatus,
   placeHazard,
   type SimHooks,
 } from '../../src/engine/sim';
@@ -101,13 +100,13 @@ describe('damage and credit', () => {
   });
 
   it.each([
-    ['burn', applyBurn],
-    ['poison', applyPoison],
-  ] as const)('credits %s to the unit that applied it', (_name, apply) => {
+    ['burn', 0],
+    ['poison', 1],
+  ] as const)('credits %s to the unit that applied it', (kind, speed) => {
     const sim = createBattle();
     const unit = addUnit(sim, '0004', 10, 14);
-    const enemy = addEnemy(sim, '0019', 20, 3, { speed: 0, hp: 12 });
-    apply(sim, enemy, 10, 5000, unit.data.uid);
+    const enemy = addEnemy(sim, '0019', 20, 3, { speed, hp: 12 });
+    inflictStatus(sim, enemy, kind, 5, unit.data.uid);
     run(sim, 3000);
     expect(enemy.hp).toBe(0);
     expect(unit.data.damageDealt).toBe(12);
@@ -322,7 +321,7 @@ describe('ultimates', () => {
     const group = [8, 9, 10].map((gx) => addDummy(sim, '0019', gx, 8));
     castUltimate(sim, unit, 8, 8);
     expect(group.every((e) => lost(e) > 0)).toBe(true);
-    expect(group[0].stunTimerMs).toBeGreaterThan(0);
+    expect(group[0].statuses.stunMs).toBeGreaterThan(0);
   });
 
   it('push enemies away', () => {

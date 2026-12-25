@@ -1,7 +1,15 @@
 import Phaser from 'phaser';
 import { ENEMY_SPECIES } from '../../data/pokemon';
 import type { SimEnemy } from '../../engine/sim';
+import {
+  getStacks,
+  isDisabled,
+  STATUS_KINDS,
+  STATUS_SPECS,
+  type StatusState,
+} from '../../engine/status';
 import { TILE_SIZE } from '../../types';
+import { GLOSSARY, type GlossaryId } from '../../ui/glossary';
 import { ensureSpeciesSpritesLoaded } from '../BootScene';
 import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 
@@ -9,9 +17,26 @@ const HIT_FLASH_MS = 90;
 const NO_TINT = 0xffffff;
 const HIT_TINT = 0xffaaaa;
 const STUN_TINT = 0xfef08a;
-const BURN_TINT = 0xfb923c;
-const POISON_TINT = 0xc084fc;
+const STEAM_TINT = 0x94a3b8;
 const SLOW_TINT = 0x38bdf8;
+
+const PIP_WIDTH = 5;
+const PIP_HEIGHT = 7;
+const PIP_GAP = 2;
+
+const statusColor = (id: GlossaryId): number =>
+  Phaser.Display.Color.HexStringToColor(GLOSSARY[id].color).color;
+
+/** What the sprite is coloured by; the pips show everything else. */
+function getStatusTint(statuses: StatusState, isBoss: boolean): number | null {
+  if (statuses.frozenMs > 0) return statusColor('frozen');
+  if (isDisabled(statuses, isBoss)) return STUN_TINT;
+  if (statuses.steamMs > 0) return STEAM_TINT;
+  for (const kind of STATUS_KINDS) {
+    if (getStacks(statuses, kind) > 0) return statusColor(kind);
+  }
+  return statuses.slowMs > 0 ? SLOW_TINT : null;
+}
 
 class EnemyView {
   private readonly sprite: Phaser.GameObjects.Sprite;
@@ -25,6 +50,8 @@ class EnemyView {
   private isAttacking = false;
   private flashMs = 0;
   private tint = NO_TINT;
+  private readonly pips: Phaser.GameObjects.Graphics;
+  private pipKey = 0;
   private fromX: number;
   private fromY: number;
 
@@ -59,6 +86,10 @@ class EnemyView {
       )
       .setOrigin(0, 0.5)
       .setDepth(7);
+    this.pips = scene.add
+      .graphics()
+      .setDepth(7)
+      .setScale(isBoss ? 1.4 : 1);
     ensureSpeciesSpritesLoaded(scene, this.spriteId);
   }
 
@@ -104,12 +135,44 @@ class EnemyView {
     this.hpBarFill.setPosition(x - this.fillWidth / 2, barY);
     this.hpBarFill.width =
       this.fillWidth * Phaser.Math.Clamp(enemy.hp / enemy.maxHp, 0, 1);
+    this.renderPips();
+    this.pips.setPosition(x, barY - (enemy.isBoss ? 15 : 11));
   }
 
   destroy(): void {
     this.sprite.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
+    this.pips.destroy();
+  }
+
+  /** One small gauge per status, filled up to its share of the stack limit. */
+  private renderPips(): void {
+    const { statuses } = this.enemy;
+    let key = statuses.frozenMs > 0 ? 1 : 0;
+    for (const kind of STATUS_KINDS) {
+      key = key * 16 + Math.min(15, getStacks(statuses, kind));
+    }
+    if (key === this.pipKey) return;
+    this.pipKey = key;
+    this.pips.clear();
+
+    const active = STATUS_KINDS.filter((kind) => getStacks(statuses, kind) > 0);
+    const count = active.length + (statuses.frozenMs > 0 ? 1 : 0);
+    let x = -(count * (PIP_WIDTH + PIP_GAP) - PIP_GAP) / 2;
+    const draw = (id: GlossaryId, share: number): void => {
+      const height = Math.max(2, Math.round(PIP_HEIGHT * Math.min(1, share)));
+      this.pips
+        .fillStyle(0x020617, 0.9)
+        .fillRect(x - 1, -1, PIP_WIDTH + 2, PIP_HEIGHT + 2)
+        .fillStyle(statusColor(id), 1)
+        .fillRect(x, PIP_HEIGHT - height, PIP_WIDTH, height);
+      x += PIP_WIDTH + PIP_GAP;
+    };
+    if (statuses.frozenMs > 0) draw('frozen', 1);
+    for (const kind of active) {
+      draw(kind, getStacks(statuses, kind) / STATUS_SPECS[kind].maxStacks);
+    }
   }
 
   private renderTint(): void {
@@ -117,15 +180,7 @@ class EnemyView {
     const tint =
       this.flashMs > 0
         ? HIT_TINT
-        : enemy.stunTimerMs > 0
-          ? STUN_TINT
-          : enemy.burn.timerMs > 0
-            ? BURN_TINT
-            : enemy.poison.timerMs > 0
-              ? POISON_TINT
-              : enemy.slowTimerMs > 0
-                ? SLOW_TINT
-                : this.baseTint;
+        : (getStatusTint(enemy.statuses, enemy.isBoss) ?? this.baseTint);
     if (tint === this.tint) return;
     this.tint = tint;
     if (tint === NO_TINT) this.sprite.clearTint();

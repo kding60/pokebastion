@@ -35,8 +35,6 @@ export function computeMaxHp(
     branchId,
     heldItems,
     potentialOf(sim, speciesId),
-    undefined,
-    sim.state.artifacts,
   );
 }
 
@@ -166,7 +164,7 @@ export function computeLiveStats(
 ): LiveStats {
   const { data } = unit;
   const { state } = sim;
-  const { upgrades, artifacts } = state;
+  const { upgrades } = state;
   const kit = getSpeciesKit(data.speciesId);
   const potential = potentialOf(sim, data.speciesId);
 
@@ -178,7 +176,6 @@ export function computeLiveStats(
       data.branchId,
       data.heldItems,
       potential,
-      artifacts,
     ),
     def: computeUnitDef(
       data.speciesId,
@@ -186,8 +183,6 @@ export function computeLiveStats(
       data.heldItems,
       upgrades,
       potential,
-      undefined,
-      artifacts,
     ),
     range: computeUnitRange(
       data.speciesId,
@@ -199,7 +194,6 @@ export function computeLiveStats(
     ),
     attackIntervalMs: computeUnitAttackIntervalMs(
       data.speciesId,
-      artifacts,
       data.branchId,
       data.heldItems,
       upgrades,

@@ -46,7 +46,6 @@ describe('engine performance budgets', () => {
         baseAtk: 42,
         speciesId: '0448',
         hitCount: i,
-        branchSpecial: 'lifesteal',
         heldItems: ['bloodthirsty_edge', 'storm_conductor'],
         targetHp: 40,
         targetMaxHp: 100,

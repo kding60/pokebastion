@@ -6,7 +6,6 @@ export const TILE_SIZE = 32;
 
 export type GamePhase =
   | 'HOME'
-  | 'MAP_SELECT'
   | 'DIFFICULTY_SELECT'
   | 'DRAFT'
   | 'PREP'
@@ -147,6 +146,7 @@ export interface PokemonBranch {
   rangeBonus?: number;
   attackIntervalMult?: number;
   ultMult?: number;
+  /** Only on species without a kit yet; nothing reads it. */
   special?:
     | 'burn_spread'
     | 'chain_hit'

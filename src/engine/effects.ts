@@ -14,7 +14,7 @@ import type {
   ReactionEventKind,
   TriggeredEffect,
 } from './effectTypes';
-import { isTriggered } from './effectTypes';
+import { isTriggered, rule } from './effectTypes';
 import { getSpeciesKit } from './kits';
 import {
   DEFAULT_STATUS_RULES,
@@ -112,6 +112,8 @@ export interface TeamMember {
   speciesId: string;
   branchId: string | null;
   heldItems: readonly string[];
+  /** Longer statuses from the Pokémon's own passive. */
+  statusDurationPct?: number;
 }
 
 interface BoundEffect {
@@ -262,6 +264,9 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       }
     }
 
+    if (member.statusDurationPct) {
+      mods.push(rule('statusDurationPct', member.statusDurationPct));
+    }
     team.classes[member.uid] = classes;
     team.units[member.uid] = {
       uid: member.uid,
@@ -413,8 +418,12 @@ export type EffectRequest =
       application: StatusApplication;
       depth: number;
     }
-  | { type: 'slow'; enemyUid: string; ms: number }
-  | { type: 'stun'; enemyUid: string; ms: number }
+  | {
+      type: 'slow' | 'stun';
+      enemyUid: string;
+      ms: number;
+      sourceUid: string | null;
+    }
   /** Positive tiles: away from (gx, gy). Negative: towards it. */
   | {
       type: 'push';
@@ -715,7 +724,12 @@ function runAction(
     case 'slow':
     case 'stun':
       for (const enemy of pickEnemies(action.to, owner, scene)) {
-        out.push({ type: action.do, enemyUid: enemy.uid, ms: action.ms });
+        out.push({
+          type: action.do,
+          enemyUid: enemy.uid,
+          ms: action.ms,
+          sourceUid,
+        });
       }
       return;
     case 'push': {
@@ -1239,6 +1253,8 @@ export interface HitInput {
   element: PokemonElementType;
   kind: 'basic' | 'ult';
   isCrit?: boolean;
+  /** Above 0 for hits of an Ult that an effect cast for free. */
+  depth?: number;
   /**
    * Pass one set per attack or Ult cast. An enemy is arced to at most once per
    * set, so an area Ult on a Soaked crowd does not arc from every victim.
@@ -1335,6 +1351,7 @@ export function resolveHit(
   mult *= getDamageMult(team, hit, board, isEmpowered);
   let damage = Math.max(1, Math.round(hit.damage * mult));
 
+  const depth = hit.depth ?? 0;
   const events: Array<{ reaction: ReactionEventKind; targets: number }> = [];
   const reaction = reactToHit(
     hit.target.statuses,
@@ -1372,7 +1389,7 @@ export function resolveHit(
         element: 'Electric',
         sourceUid: hit.unitUid,
         kind: 'reaction',
-        depth: 1,
+        depth: depth + 1,
       });
       if (conduct.shock > 0) {
         requests.push({
@@ -1385,7 +1402,7 @@ export function resolveHit(
             owner?.atk ?? 0,
             rules,
           ),
-          depth: 1,
+          depth: depth + 1,
         });
       }
     }
@@ -1406,7 +1423,7 @@ export function resolveHit(
         element: 'Fire',
         sourceUid: hit.unitUid,
         kind: 'reaction',
-        depth: 1,
+        depth: depth + 1,
       });
     }
     events.push({ reaction: 'combust', targets });
@@ -1417,7 +1434,7 @@ export function resolveHit(
       team,
       board,
       ledger,
-      depth: 0,
+      depth,
       gx: hit.target.gx,
       gy: hit.target.gy,
       actor: owner,
@@ -1446,6 +1463,7 @@ export function resolveHit(
           enemy: hit.target,
           reaction: event.reaction,
           targets: event.targets,
+          depth,
         },
         board,
         ledger,

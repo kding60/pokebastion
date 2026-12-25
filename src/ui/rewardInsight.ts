@@ -107,26 +107,17 @@ interface Loadout {
 }
 
 export function computeStats(snap: TeamContext, load: Loadout): UnitStats {
-  const { speciesId, branchId, heldItems, artifacts, upgrades } = load;
+  const { speciesId, branchId, heldItems, upgrades } = load;
   const potential = snap.pokemonProgress[speciesId]?.potential ?? 0;
   const intervalMs = computeUnitAttackIntervalMs(
     speciesId,
-    artifacts,
     branchId,
     heldItems,
     upgrades,
     potential,
   );
   return {
-    hp: computeUnitMaxHp(
-      speciesId,
-      upgrades,
-      branchId,
-      heldItems,
-      potential,
-      undefined,
-      artifacts,
-    ),
+    hp: computeUnitMaxHp(speciesId, upgrades, branchId, heldItems, potential),
     atk: computeUnitAtk(
       speciesId,
       upgrades,
@@ -134,17 +125,8 @@ export function computeStats(snap: TeamContext, load: Loadout): UnitStats {
       branchId,
       heldItems,
       potential,
-      artifacts,
     ),
-    def: computeUnitDef(
-      speciesId,
-      branchId,
-      heldItems,
-      upgrades,
-      potential,
-      undefined,
-      artifacts,
-    ),
+    def: computeUnitDef(speciesId, branchId, heldItems, upgrades, potential),
     range: computeUnitRange(
       speciesId,
       branchId,

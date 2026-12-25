@@ -269,7 +269,7 @@ export class BattleScene extends Phaser.Scene {
     this.syncPortals();
     this.structureViews.render(state.structures);
     this.hazardViews.render(state.hazards);
-    this.unitViews.render(state.units, alpha);
+    this.unitViews.render(state.units, alpha, state.effects.ledger);
     this.enemyViews.render(state.enemies, alpha, simDeltaMs);
     this.projectileViews.render(state.projectiles, SIM_STEP_MS * (1 - alpha));
     this.bossTelegraphs.render(state, time);
@@ -526,19 +526,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   public startPlayFromHome(): void {
-    if (this.phase === 'HOME') this.run(this.sim.openMapSelect());
-  }
-
-  public selectMapAndDraft(mapId: string): void {
-    this.run(this.sim.selectMap(mapId));
+    this.run(this.sim.openDifficultySelect());
   }
 
   public selectDifficultyAndDraft(difficulty: RunDifficulty): void {
     this.run(this.sim.selectDifficulty(difficulty));
-  }
-
-  public backToMapSelect(): void {
-    if (this.phase !== 'HOME') this.run(this.sim.openMapSelect());
   }
 
   public backToDifficultySelect(): void {

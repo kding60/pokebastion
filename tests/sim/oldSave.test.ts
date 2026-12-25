@@ -37,8 +37,7 @@ it('plays on from a pre-overhaul save without losing anything', () => {
     waves: [{ ...quietWave(), spawns: [] }],
   });
   const play = (endRun: () => void): void => {
-    sim.openMapSelect();
-    sim.selectMap('viridian_outpost');
+    sim.openDifficultySelect();
     sim.selectDifficulty('normal');
     sim.clearDraft();
     expect(TEAM.map(sim.toggleDraft)).toEqual([true, true, true]);

@@ -44,7 +44,6 @@ export function isMenuPhase(snap: GameSnapshot | null): boolean {
   return (
     !snap ||
     snap.phase === 'HOME' ||
-    snap.phase === 'MAP_SELECT' ||
     snap.phase === 'DIFFICULTY_SELECT' ||
     snap.phase === 'DRAFT'
   );

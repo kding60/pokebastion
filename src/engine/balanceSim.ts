@@ -38,7 +38,7 @@ export function computeSpeciesEfficiency(): SpeciesEfficiencyMetric[] {
     const spec = POKEMON_SPECIES[id];
     const dps =
       (computeUnitAtk(id, []) * 1000) /
-      Math.max(1, computeUnitAttackIntervalMs(id, []));
+      Math.max(1, computeUnitAttackIntervalMs(id));
     const ehp = computeUnitMaxHp(id, []) * (1 + computeUnitDef(id) * 0.04);
     const cost = Math.max(1, spec.draftCost);
     return {
@@ -201,8 +201,7 @@ export function simulateRun(options: RunOptions): RunRecord {
       if (event.type === 'wave-cleared') record.wavesCleared += 1;
     },
   });
-  sim.openMapSelect();
-  sim.selectMap(sim.state.mapId);
+  sim.openDifficultySelect();
   sim.selectDifficulty(difficulty);
   draftTeam(sim, botRng);
   sim.confirmDraft();

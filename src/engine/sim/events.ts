@@ -1,9 +1,10 @@
 import type { BossId, StructureKind } from '../../types';
 import type { EffectivenessTier, PokemonElementType } from '../typeChart';
+import type { ReactionEventKind } from '../effects';
 import type { DamageKind } from './types';
 
 export type HealSource =
-  'ult' | 'item' | 'berry' | 'regen' | 'lifesteal' | 'purchase';
+  'ult' | 'item' | 'berry' | 'regen' | 'lifesteal' | 'effect' | 'purchase';
 
 export type BossAction =
   | 'spawned'
@@ -42,6 +43,7 @@ export type SimEvent =
       kind: DamageKind;
       element: PokemonElementType | null;
       isCrit: boolean;
+      isEmpowered: boolean;
       tier?: EffectivenessTier;
     }
   | {
@@ -59,6 +61,17 @@ export type SimEvent =
       enemyUid: string;
       target: 'unit' | 'structure' | 'core';
     }
+  /** Blinded by Steam. */
+  | { type: 'enemy-missed'; enemyUid: string; x: number; y: number }
+  | {
+      type: 'reaction';
+      reaction: ReactionEventKind;
+      enemyUid: string;
+      x: number;
+      y: number;
+      /** Where Conduct arcs to. */
+      arcs: Array<{ x: number; y: number }>;
+    }
   | { type: 'unit-attacked'; unitUid: string; speciesId: string }
   | {
       type: 'unit-damaged';
@@ -66,8 +79,13 @@ export type SimEvent =
       x: number;
       y: number;
       amount: number;
+      /** Part of the hit a shield took. */
+      absorbed: number;
       tier?: EffectivenessTier;
     }
+  | { type: 'unit-shielded'; unitUid: string }
+  /** Gained empowered attacks or a temporary stat bonus. */
+  | { type: 'unit-buffed'; unitUid: string }
   | {
       type: 'unit-healed';
       unitUid: string;
@@ -104,7 +122,12 @@ export type SimEvent =
       speciesId: string;
       x: number;
       y: number;
+      /** Cast by an effect rather than by its own charge. */
+      isFree: boolean;
     }
+  /** AP given back by an effect, at the Pokémon responsible for it. */
+  | { type: 'ap-refunded'; amount: number; x: number | null; y: number | null }
+  | { type: 'gold-gained'; amount: number }
   | { type: 'ult-refunded'; unitUid: string; x: number; y: number }
   | { type: 'projectile-launched'; projectileUid: string }
   | {
@@ -125,6 +148,15 @@ export type SimEvent =
       x: number;
       y: number;
       amount: number;
+    }
+  | {
+      type: 'structure-mended';
+      structureUid: string;
+      x: number;
+      y: number;
+      amount: number;
+      /** True when a broken structure stood up again. */
+      isRebuilt: boolean;
     }
   | {
       type: 'structure-destroyed';

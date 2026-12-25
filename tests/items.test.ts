@@ -125,7 +125,7 @@ describe('Held Item & Artifact Catalogs', () => {
 
   it('applies Choice Band/Scarf tradeoffs, Quick Claw, Metal Coat, Leftovers, and Focus Sash stats', () => {
     const baseAtk = getEffectiveAtk('0025', [], false, null, []);
-    const baseInt = getEffectiveAttackIntervalMs('0025', [], null, [], []);
+    const baseInt = getEffectiveAttackIntervalMs('0025', null, [], []);
     const baseHp = getEffectiveMaxHp('0025', [], null, []);
     const baseDef = getEffectiveDef('0025', null, []);
 
@@ -133,19 +133,19 @@ describe('Held Item & Artifact Catalogs', () => {
       baseAtk,
     ); // its damage bonus is conditional
     expect(
-      getEffectiveAttackIntervalMs('0025', [], null, ['choice_band'], []),
+      getEffectiveAttackIntervalMs('0025', null, ['choice_band'], []),
     ).toBe(Math.round(baseInt * 1.1));
 
     expect(getEffectiveAtk('0025', [], false, null, ['choice_scarf'])).toBe(
       Math.round(baseAtk * 0.9),
     );
     expect(
-      getEffectiveAttackIntervalMs('0025', [], null, ['choice_scarf'], []),
+      getEffectiveAttackIntervalMs('0025', null, ['choice_scarf'], []),
     ).toBe(baseInt); // its speed bonus needs a move
 
-    expect(
-      getEffectiveAttackIntervalMs('0025', [], null, ['quick_claw'], []),
-    ).toBe(Math.round(baseInt * 0.9));
+    expect(getEffectiveAttackIntervalMs('0025', null, ['quick_claw'], [])).toBe(
+      Math.round(baseInt * 0.9),
+    );
 
     expect(getEffectiveDef('0025', null, ['iron_plate_vest'])).toBe(
       baseDef + 4,

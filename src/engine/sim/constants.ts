@@ -16,9 +16,6 @@ export const LIGHTNING_ROD_RANGE = 3;
 
 export const ULT_RADIUS = 1.5;
 export const ULT_CHARGE_PER_KILL = 15;
-export const BOSS_SLOW_MULT = 0.5;
-export const SLOW_SPEED_MULT = 0.6;
-export const DOT_TICK_MS = 500;
 export const KNOCKBACK_PX = 28;
 
 export const PROJECTILE_PX_PER_SEC = 380;

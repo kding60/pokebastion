@@ -63,8 +63,7 @@ export function createPrepSim(options: TestSimOptions = {}): TestSim {
     hooks: options.hooks,
     onEvent: (event) => events.push(event),
   });
-  sim.openMapSelect();
-  sim.selectMap('viridian_outpost');
+  sim.openDifficultySelect();
   sim.selectDifficulty(options.difficulty ?? 'normal');
   sim.clearDraft();
   sim.toggleDraft('0025');

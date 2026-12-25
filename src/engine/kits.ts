@@ -1,8 +1,8 @@
 import { ACTIVE_KITS } from '../data/activeKits';
 import { POKEMON_SPECIES } from '../data/pokemon';
-import { HazardKind, MovementType } from '../types';
+import type { HazardKind, MovementType, StatusKind } from '../types';
 import type { BuildEffect } from './effectTypes';
-import { isTriggered } from './effectTypes';
+import { around, on, status } from './effectTypes';
 import { getSpeciesTypes } from './typeChart';
 
 export type UltMode =
@@ -34,8 +34,6 @@ export interface SpeciesKit {
   statusBonusDmgPct?: number;
   executeBonusDmgPct?: number;
   antiAirBonusPct?: number;
-  onHitBurn?: { dps: number; durationMs: number };
-  onHitPoison?: { dps: number; durationMs: number };
   onHitSlowMs?: number;
   onHitStunEveryN?: { everyN: number; durationMs: number };
   onHitChain?: { dmgRatio: number; targets: number };
@@ -50,8 +48,6 @@ export interface SpeciesKit {
   ultHazardKind?: HazardKind;
   ultStunMs?: number;
   ultSlowMs?: number;
-  ultBurn?: { dps: number; durationMs: number };
-  ultPoison?: { dps: number; durationMs: number };
   ultKnockback?: boolean;
   ultExecuteBonusPct?: number;
   ultKillRefundRatio?: number;
@@ -71,8 +67,7 @@ export const HAZARD_SPECS: Record<
     ttlMs: number;
     hitsFlying: boolean;
     slowMs: number;
-    poisonDps: number;
-    poisonMs: number;
+    poisonStacks: number;
   }
 > = {
   stealth_rock: {
@@ -82,8 +77,7 @@ export const HAZARD_SPECS: Record<
     ttlMs: 18000,
     hitsFlying: true,
     slowMs: 0,
-    poisonDps: 0,
-    poisonMs: 0,
+    poisonStacks: 0,
   },
   spikes: {
     name: 'Spikes',
@@ -92,8 +86,7 @@ export const HAZARD_SPECS: Record<
     ttlMs: 18000,
     hitsFlying: false,
     slowMs: 1200,
-    poisonDps: 0,
-    poisonMs: 0,
+    poisonStacks: 0,
   },
   toxic_spikes: {
     name: 'Toxic Spikes',
@@ -102,8 +95,7 @@ export const HAZARD_SPECS: Record<
     ttlMs: 18000,
     hitsFlying: false,
     slowMs: 1000,
-    poisonDps: 9,
-    poisonMs: 4000,
+    poisonStacks: 2,
   },
   sticky_web: {
     name: 'Sticky Web',
@@ -112,8 +104,7 @@ export const HAZARD_SPECS: Record<
     ttlMs: 18000,
     hitsFlying: false,
     slowMs: 3500,
-    poisonDps: 0,
-    poisonMs: 0,
+    poisonStacks: 0,
   },
 };
 
@@ -149,27 +140,29 @@ export function computeHazardDamage(
   return Math.max(6, Math.round(casterAtk * 0.25));
 }
 
+const BURN = on('hit', [status('burn')]);
+const POISON = on('hit', [status('poison')]);
+const ultStacks = (kind: StatusKind, stacks: number): BuildEffect =>
+  on('ultCast', [status(kind, stacks, around(1))]);
+
 /** Handcrafted kits of dormant species. Active ones live in `activeKits.ts`. */
 const DORMANT_KITS: Record<string, SpeciesKit> = {
-  '0013': {
-    onHitPoison: { dps: 5, durationMs: 3000 },
-    ultPoison: { dps: 7, durationMs: 4000 },
-  },
+  '0013': { effects: [POISON, ultStacks('poison', 2)] },
   '0014': {
     stationaryDrPct: 0.2,
     thornsPct: 0.2,
-    onHitPoison: { dps: 6, durationMs: 3000 },
+    effects: [POISON],
   },
   '0015': {
     // Beedrill: Sniper Fell Stinger (Manual Priority Ult!)
     critEveryN: 4,
-    onHitPoison: { dps: 7, durationMs: 3000 },
     ultMode: 'sniper',
     ultRange: 14,
     ultRadius: 1.1,
     ultPowerMult: 2.3,
     ultExecuteBonusPct: 0.35,
     ultKillRefundRatio: 0.5,
+    effects: [POISON],
   },
   '0021': { antiAirBonusPct: 0.2, critEveryN: 5 },
   '0022': {
@@ -187,9 +180,9 @@ const DORMANT_KITS: Record<string, SpeciesKit> = {
     // Nidoqueen: Royal Guard DEF Aura + Poison
     auraDefPct: 0.14,
     auraRadius: 2,
-    onHitPoison: { dps: 7, durationMs: 3000 },
     ultMode: 'knockback_aoe',
     ultKnockback: true,
+    effects: [POISON],
   },
   '0039': { onHitSlowMs: 1800, ultStunMs: 1600 },
   '0040': {
@@ -200,33 +193,31 @@ const DORMANT_KITS: Record<string, SpeciesKit> = {
     ultStunMs: 1500,
   },
   '0046': {
-    onHitPoison: { dps: 6, durationMs: 3000 },
     onHitLifestealPct: 0.15,
+    effects: [POISON],
   },
   '0047': {
-    onHitPoison: { dps: 8, durationMs: 3500 },
     onHitLifestealPct: 0.22,
     ultSlowMs: 2800,
+    effects: [POISON],
   },
-  '0048': { statusBonusDmgPct: 0.2, onHitPoison: { dps: 6, durationMs: 3000 } },
+  '0048': { statusBonusDmgPct: 0.2, effects: [POISON] },
   '0049': {
     statusBonusDmgPct: 0.25,
-    onHitPoison: { dps: 9, durationMs: 3500 },
-    ultPoison: { dps: 12, durationMs: 4000 },
     ultSlowMs: 2500,
+    effects: [POISON, ultStacks('poison', 4)],
   },
 
   // Tentacool / Tentacruel (Acid Rain & Slow)
   '0072': {
     onHitSlowMs: 1800,
-    onHitPoison: { dps: 6, durationMs: 3000 },
     ultSlowMs: 3000,
+    effects: [POISON],
   },
   '0073': {
     onHitSlowMs: 2200,
-    onHitPoison: { dps: 9, durationMs: 3500 },
     ultSlowMs: 3500,
-    ultPoison: { dps: 10, durationMs: 4000 },
+    effects: [POISON, ultStacks('poison', 3)],
   },
 
   // Slowpoke / Slowbro (Defensive Recovery Tanks)
@@ -351,9 +342,8 @@ const DORMANT_KITS: Record<string, SpeciesKit> = {
   },
   '0146': {
     // Moltres: Sky Inferno
-    onHitBurn: { dps: 14, durationMs: 4000 },
     onHitSplash: { dmgRatio: 0.4, radius: 1.6 },
-    ultBurn: { dps: 18, durationMs: 4500 },
+    effects: [BURN, ultStacks('burn', 6)],
   },
   '0150': {
     // Mewtwo: Instant Teleport + Psystrike Sniper!
@@ -388,9 +378,9 @@ function deriveFallbackKit(speciesId: string): SpeciesKit {
 
   // Element-inspired basic & passive traits
   if (types.includes('Fire')) {
-    kit.onHitBurn = { dps: 6, durationMs: 3000 };
+    kit.effects = [BURN];
   } else if (types.includes('Poison')) {
-    kit.onHitPoison = { dps: 6, durationMs: 3000 };
+    kit.effects = [POISON];
   } else if (types.includes('Ice') || types.includes('Water')) {
     kit.onHitSlowMs = 1500;
   } else if (types.includes('Electric')) {
@@ -465,52 +455,14 @@ function deriveFallbackKit(speciesId: string): SpeciesKit {
   return kit;
 }
 
-/**
- * Mirrors a kit's status effects into the older timer fields, so code that
- * does not resolve `effects` yet still burns, poisons and slows. Delete this
- * once the simulation applies statuses through `effects.ts`.
- */
-function withLegacyStatusFields(kit: SpeciesKit): SpeciesKit {
-  const legacy: SpeciesKit = { ...kit };
-  for (const effect of kit.effects ?? []) {
-    if (!isTriggered(effect)) continue;
-    if (effect.everyN || effect.when) continue;
-    for (const action of effect.do) {
-      if (action.do !== 'status') continue;
-      const { status, stacks } = action;
-      if (effect.on === 'hit') {
-        if (status === 'burn') {
-          legacy.onHitBurn = { dps: 7, durationMs: 3000 };
-        } else if (status === 'poison') {
-          legacy.onHitPoison = { dps: 7, durationMs: 3000 };
-        } else if (status !== 'shock') {
-          legacy.onHitSlowMs = Math.max(kit.onHitSlowMs ?? 0, 1800);
-        }
-      } else if (effect.on === 'ultCast') {
-        if (status === 'burn') {
-          legacy.ultBurn = { dps: 3 * stacks, durationMs: 4000 };
-        } else if (status === 'poison') {
-          legacy.ultPoison = { dps: 3 * stacks, durationMs: 4000 };
-        } else if (status !== 'shock') {
-          legacy.ultSlowMs = Math.max(kit.ultSlowMs ?? 0, 3000);
-        }
-      }
-    }
-  }
-  return legacy;
-}
-
 export function getSpeciesKit(speciesId: string): SpeciesKit {
   const cached = kitCache.get(speciesId);
   if (cached) return cached;
 
-  const active = ACTIVE_KITS[speciesId];
-  const dormant = DORMANT_KITS[speciesId];
-  const kit = active
-    ? withLegacyStatusFields(active)
-    : dormant
-      ? { ...dormant }
-      : deriveFallbackKit(speciesId);
+  const kit =
+    ACTIVE_KITS[speciesId] ??
+    DORMANT_KITS[speciesId] ??
+    deriveFallbackKit(speciesId);
   kitCache.set(speciesId, kit);
   return kit;
 }

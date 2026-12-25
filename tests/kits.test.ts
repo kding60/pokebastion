@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { on, status } from '../src/engine/effectTypes';
 import { POKEMON_SPECIES } from '../src/data/pokemon';
 import {
   computeBasicAttackDamage,
@@ -30,8 +31,6 @@ describe('Pokemon Kits, Teleport, Hazards & Sniper Ults', () => {
         Boolean(kit.statusBonusDmgPct) ||
         Boolean(kit.executeBonusDmgPct) ||
         Boolean(kit.antiAirBonusPct) ||
-        Boolean(kit.onHitBurn) ||
-        Boolean(kit.onHitPoison) ||
         Boolean(kit.onHitSlowMs) ||
         Boolean(kit.onHitChain) ||
         Boolean(kit.onHitSplash) ||
@@ -148,9 +147,9 @@ describe('Pokemon Kits, Teleport, Hazards & Sniper Ults', () => {
     const rattataKit = getSpeciesKit('0019');
     expect(Object.keys(rattataKit).length).toBeGreaterThan(0);
 
-    // '0029' (Nidoran♀, Poison) derives onHitPoison from element
+    // '0029' (Nidoran♀, Poison) poisons on hit because of its element
     const nidoranFKit = getSpeciesKit('0029');
-    expect(nidoranFKit.onHitPoison).toBeDefined();
+    expect(nidoranFKit.effects).toEqual([on('hit', [status('poison')])]);
 
     // Unknown species ID returns empty kit safely
     expect(getSpeciesKit('unknown_species')).toEqual({});

@@ -9,12 +9,14 @@ import type {
   RunMetaReward,
   TileKind,
 } from '../../types';
-import type { DamageKind as EffectDamageKind } from '../effects';
+import type { DamageKind as EffectDamageKind, HitResult } from '../effects';
 import type { GridPoint, SpawnPortal } from '../pathfinding';
 import type { PlayerSave } from '../save';
+import type { StatusState } from '../status';
 import type { EffectivenessTier, PokemonElementType } from '../typeChart';
+import type { EffectRuntime } from './effectState';
 import type { SimEvent } from './events';
-import type { SimHooks } from './hooks';
+import type { SimHooks, UnitMove } from './hooks';
 
 export interface SimUnit {
   data: ActiveUnit;
@@ -24,6 +26,8 @@ export interface SimUnit {
   stationaryMs: number;
   movePath: GridPoint[];
   moveTarget: GridPoint | null;
+  /** The walk under way, reported to the hooks once the unit arrives. */
+  move: UnitMove | null;
   /** True from a combat move until the next basic attack (Ambusher passive). */
   movedSinceAttack: boolean;
   /** Enemy whose curse silences this unit, until the unit is moved. */
@@ -33,19 +37,13 @@ export interface SimUnit {
   invulnTimerMs: number;
   weaknessPolicyTimerMs: number;
   leftoversTimerMs: number;
+  /** Absorbs damage before HP does. */
+  shield: { hp: number; remainingMs: number };
 }
 
 export interface SimStructure {
   data: GridStructure;
   zapTimerMs: number;
-}
-
-/** One damage-over-time effect, remembering which unit applied it. */
-export interface DotStatus {
-  timerMs: number;
-  tickMs: number;
-  dps: number;
-  sourceUid: string | null;
 }
 
 export type BossState =
@@ -84,10 +82,7 @@ export interface SimEnemy {
   bounty: number;
   facingDir: number;
   attackCooldownMs: number;
-  burn: DotStatus;
-  poison: DotStatus;
-  slowTimerMs: number;
-  stunTimerMs: number;
+  statuses: StatusState;
   path: GridPoint[];
   targetWallUid: string | null;
   aggroUnitUid: string | null;
@@ -100,7 +95,7 @@ export interface SimHazard {
   kind: HazardKind;
   gx: number;
   gy: number;
-  ownerUid: string;
+  ownerUid: string | null;
   casterAtk: number;
   damageMult: number;
   charges: number;
@@ -149,6 +144,8 @@ export interface EnemyHit {
   tier?: EffectivenessTier;
   /** One set shared by all direct hits of an attack or cast: who was arced to. */
   arced?: Set<string>;
+  /** What the effect engine made of a direct hit; set by `modifyDamage`. */
+  outcome?: HitResult;
 }
 
 export interface RunState {
@@ -193,6 +190,8 @@ export interface RunState {
   shopPurchasedItemIds: Set<string>;
   shopRerollsUsed: number;
   lastRunReward: RunMetaReward | null;
+  /** Compiled builds plus their counters, cooldowns and buffs. */
+  effects: EffectRuntime;
 
   statusMessage: string;
   /** Number of status messages so far. */

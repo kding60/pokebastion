@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { EffectLedger } from '../../engine/effects';
 import type { SimUnit } from '../../engine/sim';
 import { tileCenterX, tileCenterY } from '../../engine/sim/geometry';
 import { TILE_SIZE } from '../../types';
@@ -8,12 +9,19 @@ import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 const BAR_WIDTH = 34;
 const FAINTED_TINT = 0x64748b;
 const SPECIALIZED_SCALE = 1.12;
+const EMPOWER_COLOR = 0xfde047;
+const SHIELD_COLOR = 0x7dd3fc;
+const MAX_EMPOWER_PIPS = 4;
 
 class UnitView {
   readonly sprite: Phaser.GameObjects.Sprite;
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
   private readonly ultBarFill: Phaser.GameObjects.Rectangle;
+  private readonly shieldBar: Phaser.GameObjects.Rectangle;
+  /** Gold ring and one diamond per empowered attack left. */
+  private readonly empowerRing: Phaser.GameObjects.Ellipse;
+  private readonly empowerPips: Phaser.GameObjects.Rectangle[];
   private speciesId = '';
   private isFainted = false;
   private isAttacking = false;
@@ -39,6 +47,23 @@ class UnitView {
       .rectangle(x, y, 0, 2, 0xfbbf24, 1)
       .setOrigin(0, 0.5)
       .setDepth(7);
+    this.shieldBar = scene.add
+      .rectangle(x, y, 0, 2, SHIELD_COLOR, 1)
+      .setOrigin(0, 0.5)
+      .setDepth(7);
+    this.empowerRing = scene.add
+      .ellipse(x, y, 30, 14, EMPOWER_COLOR, 0.25)
+      .setStrokeStyle(2, EMPOWER_COLOR, 0.9)
+      .setDepth(3.9)
+      .setVisible(false);
+    this.empowerPips = Array.from({ length: MAX_EMPOWER_PIPS }, () =>
+      scene.add
+        .rectangle(x, y, 5, 5, EMPOWER_COLOR, 1)
+        .setStrokeStyle(1, 0x020617, 1)
+        .setAngle(45)
+        .setDepth(7)
+        .setVisible(false),
+    );
   }
 
   beginStep(): void {
@@ -58,7 +83,7 @@ class UnitView {
     );
   }
 
-  render(alpha: number): void {
+  render(alpha: number, empoweredHits: number): void {
     const { data, movePath } = this.unit;
     if (this.speciesId !== data.speciesId) this.changeSpecies();
     if (this.isFainted !== data.fainted) this.setFainted(data.fainted);
@@ -93,6 +118,15 @@ class UnitView {
     this.ultBarFill.setPosition(x - 17, y - 20);
     this.ultBarFill.width =
       BAR_WIDTH * Phaser.Math.Clamp(data.ult / data.ultMax, 0, 1);
+
+    const { shield } = this.unit;
+    this.shieldBar.setPosition(x - 17, y - 26);
+    this.shieldBar.width =
+      BAR_WIDTH * Phaser.Math.Clamp(shield.hp / data.maxHp, 0, 1);
+    this.empowerRing.setPosition(x, y + 9).setVisible(empoweredHits > 0);
+    this.empowerPips.forEach((pip, i) => {
+      pip.setPosition(x + 23, y - 20 + i * 8).setVisible(i < empoweredHits);
+    });
   }
 
   destroy(): void {
@@ -100,6 +134,9 @@ class UnitView {
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
     this.ultBarFill.destroy();
+    this.shieldBar.destroy();
+    this.empowerRing.destroy();
+    for (const pip of this.empowerPips) pip.destroy();
   }
 
   private changeSpecies(): void {
@@ -136,7 +173,11 @@ export class UnitViews {
     for (const view of this.views.values()) view.beginStep();
   }
 
-  render(units: readonly SimUnit[], alpha: number): void {
+  render(
+    units: readonly SimUnit[],
+    alpha: number,
+    { empower }: Pick<EffectLedger, 'empower'>,
+  ): void {
     for (const [unit, view] of this.views) {
       if (units.includes(unit)) continue;
       view.destroy();
@@ -148,7 +189,8 @@ export class UnitViews {
         view = new UnitView(this.scene, unit);
         this.views.set(unit, view);
       }
-      view.render(alpha);
+      const { uid, fainted } = unit.data;
+      view.render(alpha, fainted ? 0 : (empower[uid]?.hits ?? 0));
     }
   }
 

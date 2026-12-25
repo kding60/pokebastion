@@ -3,10 +3,11 @@ import type { RunDifficulty, StructureKind, TargetPriority } from '../../types';
 import { createDefaultSave, type PlayerSave } from '../save';
 import * as combat from './combatCommands';
 import { SIM_STEP_MS } from './constants';
+import { EFFECT_HOOKS } from './effectHooks';
 import { stepEnemies } from './enemies';
 import type { SimEvent } from './events';
 import { stepHazards, stepRegenAuras } from './hazards';
-import { NOOP_HOOKS, type SimHooks } from './hooks';
+import type { SimHooks } from './hooks';
 import { stepProjectiles } from './projectiles';
 import * as rewards from './rewards';
 import * as setup from './setupCommands';
@@ -29,6 +30,7 @@ export interface RunSimOptions {
   difficulty?: RunDifficulty;
   /** Replaces the wave list of every map and difficulty (tests, E2E). */
   waves?: WaveDefinition[];
+  /** Replaces single hooks. The rest keep running the effect engine. */
   hooks?: Partial<SimHooks>;
   onEvent?: (event: SimEvent) => void;
 }
@@ -52,7 +54,7 @@ export class RunSim implements SimContext {
   constructor(options: RunSimOptions) {
     this.rng = options.rng;
     this.save = options.save ?? createDefaultSave();
-    this.hooks = { ...NOOP_HOOKS, ...options.hooks };
+    this.hooks = { ...EFFECT_HOOKS, ...options.hooks };
     this.onEvent = options.onEvent;
     this.waves = options.waves;
     this.state = createRunState(
@@ -120,8 +122,7 @@ export class RunSim implements SimContext {
 
   // --- Menus ---------------------------------------------------------------
 
-  openMapSelect = (): boolean => setup.openMapSelect(this);
-  selectMap = (mapId: string): boolean => setup.selectMap(this, mapId);
+  openDifficultySelect = (): boolean => setup.openDifficultySelect(this);
   selectDifficulty = (difficulty: RunDifficulty): boolean =>
     setup.selectDifficulty(this, difficulty, this.waves);
   backToDifficultySelect = (): boolean => setup.backToDifficultySelect(this);
