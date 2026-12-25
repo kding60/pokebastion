@@ -195,6 +195,8 @@ export interface RunState {
   lastRunReward: RunMetaReward | null;
 
   statusMessage: string;
+  /** Number of status messages so far. */
+  statusSeq: number;
   seenSpecialEnemies: Set<string>;
   nextUid: number;
   /** Bumped by every event and silent stat change, so views know to refresh. */

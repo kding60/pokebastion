@@ -129,8 +129,8 @@ test.describe('PokéBastion TD', () => {
     await startRun(page, ['0001', '0007']);
     await page.evaluate(() => {
       const scene = window.__battleScene;
-      scene.gold = 999;
-      scene.shopOfferItemIds = ['leftovers', 'muscle_band'];
+      scene.state.gold = 999;
+      scene.state.shopOfferItemIds = ['leftovers', 'muscle_band'];
       scene.emitSnapshot();
     });
 
@@ -271,7 +271,7 @@ test.describe('PokéBastion TD', () => {
     await expect(page.locator('.res-ap b')).not.toHaveText(apBefore);
 
     await page.evaluate(() => {
-      window.__battleScene.coreHp = 1;
+      window.__battleScene.state.coreHp = 1;
     });
     await expect(page.locator('.endgame-dialog')).toBeVisible({
       timeout: 90_000,
@@ -321,8 +321,8 @@ test.describe('PokéBastion TD', () => {
     // A recruit joins the board while there is room
     await page.evaluate(() => {
       const scene = window.__battleScene;
-      scene.phase = 'REWARD';
-      scene.rewardChoices = [
+      scene.state.phase = 'REWARD';
+      scene.state.rewardChoices = [
         {
           id: 'recruit_test',
           kind: 'recruit',

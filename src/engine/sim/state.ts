@@ -88,6 +88,7 @@ export function createRunState(
     shopRerollsUsed: 0,
     lastRunReward: null,
     statusMessage: '',
+    statusSeq: 0,
     seenSpecialEnemies: new Set(),
     nextUid: 1,
     revision: 0,
@@ -109,6 +110,7 @@ export function applyDifficulty(
 
 export function setStatus(sim: SimContext, message: string): void {
   sim.state.statusMessage = message;
+  sim.state.statusSeq += 1;
   sim.emit({ type: 'status', message });
 }
 

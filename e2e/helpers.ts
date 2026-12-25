@@ -1,13 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 
 interface SceneProbe {
-  coreHp: number;
-  gold: number;
-  phase: string;
-  shopOfferItemIds: string[];
-  rewardChoices: unknown[];
+  /** The live run. Set up a situation here, then `emitSnapshot`. */
+  state: {
+    coreHp: number;
+    gold: number;
+    phase: string;
+    shopOfferItemIds: string[];
+    rewardChoices: unknown[];
+  };
   emitSnapshot(): void;
-  pickReward(id: string): void;
   getTileScreenPosition(
     gx: number,
     gy: number,

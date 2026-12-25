@@ -62,21 +62,7 @@ export class BoardCamera {
     return this.game.scene.getScene('BattleScene')?.cameras?.main;
   }
 
-  /**
-   * Phaser's RESIZE mode can keep the parent size from before the side panel
-   * docked, which leaves the canvas running under the panel.
-   */
-  private syncCanvasSize(): void {
-    const { scale } = this.game;
-    scale.getParentBounds();
-    const { width, height } = scale.parentSize;
-    if (width > 0 && height > 0) {
-      if (scale.width !== width || scale.height !== height) scale.refresh();
-    }
-  }
-
   private apply(): void {
-    this.syncCanvasSize();
     const cam = this.getCamera();
     if (!cam) return;
     const fit = this.lastFit;

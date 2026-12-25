@@ -5,14 +5,17 @@ import { TILE_SIZE } from '../../types';
 const BORDER_PX = 14 * TILE_SIZE;
 const WORLD_WITH_BORDER_WIDTH = WORLD_WIDTH + BORDER_PX * 2;
 const WORLD_WITH_BORDER_HEIGHT = WORLD_HEIGHT + BORDER_PX * 2;
-const START_ZOOM = 1.65;
+const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 2.5;
 const PAN_PX_PER_SEC = 360;
 const DRAG_THRESHOLD_PX = 6;
 
 type PanDirection = 'left' | 'right' | 'up' | 'down';
 
-/** Pan by keys or drag, and zoom towards the pointer. */
+/**
+ * Pan by keys or drag, and zoom towards the pointer. Fitting the board to the
+ * space the HUD leaves free is up to `src/ui/boardCamera.ts`.
+ */
 export class CameraController {
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
   private readonly panKeys: Partial<
@@ -39,8 +42,6 @@ export class CameraController {
       WORLD_WITH_BORDER_WIDTH,
       WORLD_WITH_BORDER_HEIGHT,
     );
-    this.camera.setZoom(Math.max(this.minZoom(), START_ZOOM));
-    this.camera.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
 
     const { keyboard } = scene.input;
     if (keyboard) {
@@ -65,11 +66,6 @@ export class CameraController {
     if (this.isHeld('right')) this.camera.scrollX += step;
     if (this.isHeld('up')) this.camera.scrollY -= step;
     if (this.isHeld('down')) this.camera.scrollY += step;
-  }
-
-  handleResize(): void {
-    const minZoom = this.minZoom();
-    if (this.camera.zoom < minZoom) this.camera.setZoom(minZoom);
   }
 
   /** Whether the view moved since the last call. */
@@ -129,12 +125,13 @@ export class CameraController {
     );
   }
 
+  /** Never zoom out past the edge of the drawn border. */
   private minZoom(): number {
     const { width, height } = this.scene.scale;
     return Math.max(
       width / WORLD_WITH_BORDER_WIDTH,
       height / WORLD_WITH_BORDER_HEIGHT,
-      0.95,
+      MIN_ZOOM,
     );
   }
 

@@ -18,11 +18,10 @@ import {
   createSeededRng,
   getUltBlocker,
   RunSim,
+  type RunState,
   SIM_STEP_MS,
-  type SimEnemy,
   type SimEvent,
   type SimStructure,
-  type SimUnit,
 } from '../engine/sim';
 import {
   tileCenterX,
@@ -48,7 +47,6 @@ import {
   type EggTier,
   type GamePhase,
   type GameSnapshot,
-  type RewardOption,
   type RunDifficulty,
   type StructureKind,
   TILE_SIZE,
@@ -198,10 +196,9 @@ export class BattleScene extends Phaser.Scene {
     this.cameraController = new CameraController(this, () =>
       this.isCameraInputAllowed(),
     );
-    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
-      this.hoverReadout.setBottom(gameSize.height);
-      this.cameraController.handleResize();
-    });
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) =>
+      this.hoverReadout.setBottom(gameSize.height),
+    );
     this.input.mouse?.disableContextMenu();
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerdown', this.handlePointerDown, this);
@@ -210,36 +207,13 @@ export class BattleScene extends Phaser.Scene {
     this.restartRun();
   }
 
-  // ---------------------------------------------------------------------------
-  // Run state, for tests and tools that reach into the scene
-  // ---------------------------------------------------------------------------
+  /** The live run, for tests that need to set up a situation. */
+  public get state(): RunState {
+    return this.sim.state;
+  }
 
-  get phase(): GamePhase {
+  private get phase(): GamePhase {
     return this.sim.state.phase;
-  }
-
-  set phase(phase: GamePhase) {
-    this.sim.state.phase = phase;
-  }
-
-  get rewardChoices(): RewardOption[] {
-    return this.sim.state.rewardChoices;
-  }
-
-  set rewardChoices(choices: RewardOption[]) {
-    this.sim.state.rewardChoices = choices;
-  }
-
-  get units(): SimUnit[] {
-    return this.sim.state.units;
-  }
-
-  get structures(): SimStructure[] {
-    return this.sim.state.structures;
-  }
-
-  get enemies(): SimEnemy[] {
-    return this.sim.state.enemies;
   }
 
   // ---------------------------------------------------------------------------
@@ -716,9 +690,6 @@ export class BattleScene extends Phaser.Scene {
   public unequipHeldItem(unitUid: string, index: number): void {
     this.run(this.sim.unequipItem(unitUid, index));
   }
-
-  /** @deprecated The shop is part of PREP. Kept until the HUD drops the call. */
-  public closeShop(): void {}
 
   public rerollRewards(): void {
     this.run(this.sim.rerollRewards(), 'ui_click');
