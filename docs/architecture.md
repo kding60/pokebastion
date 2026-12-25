@@ -67,16 +67,33 @@ pokebastion/
 │   │   ├── BattleScene.ts        # Grid rendering, input, live A* previews, combat loop, VFX
 │   │   └── terrainRenderer.ts    # Tilemap & environmental prop rendering helpers
 │   └── ui/
-│       ├── HudOverlay.ts         # Main HUD controller, shortcuts, snapshot subscription
-│       ├── hudModals.ts          # Map/Difficulty Select, Draft, Pokédex, Eggs, Shop, Rewards, Victory/Defeat modals
-│       ├── hudShared.ts          # Shared HTML escaping and UI formatting helpers
-│       └── hudSidePanel.ts       # Side panel (squad roster, unit inspector, structure tools, artifacts)
+│       ├── HudOverlay.ts         # HUD controller: snapshot subscription, action map, focus and shortcuts
+│       ├── hudTopBar.ts          # Money, Core, AP, wave track, speed, guide and menu; relics and build tags
+│       ├── hudSidePanel.ts       # Next wave, Build and Shop tabs, stats; a drawer on small screens
+│       ├── hudBottomBar.ts       # Active team, held items, reserve
+│       ├── hudPopover.ts         # Quick card for a clicked unit or structure
+│       ├── hudModeBar.ts         # Placing / moving / aiming banner
+│       ├── hudNotices.ts         # On-board messages (rules in notices.ts)
+│       ├── hudTooltip.ts         # One floating tooltip for all data-tip keys (content in hudTips.ts)
+│       ├── hudModals.ts          # Picks the modal for the snapshot and its layout
+│       ├── modals/               # One renderer per modal: home, difficulty, draft, pokedex, eggs, reward, unit, guide, endgame, credits
+│       ├── boardCamera.ts        # Fits the board into the space the HUD leaves free
+│       ├── waveIntel.ts          # Pure: what the wave brings and who on the team beats it
+│       ├── rewardInsight.ts      # Pure: before/after stats and who benefits from a reward
+│       ├── draftPlan.ts          # Pure: draft order, class and type coverage
+│       ├── buildTags.ts          # Pure: build tag names, icons and team counts
+│       ├── glossary.ts           # Status and reaction terms, icons, linked rule text
+│       ├── runTally.ts           # Pure: damage per Pokémon over the whole run
+│       ├── domPatch.ts           # Patches rendered HTML in place, keeping focus and scroll
+│       ├── hudShared.ts          # Shared HTML escaping, icons and formatting helpers
+│       └── styles/               # HUD CSS by area, imported from src/styles.css
 └── tests/
     ├── builds.test.ts            # Tests build tags, branches, relic coverage and card text
     ├── classes.test.ts           # Tests class/subclass definitions and upgrades
     ├── combat.test.ts            # Tests pure combat damage, crit, and status math
     ├── dataIntegrity.test.ts     # Validates species/VFX keys against asset manifests
     ├── effects.test.ts           # Tests every effect, trigger, limit and loop safety
+    ├── hud.test.ts               # Tests reward insight, wave intel, draft plan, rule text, notices, run tally
     ├── gen1.test.ts              # Tests Gen 1 species and enemy catalog integrity
     ├── items.test.ts             # Tests held item and artifact catalogs
     ├── kits.test.ts              # Tests species kits and hazard specs

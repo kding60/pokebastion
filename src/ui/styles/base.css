@@ -1,0 +1,142 @@
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel-alt: #1f262f;
+  --border: #30363d;
+  --border-hi: #57606c;
+  --text: #e6edf3;
+  --muted: #9aa5b1;
+  --accent: #58a6ff;
+  --green: #4cc75e;
+  --amber: #e0a93b;
+  --red: #ff6b62;
+  --purple: #bc8cff;
+  --gold: #f7cc45;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+
+  --inset-top: max(8px, env(safe-area-inset-top));
+  --inset-right: max(8px, env(safe-area-inset-right));
+  --inset-bottom: max(8px, env(safe-area-inset-bottom));
+  --inset-left: max(8px, env(safe-area-inset-left));
+
+  /* Room the HUD takes from the board; 0 on small screens, see hud.css. */
+  --side-w: 312px;
+  --roster-h: 112px;
+}
+
+@media (max-width: 1120px) {
+  :root {
+    --side-w: 284px;
+  }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  :root {
+    --side-w: 0px;
+    --roster-h: 68px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    13px/1.4 ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  appearance: none;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-size: inherit;
+  line-height: 1.25;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Focus lands here when a dialog opens; the dialog itself is the cue. */
+.modal-card:focus {
+  outline: none;
+}
+
+canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.gold {
+  color: var(--gold);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
