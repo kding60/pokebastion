@@ -78,6 +78,17 @@ const ROSTER_TUNING: Record<
   '0448': { rarity: 'Rare' }, // Lucario
 };
 
+/**
+ * ATK by range, over the species data. Every tile of range multiplies how much
+ * of a route a Pokémon covers, so reach costs power.
+ */
+const RANGE_ATK_MULT: Record<number, number> = {
+  1: 1.3,
+  2: 1.2,
+  3: 1,
+  4: 0.85,
+};
+
 const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
   ...GEN1_POKEMON,
   '0448': {
@@ -111,6 +122,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> =
       {
         ...sp,
         ...ROSTER_TUNING[id],
+        atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
         unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
       },
     ]),
