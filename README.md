@@ -17,10 +17,11 @@ Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×1
 ## Features
 
 - **Open-Map Dynamic Pathfinding:** Enemies route around your walls in real time—with live dashed path previews during prep so you can sculpt chokepoints before every wave.
-- **152 Playable Pokémon & 3-Way Specializations:** Draft a starting squad within a 10-point budget (starting with Bulbasaur, Charmander, and Squirtle), recruit more between waves, evolve units, and unlock 3 distinct specialization branches per species.
+- **152 Playable Pokémon & 3-Way Specializations:** Draft a starting squad within a 10-point budget (starting with Bulbasaur, Charmander, and Squirtle), recruit more between waves, evolve units, and unlock 3 distinct specialization branches per species. All three cost the same, and each one changes a rule instead of a stat.
 - **Real-Time Tactical Repositioning:** Pokémon auto-attack in range, while you spend shared **Action Points (AP)** (`1 AP` per move in combat, `0 AP` in prep) to reposition them around threats and trigger **Ultimates** at the right moment.
 - **9 Defensive Structures & Traps:** Build Barricades, Stone Walls, Thorn Walls, Flame Braziers, Berry Bushes, Tempo Shrines, Honey Traps, Lightning Rods, and Bomb Barrels—freely movable during prep, repairable, or sellable for a `70%` refund.
-- **24 Held Items & Roguelike Relics:** Equip up to 3 held items per Pokémon (`HELD_ITEM_CATALOG`), draft team-wide class/subclass upgrades, and collect global artifacts (including structure-buffing relics like _Fortification Core_).
+- **24 Held Items & Roguelike Relics:** Equip up to 3 held items per Pokémon (`HELD_ITEM_CATALOG`), draft 18 class upgrades, and collect 27 relics that change rules for the whole team.
+- **Five Builds:** Branches, relics, items, and upgrades carry build tags: **Storm** (Soaked, Shock, Conduct), **Toxic** (Poison, Burn, Combust), **Fortress** (walls, thorns, freezes), **Blink** (moving in combat), and **Battery** (sharing Ult charge). Every tag has at least four Pokémon lines and three relics behind it.
 - **4 Maps & 4 Difficulty Modes:** Battle across distinct maps from `Easy` (20 waves) to `Expert` (50 waves), facing ground, burrowing (`Diglett`), flying (`Zubat`), and wall-breaker (`Geodude`) threats plus boss encounters.
 - **Meta-Progression:** Earn **Species Shards**, **Universal Shards**, **Eggs** (Common, Rare, Master), and **Achievements** across runs to unlock new Pokémon in the Pokédex and upgrade their **Potential (`★0–★5`)**.
 
