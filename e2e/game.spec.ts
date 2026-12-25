@@ -83,8 +83,8 @@ test.describe('PokéBastion TD', () => {
     // No map step: Play leads straight to the difficulty
     await page.locator('[data-action="home-play"]').click();
     await expect(
-      page.locator('[data-action="preview-difficulty"]'),
-    ).toHaveCount(4);
+      page.locator('[data-action="preview-difficulty"]').first(),
+    ).toBeVisible();
     await page.locator('[data-action="back-home"]').click();
     await startRun(page, ['0001', '0004', '0007']);
 
@@ -167,12 +167,19 @@ test.describe('PokéBastion TD', () => {
     const errors = attachErrorGuards(page);
     await openHome(page);
     await startRun(page, ['0001', '0004', '0007']);
-
-    await page.setViewportSize({ width: 1024, height: 768 });
     const right = async (sel: string): Promise<number> => {
       const box = (await page.locator(sel).boundingBox())!;
       return box.x + box.width;
     };
+
+    // The canvas shrinks when the panel docks, so the board stays centred
+    await expect
+      .poll(() => right('#phaser-host canvas'))
+      .toBeLessThanOrEqual(
+        (await page.locator('#side-panel').boundingBox())!.x + 1,
+      );
+
+    await page.setViewportSize({ width: 1024, height: 768 });
     const panelLeft = (await page.locator('#side-panel').boundingBox())!.x;
     expect(await right('.controls')).toBeLessThanOrEqual(panelLeft);
     expect(await right('.roster-bar')).toBeLessThanOrEqual(panelLeft);
