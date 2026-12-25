@@ -5449,16 +5449,11 @@ export class BattleScene extends Phaser.Scene {
           ...this.reserveIds,
         ]),
       );
-      const rewardDifficultyByRun = {
-        easy: 'Beginner',
-        normal: 'Intermediate',
-        hard: 'Advanced',
-        expert: 'Expert',
-      } as const;
       const reward = applyRunVictoryRewards(this.playerSave, {
         mapId: this.selectedMapId,
-        difficulty: rewardDifficultyByRun[this.selectedDifficulty],
+        difficulty: this.selectedDifficulty,
         squadSpeciesIds,
+        units: this.units.map((u) => u.data),
         coreHp: Math.max(0, Math.round(this.coreHp)),
         coreMaxHp: this.coreMaxHp,
         rng: this.rng,
