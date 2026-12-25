@@ -17,6 +17,7 @@ import type { SimEnemy, SimUnit } from '../types';
 export interface Bot {
   /** The build it works towards. */
   readonly tag: BuildTag | null;
+  draft(sim: RunSim): void;
   prep(sim: RunSim): void;
   /** Called before every combat step. */
   tick(sim: RunSim, dtMs: number): void;

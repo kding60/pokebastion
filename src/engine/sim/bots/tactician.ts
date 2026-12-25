@@ -337,7 +337,7 @@ export function createTactician(
   rng: () => number,
   tag: BuildTag | null,
   usesAp: boolean,
-): Bot {
+): Omit<Bot, 'draft'> {
   const plan: Plan = { tag, saving: null };
   return {
     tag,

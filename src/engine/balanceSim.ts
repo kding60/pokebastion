@@ -17,7 +17,7 @@ import type { EffectTrace } from './effects';
 import { BUILD_TAGS, getEnemySpawnStats, getWaveTotals } from './rules';
 import { createDefaultSave, type PlayerSave } from './save';
 import { createSeededRng, RunSim, SIM_STEP_MS, type SimHooks } from './sim';
-import { type BotKind, createBot, draftTeam } from './sim/bots';
+import { type BotKind, createBot } from './sim/bots';
 
 /**
  * Balance testing. Bots play whole runs on the same simulation the game uses,
@@ -107,7 +107,10 @@ export interface RunOptions {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
-  /** The build a tactician follows. Seeds take turns when left out. */
+  /**
+   * The build to follow. When left out, tacticians take turns by seed and
+   * experts choose with their draft.
+   */
   tag?: BuildTag | null;
   collection?: Collection;
   /** Potential stars on every unlocked species. */
@@ -218,13 +221,12 @@ export function simulateRun(options: RunOptions): RunRecord {
   sim.openDifficultySelect();
   sim.selectDifficulty(difficulty);
   const tag =
-    options.bot === 'tactician'
-      ? (options.tag ?? BUILD_TAGS[seed % BUILD_TAGS.length])
-      : null;
-  draftTeam(sim, botRng, tag);
+    options.tag ??
+    (options.bot === 'tactician' ? BUILD_TAGS[seed % BUILD_TAGS.length] : null);
+  const bot = createBot(options.bot, botRng, tag);
+  bot.draft(sim);
   sim.confirmDraft();
 
-  const bot = createBot(options.bot, botRng, tag);
   // Re-read on every use: commands and steps change it behind TypeScript's back.
   const phase = (): string => sim.state.phase;
   while (phase() === 'PREP') {

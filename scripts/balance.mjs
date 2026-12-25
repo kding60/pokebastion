@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
 const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
-const BOTS = ['passive', 'static', 'tactician'];
+const BOTS = ['passive', 'static', 'tactician', 'expert'];
 const TAGS = ['storm', 'toxic', 'fortress', 'blink', 'battery'];
 const COLLECTIONS = ['starter', 'full'];
 const RUNS_PER_BATCH = 5;
@@ -149,7 +149,9 @@ async function main() {
     DIFFICULTIES,
   )) {
     for (const bot of readList('bot', options.bot, BOTS)) {
-      for (const tag of bot === 'tactician' ? tags : [null]) {
+      for (const tag of bot === 'tactician' || bot === 'expert'
+        ? tags
+        : [null]) {
         for (let i = 0; i < runs; i++) {
           const seed = firstSeed + i;
           queue.push({ difficulty, bot, tag, seed, collection, potential });

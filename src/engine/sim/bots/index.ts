@@ -3,6 +3,7 @@ import type { BuildTag } from '../../../types';
 import { canDraftSpecies, getSpeciesBuildTags } from '../../rules';
 import { getUnlockedIds } from '../../save';
 import type { RunSim } from '../RunSim';
+import { createExpert } from './expert';
 import { type Bot, pickRandom } from './shared';
 import { createTactician } from './tactician';
 
@@ -17,13 +18,20 @@ import { createTactician } from './tactician';
  * - `tactician` is `static` plus AP and a plan: it moves units onto threats
  *   nobody covers and out of Gengar's curse, and commits to one build tag whose
  *   specializations, relics, items, walls or moves it prefers.
+ * - `expert` plays to win: it prices every draft, purchase and reward, aims its
+ *   Ults and uses all of its AP. See `expert.ts`.
  *
- * Purchases and rewards are deliberately somewhat random, so that every option
- * is tried often enough to be compared.
+ * The first three buy and pick somewhat at random, so that every option is tried
+ * often enough to be compared.
  */
-export type BotKind = 'passive' | 'static' | 'tactician';
+export type BotKind = 'passive' | 'static' | 'tactician' | 'expert';
 
-export const BOT_KINDS: readonly BotKind[] = ['passive', 'static', 'tactician'];
+export const BOT_KINDS: readonly BotKind[] = [
+  'passive',
+  'static',
+  'tactician',
+  'expert',
+];
 
 /** A team wants this many Pokémon that can hit flyers from a distance. */
 const DRAFT_SHOOTERS = 2;
@@ -33,7 +41,7 @@ const DRAFT_SHOOTERS = 2;
  * `tag` it prefers species that can specialize in it, and starts with a few
  * that have reach.
  */
-export function draftTeam(
+function draftTeam(
   sim: RunSim,
   rng: () => number,
   tag: BuildTag | null = null,
@@ -60,24 +68,33 @@ function isShooter(speciesId: string): boolean {
   return POKEMON_SPECIES[speciesId].range >= 3;
 }
 
-/** `tag` is the build a tactician works towards; the others have none. */
+/**
+ * `tag` is the build to go for. A tactician without one has no plan, an expert
+ * picks its own; the others ignore it.
+ */
 export function createBot(
   kind: BotKind,
   rng: () => number,
   tag: BuildTag | null = null,
 ): Bot {
-  if (kind === 'passive') {
+  if (kind === 'expert') return createExpert(rng, tag);
+  if (kind !== 'passive') {
+    const isTactician = kind === 'tactician';
+    const ownTag = isTactician ? tag : null;
     return {
-      tag: null,
-      prep: () => undefined,
-      tick: () => undefined,
-      pickReward: (sim) => {
-        const choice = pickRandom(rng, sim.state.rewardChoices);
-        if (choice) sim.pickReward(choice.id);
-        return choice;
-      },
+      draft: (sim) => draftTeam(sim, rng, ownTag),
+      ...createTactician(rng, ownTag, isTactician),
     };
   }
-  const isTactician = kind === 'tactician';
-  return createTactician(rng, isTactician ? tag : null, isTactician);
+  return {
+    tag: null,
+    draft: (sim) => draftTeam(sim, rng),
+    prep: () => undefined,
+    tick: () => undefined,
+    pickReward: (sim) => {
+      const choice = pickRandom(rng, sim.state.rewardChoices);
+      if (choice) sim.pickReward(choice.id);
+      return choice;
+    },
+  };
 }

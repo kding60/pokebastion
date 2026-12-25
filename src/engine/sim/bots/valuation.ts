@@ -580,8 +580,17 @@ function getUltWorth(
   return worth;
 }
 
-/** Estimated worth of a Pokémon in damage per second, with this loadout. */
-export function estimateUnit(loadout: Loadout, outlook: Outlook): number {
+interface Study {
+  profile: Profile;
+  effects: BuildEffect[];
+  mods: ModEffect[];
+  typeMult: number;
+  /** Staying power from items, as a multiplier. */
+  staying: number;
+}
+
+/** Stats and effects of a loadout, before anything is added up. */
+function study(loadout: Loadout, outlook: Outlook): Study {
   const { speciesId, branchId } = loadout;
   const { upgrades, artifacts, foes } = outlook;
   const heldItems = loadout.heldItems;
@@ -632,15 +641,10 @@ export function estimateUnit(loadout: Loadout, outlook: Outlook): number {
   );
   const hitsPerSec =
     (1000 / intervalMs) * (1 + (kit.atkSpdBonusPct ?? 0)) * 0.8;
-  const itemCharge = heldItems.reduce(
-    (mult, id) => mult * (HELD_ITEMS[id]?.ultChargeMult ?? 1),
-    1,
-  );
   const chargePerSec =
     (hitsPerSec * 15 + 2) *
     (1 + (kit.ultChargeBonusPct ?? 0)) *
-    getUltChargeMult(speciesId, upgrades, artifacts) *
-    itemCharge;
+    getUltChargeMult(speciesId, upgrades, artifacts, heldItems);
   const profile: Profile = {
     atk,
     hit: atk * typeMult * damageMult,
@@ -660,6 +664,18 @@ export function estimateUnit(loadout: Loadout, outlook: Outlook): number {
     outlook,
     stacksPerSec: {},
   };
+  return { profile, effects, mods, typeMult, staying };
+}
+
+/** Estimated worth of a Pokémon in damage per second, with this loadout. */
+export function estimateUnit(loadout: Loadout, outlook: Outlook): number {
+  const { speciesId, branchId, heldItems } = loadout;
+  const { upgrades } = outlook;
+  const kit = getSpeciesKit(speciesId);
+  const potential = outlook.potentialOf(speciesId);
+  const { profile, effects, mods, typeMult, ...rest } = study(loadout, outlook);
+  const { atk, range, hitsPerSec } = profile;
+  let { staying } = rest;
 
   let defPct = 0;
   let boost = 1;
@@ -711,6 +727,18 @@ export function estimateUnit(loadout: Loadout, outlook: Outlook): number {
     (kit.auraRegenPerSec ?? 0) * 2.5 * DAMAGE_PER_HP * 2;
   const holding = range <= 1 ? life * 0.012 : 0;
   return dps * byRange(REACH, range) * uptime + auras + holding;
+}
+
+/** Damage one combat move is worth through the Pokémon's own effects. */
+export function estimateMove(loadout: Loadout, outlook: Outlook): number {
+  const { profile, effects } = study(loadout, outlook);
+  let worth = 0;
+  for (const effect of effects) {
+    if (!isTriggered(effect) || effect.on !== 'moved') continue;
+    if (effect.who === 'ally') continue;
+    for (const action of effect.do) worth += priceAction(action, profile);
+  }
+  return worth;
 }
 
 /** How likely enemies have each status with this team, for its other members. */
