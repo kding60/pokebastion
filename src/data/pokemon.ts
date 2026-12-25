@@ -1,3 +1,4 @@
+import { getActiveSpeciesFields } from './activeKits';
 import { GEN1_ENEMIES, GEN1_POKEMON } from './gen1';
 import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from './items';
 import {
@@ -93,38 +94,13 @@ const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     moveRange: 3,
     ultMax: 100,
     ultAutoDefault: true,
-    passiveDesc: 'Every 4th attack is a guaranteed critical strike.',
     basicDesc: 'Delivers a focused melee Aura Strike.',
     ultName: 'Aura Storm',
-    ultDesc: 'Unleashes a high-damage AoE aura slash.',
     basicVfx: 'melee/dagger-slash',
     impactVfx: 'explosions/small-explosion',
     ultVfx: 'melee/sword-combo',
     isMelee: true,
-    branches: [
-      {
-        id: 'lucario_mega',
-        name: 'Mega Aura',
-        desc: '+30% ATK, +30% Ult damage, +20% crit chance.',
-        atkMult: 1.3,
-        ultMult: 1.3,
-        special: 'crit_boost',
-      },
-      {
-        id: 'lucario_sphere',
-        name: 'Aura Sphere',
-        desc: '+1 Range and attacks chain 40% damage.',
-        rangeBonus: 1,
-        special: 'chain_hit',
-      },
-      {
-        id: 'lucario_steel',
-        name: 'Bullet Punch',
-        desc: '+25% Attack Speed and +15% Max HP.',
-        attackIntervalMult: 0.8,
-        hpMult: 1.15,
-      },
-    ],
+    ...getActiveSpeciesFields('0448'),
   },
 };
 

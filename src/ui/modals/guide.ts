@@ -25,7 +25,7 @@ export const GUIDE_TABS: Record<GuideTab, string> = {
 
 function renderEntry(id: GlossaryId): string {
   const entry = GLOSSARY[id];
-  return `<li style="--c:${entry.color}"><span class="guide-icon">${entry.icon}</span><div><h3>${entry.name}</h3><p>${escapeHtml(entry.effect)}</p><p class="muted">${escapeHtml(entry.detail)}</p></div></li>`;
+  return `<li style="--c:${entry.color}"><span class="guide-icon">${entry.icon}</span><div><h3>${entry.name}</h3><p>${escapeHtml(entry.effect)}</p>${entry.detail ? `<p class="muted">${entry.detail}</p>` : ''}</div></li>`;
 }
 
 function renderStatuses(): string {

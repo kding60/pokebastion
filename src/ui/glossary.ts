@@ -1,7 +1,12 @@
+import {
+  REACTION_GLOSSARY,
+  STATUS_GLOSSARY,
+  STATUS_TUNING,
+  type ReactionKind,
+} from '../engine/status';
 import type { BuildTag, StatusKind } from '../types';
 
-export type ReactionId = 'conduct' | 'combust' | 'steam' | 'shatter';
-export type GlossaryId = StatusKind | 'frozen' | ReactionId;
+export type GlossaryId = StatusKind | 'frozen' | ReactionKind;
 
 export interface GlossaryEntry {
   id: GlossaryId;
@@ -9,10 +14,10 @@ export interface GlossaryEntry {
   name: string;
   color: string;
   icon: string;
-  /** One line for tooltips and the guide. */
+  /** Rules text, generated from the engine's tuning numbers. */
   effect: string;
-  /** What sets it off (reactions) or how it goes away (statuses). */
-  detail: string;
+  /** Which reaction it takes part in; reactions say so in `effect`. */
+  detail?: string;
 }
 
 const svg = (body: string): string =>
@@ -55,8 +60,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#f05a28', b: '#ff9d4d', c: '#ffe08a' },
     ),
-    effect: 'Takes damage over time. Every stack adds more.',
-    detail: 'Burn plus Soaked makes Steam and uses both up.',
+    effect: STATUS_GLOSSARY.burn,
+    detail: 'Meets Soaked: Steam.',
   },
   poison: {
     id: 'poison',
@@ -76,8 +81,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#7e3fb0', b: '#b565e8', c: '#ecccff' },
     ),
-    effect: 'Takes damage per stack for every tile it walks.',
-    detail: 'Longer routes hurt more. Fire sets it off as Combust.',
+    effect: STATUS_GLOSSARY.poison,
+    detail: 'Hit by Fire: Combust.',
   },
   soaked: {
     id: 'soaked',
@@ -97,8 +102,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#1f6fd1', b: '#4cb4ff', c: '#d8f1ff' },
     ),
-    effect: 'Slightly slower, and carries Electric attacks.',
-    detail: 'An Electric hit on a Soaked enemy triggers Conduct.',
+    effect: STATUS_GLOSSARY.soaked,
+    detail: 'Hit by Electric: Conduct. Meets Burn: Steam.',
   },
   chill: {
     id: 'chill',
@@ -118,8 +123,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#7fd4f5', b: '#e6faff' },
     ),
-    effect: 'Moves slower for every stack.',
-    detail: 'At 5 stacks the enemy is Frozen.',
+    effect: STATUS_GLOSSARY.chill,
   },
   frozen: {
     id: 'frozen',
@@ -139,8 +143,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#4fa9d6', b: '#a8e3fb', c: '#ffffff' },
     ),
-    effect: 'Cannot move or attack until it thaws.',
-    detail: 'Rock, Ground and Fighting hits Shatter it. Bosses resist.',
+    effect: `Cannot move or attack for ${STATUS_TUNING.freezeMs / 1000}s. Comes from ${STATUS_TUNING.freezeStacks} stacks of Chill.`,
+    detail: 'Hit by Rock, Ground or Fighting: Shatter.',
   },
   shock: {
     id: 'shock',
@@ -160,8 +164,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#f5b915', b: '#ffe98a' },
     ),
-    effect: 'Stunned for a moment every so often.',
-    detail: 'Bosses shrug off most of the stun.',
+    effect: STATUS_GLOSSARY.shock,
   },
   conduct: {
     id: 'conduct',
@@ -181,8 +184,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#2f8fe8', b: '#ffdc52', c: '#c8ecff' },
     ),
-    effect: 'The hit arcs to every Soaked enemy nearby.',
-    detail: 'Electric hits a Soaked enemy.',
+    effect: REACTION_GLOSSARY.conduct,
   },
   combust: {
     id: 'combust',
@@ -202,8 +204,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#b565e8', b: '#f05a28', c: '#ffe08a' },
     ),
-    effect: 'All its poison bursts at once in an area.',
-    detail: 'Fire hits a Poisoned enemy.',
+    effect: REACTION_GLOSSARY.combust,
   },
   steam: {
     id: 'steam',
@@ -223,8 +224,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#9fb0c3', b: '#eef4fa', c: '#4cb4ff' },
     ),
-    effect: 'Enemies nearby are slowed and miss attacks.',
-    detail: 'Burn and Soaked meet on one enemy. Uses up both.',
+    effect: REACTION_GLOSSARY.steam,
   },
   shatter: {
     id: 'shatter',
@@ -244,8 +244,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       ],
       { a: '#4fa9d6', b: '#e6faff' },
     ),
-    effect: 'Heavy bonus damage, and the freeze ends.',
-    detail: 'Rock, Ground or Fighting hits a Frozen enemy.',
+    effect: REACTION_GLOSSARY.shatter,
   },
 };
 
@@ -257,7 +256,7 @@ export const STATUS_IDS: readonly GlossaryId[] = [
   'frozen',
   'shock',
 ];
-export const REACTION_IDS: readonly ReactionId[] = [
+export const REACTION_IDS: readonly ReactionKind[] = [
   'conduct',
   'combust',
   'steam',

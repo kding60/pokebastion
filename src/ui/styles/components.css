@@ -165,8 +165,7 @@
 /* Tinted chips: the hue names the thing, the text stays readable on it. */
 .type-badge,
 .build-chip,
-.class-badge,
-.stat-chip {
+.class-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -196,10 +195,6 @@
 }
 
 .class-badge,
-.stat-chip {
-  background: #2d3641;
-}
-
 .move-type-pill {
   display: inline-flex;
   align-items: center;
@@ -284,19 +279,6 @@
   height: 30px;
   border-radius: 6px;
   background: #0f141a;
-
-  i {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    padding: 0 2px;
-    border-radius: 3px;
-    background: rgb(0 0 0 / 0.75);
-    font-size: 9px;
-    font-style: normal;
-    font-weight: 700;
-    line-height: 11px;
-  }
 
   svg {
     display: block;

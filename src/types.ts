@@ -1,3 +1,5 @@
+import type { BuildEffect } from './engine/effectTypes';
+
 export const GRID_COLS = 28;
 export const GRID_ROWS = 18;
 export const TILE_SIZE = 32;
@@ -80,6 +82,8 @@ export interface MinorUpgradeSpec {
   tags?: readonly BuildTag[];
   title: string;
   desc: string;
+  /** The rule this upgrade adds. Resolved by `src/engine/effects.ts`. */
+  effects?: readonly BuildEffect[];
   targetClass: PokemonClass;
   targetSubclass?: PokemonSubclass;
   hpMult?: number;
@@ -137,6 +141,7 @@ export interface PokemonBranch {
   name: string;
   desc: string;
   tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   atkMult?: number;
   hpMult?: number;
   defBonus?: number;
@@ -155,6 +160,7 @@ export interface PokemonBranch {
 export interface HeldItemSpec {
   id: string;
   tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   name: string;
   rarity?: PokemonRarity;
   spriteSlug?: string;
@@ -192,6 +198,7 @@ export interface HeldItemSpec {
 export interface ArtifactSpec {
   id: string;
   tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   name: string;
   rarity: PokemonRarity;
   spriteSlug: string;

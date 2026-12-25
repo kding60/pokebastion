@@ -12,7 +12,6 @@ import {
 import type {
   ActiveUnit,
   BuildTag,
-  PokemonBranch,
   PokemonClass,
   PokemonRarity,
   PokemonSpecies,
@@ -81,22 +80,15 @@ export const REWARD_BY_ID: Record<string, RewardOption> = Object.fromEntries([
   ...REWARD_POOL.map((r): [string, RewardOption] => [r.id, r]),
 ]);
 
-function getHeldItemIcon(id: string): string {
-  const item = HELD_ITEM_CATALOG[id];
-  if (!item) return '';
-  return `<img src="assets/items/${item.spriteSlug}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
-}
+const renderItemSprite = (slug: string): string =>
+  `<img src="assets/items/${slug}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
 
 export const HELD_ITEM_ICONS: Record<string, string> = Object.fromEntries(
-  Object.keys(HELD_ITEM_CATALOG).map((id) => [id, getHeldItemIcon(id)]),
+  Object.values(HELD_ITEM_CATALOG).map((item) => [
+    item.id,
+    renderItemSprite(item.spriteSlug),
+  ]),
 );
-
-const RELIC_ICONS: Record<string, string> = {
-  fortification_core: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="#8b949e"/><rect x="5" y="5" width="6" height="6" fill="#d29922"/></svg>`,
-  temporal_gear: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="5" y="2" width="6" height="12" fill="#bc8cff"/><rect x="2" y="5" width="12" height="6" fill="#bc8cff"/><rect x="6" y="6" width="4" height="4" fill="#0d1117"/></svg>`,
-  arcane_conduit: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="6" y="2" width="4" height="12" fill="#58a6ff"/><rect x="4" y="5" width="8" height="6" fill="#bc8cff"/><rect x="7" y="6" width="2" height="4" fill="#e6edf3"/></svg>`,
-  commanders_insignia: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="7" y="2" width="2" height="12" fill="#f7cc45"/><rect x="4" y="5" width="8" height="6" fill="#d29922"/><rect x="6" y="6" width="4" height="4" fill="#fde047"/></svg>`,
-};
 
 export function escapeHtml(value: string): string {
   return value
@@ -285,33 +277,17 @@ export const CLASS_ICONS: Record<PokemonClass, string> = {
   Specialist: ICON('M8 1l7 7-7 7-7-7 7-7zm0 3.4L4.4 8 8 11.6 11.6 8 8 4.4z'),
 };
 
-const GEM_ICON =
-  '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 2h8v2h2v4h-2v2h-2v2H9v2H7v-2H6v-2H4V8H2V4h2z"/><path fill="#fff" opacity=".45" d="M4 4h4v2H6v2H4z"/></svg>';
-
-/**
- * Relics have no sprites on disk, so draw one from what the relic is about:
- * its own icon, its build, the class it targets, or a gem in its rarity colour.
- */
+/** Icon of a relic, or the class emblem for a class upgrade. */
 export function renderRelicIcon(id: string): string {
-  const own = RELIC_ICONS[id];
-  if (own) return own;
-  const meta = REWARD_BY_ID[id];
-  const tag = (meta?.tags ?? ARTIFACT_CATALOG[id]?.tags)?.[0];
-  if (tag) return BUILD_TAG_INFO[tag].icon;
-  const targetClass = meta?.targetClass ?? ARTIFACT_CATALOG[id]?.targetClass;
-  const rarity = meta?.rarity ?? ARTIFACT_CATALOG[id]?.rarity ?? 'Common';
-  return `<span class="relic-glyph" style="color:${RARITY_COLORS[rarity]}">${targetClass ? CLASS_ICONS[targetClass] : GEM_ICON}</span>`;
+  const relic = ARTIFACT_CATALOG[id];
+  if (relic) return renderItemSprite(relic.spriteSlug);
+  const cls = REWARD_BY_ID[id]?.targetClass;
+  return cls ? `<span class="relic-glyph">${CLASS_ICONS[cls]}</span>` : '';
 }
 
-/** Relic tile with initials, because relics of one build share their icon. */
 export function renderRelicTile(id: string): string {
-  const title = REWARD_BY_ID[id]?.title ?? id;
-  const initials = title
-    .split(/[\s-]+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
-  return `<li class="relic-tile" tabindex="0" data-tip="relic:${escapeHtml(id)}" aria-label="${escapeHtml(title)}">${renderRelicIcon(id)}<i aria-hidden="true">${escapeHtml(initials)}</i></li>`;
+  const title = ARTIFACT_CATALOG[id]?.name ?? REWARD_BY_ID[id]?.title ?? id;
+  return `<li class="relic-tile" tabindex="0" data-tip="relic:${escapeHtml(id)}" aria-label="${escapeHtml(title)}">${renderRelicIcon(id)}</li>`;
 }
 
 export const RARITY_COLORS: Record<PokemonRarity, string> = {
@@ -356,37 +332,6 @@ export function renderRuleText(text: string): string {
     .join('');
 }
 
-const SPECIAL_LABELS: Record<NonNullable<PokemonBranch['special']>, string> = {
-  burn_spread: 'Burn spread',
-  chain_hit: 'Chain hit',
-  lifesteal: 'Lifesteal',
-  slow_hit: 'Slowing hits',
-  thorns: 'Thorns',
-  crit_boost: 'Crits',
-};
-
-/** Stat changes of a specialisation, for branches whose text leaves them out. */
-export function getBranchStatChips(b: PokemonBranch): string[] {
-  if (/\d/.test(b.desc)) return [];
-  const pct = (mult: number): string => {
-    const delta = Math.round((mult - 1) * 100);
-    return `${delta > 0 ? '+' : ''}${delta}%`;
-  };
-  const chips: string[] = [];
-  if (b.atkMult) chips.push(`${pct(b.atkMult)} ATK`);
-  if (b.hpMult) chips.push(`${pct(b.hpMult)} HP`);
-  if (b.defBonus) chips.push(`${b.defBonus > 0 ? '+' : ''}${b.defBonus} DEF`);
-  if (b.rangeBonus) {
-    chips.push(`${b.rangeBonus > 0 ? '+' : ''}${b.rangeBonus} range`);
-  }
-  if (b.attackIntervalMult) {
-    chips.push(`${pct(1 / b.attackIntervalMult)} attack speed`);
-  }
-  if (b.ultMult) chips.push(`${pct(b.ultMult)} ult power`);
-  if (b.special) chips.push(SPECIAL_LABELS[b.special]);
-  return chips;
-}
-
 export function renderBranchCards(
   sp: PokemonSpecies,
   opts: {
@@ -398,11 +343,10 @@ export function renderBranchCards(
 ): string {
   const { activeBranchId = null, unitUid, canSpecialize, gold = 0 } = opts;
   return `<div class="branch-cards">${sp.branches
-    .map((b, idx) => {
+    .map((b) => {
       const chosen = activeBranchId === b.id;
       const passed = activeBranchId !== null && !chosen;
-      const cost = getBranchCost(sp.id, idx);
-      const chips = getBranchStatChips(b);
+      const cost = getBranchCost(sp.id);
       let footer = '';
       if (unitUid && chosen) {
         footer = '<span class="branch-state">✓ Active</span>';
@@ -417,7 +361,6 @@ export function renderBranchCards(
           <h3>${escapeHtml(b.name)}</h3>
           ${b.tags?.length ? `<div class="chip-row">${renderTagChips(b.tags, { focusable: true })}</div>` : ''}
           <p>${renderRuleText(b.desc)}</p>
-          ${chips.length ? `<div class="chip-row">${chips.map((c) => `<span class="stat-chip">${escapeHtml(c)}</span>`).join('')}</div>` : ''}
           ${footer}
         </article>
       `;

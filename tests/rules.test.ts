@@ -240,31 +240,35 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(canDraftSpecies(starters, '0007', DRAFT_BUDGET)).toBe(false); // duplicate
     expect(canDraftSpecies(starters, '0074', DRAFT_BUDGET)).toBe(false); // 9 + 2 > 10
 
-    // Branch + held item stacking
+    // Active branches add rules, so only the item changes these stats
     expect(
-      getEffectiveAtk('0004', [], false, 'charmander_charizard', [
+      getEffectiveAtk('0004', [], false, 'charmander_toxic_blaze', [
         'bloodthirsty_edge',
       ]),
-    ).toBe(Math.round(24 * 1.3 * 1.15));
+    ).toBe(Math.round(24 * 1.15));
     expect(
-      getEffectiveDef('0007', 'squirtle_bastion', ['guardian_charm']),
-    ).toBe(18 + 8 + 6);
-    expect(getEffectiveRange('0007', 'squirtle_blastoise')).toBe(3);
+      getEffectiveDef('0007', 'squirtle_shell_wall', ['guardian_charm']),
+    ).toBe(18 + 6);
     expect(
-      getEffectiveMaxHp('0007', [], 'squirtle_bastion', ['guardian_charm']),
-    ).toBe(Math.round(220 * 1.3 * 1.18));
+      getEffectiveMaxHp('0007', [], 'squirtle_shell_wall', ['guardian_charm']),
+    ).toBe(Math.round(220 * 1.18));
+
+    // Dormant species keep stat branches, which stack with items
+    const mewtwo = POKEMON_SPECIES['0150'];
+    const branch = mewtwo.branches.find((b) => b.atkMult)!;
+    expect(
+      getEffectiveAtk('0150', [], false, branch.id, ['bloodthirsty_edge']),
+    ).toBe(Math.round(mewtwo.atk * branch.atkMult! * 1.15));
   });
 
   it('covers attackInterval stacking, def/range fallbacks, draft limits, and roster caps', () => {
     // getEffectiveAttackIntervalMs with artifact + branch.attackIntervalMult + heldItems
+    // Storm Conductor shortens the interval. Branches carry rules, not stats.
     expect(
-      getEffectiveAttackIntervalMs(
-        '0448',
-        ['arcane_conduit'],
-        'lucario_steel',
-        ['storm_conductor'],
-      ),
-    ).toBe(Math.round(850 * 0.83 * 0.8 * 0.91));
+      getEffectiveAttackIntervalMs('0448', [], 'lucario_extreme_speed', [
+        'storm_conductor',
+      ]),
+    ).toBe(Math.round(850 * 0.91));
 
     // getEffectiveRange & getEffectiveDef stacking + unknown speciesId fallbacks
     expect(getEffectiveRange('9999')).toBe(1);
@@ -272,14 +276,14 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(
       getEffectiveDef(
         '0007',
-        'squirtle_bastion',
+        'squirtle_shell_wall',
         ['guardian_charm'],
         ['defender_iron_plate'],
       ),
-    ).toBe(18 + 8 + 6 + 5);
+    ).toBe(18 + 6 + 5);
     expect(
-      getEffectiveRange('0448', 'lucario_sphere', ['marksman_eagle_eye']),
-    ).toBe(2); // marksman_eagle_eye does not apply to Brawler Lucario
+      getEffectiveRange('0448', 'lucario_aura_link', ['marksman_eagle_eye']),
+    ).toBe(1); // marksman_eagle_eye does not apply to Brawler Lucario
 
     // canDraftSpecies at MAX_ACTIVE_UNITS and unknown speciesId, plus getDraftCost unknown
     expect(
@@ -298,7 +302,7 @@ describe('Game Rules, AP Movement & Economy', () => {
 
     // getPokemonReleaseRefund scales with draftCost and specialization branch
     expect(getPokemonReleaseRefund('0007')).toBe(20);
-    expect(getPokemonReleaseRefund('0007', 'squirtle_hydro')).toBe(35);
+    expect(getPokemonReleaseRefund('0007', 'squirtle_rain_dance')).toBe(35);
     expect(getPokemonReleaseRefund('0448')).toBe(40);
 
     // 6 active, 3 reserve cap
@@ -356,7 +360,7 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(isFlyingSpecies('0006', { canFly: undefined })).toBe(true);
   });
 
-  it('scales bounty taper, heal/revive costs, rerolls, and specialization costs by rarity & branch index', () => {
+  it('scales bounty taper, heal/revive costs, rerolls, and specialization costs by rarity', () => {
     expect(getBountyWaveMult(1)).toBeCloseTo(0.6, 5);
     expect(getBountyWaveMult(11)).toBeCloseTo(0.24, 5);
     expect(getBountyWaveMult(0)).toBe(getBountyWaveMult(1));
@@ -373,11 +377,12 @@ describe('Game Rules, AP Movement & Economy', () => {
       getRewardRerollCost(1, 21) * 1.5,
     );
 
-    // Higher rarity species cost more; later branches (Path 1 < 2 < 3) cost more
-    expect(getBranchCost('0010', 0)).toBeLessThan(getBranchCost('0007', 0)); // Common < Uncommon
-    expect(getBranchCost('0007', 0)).toBeLessThan(getBranchCost('0150', 0)); // Uncommon < Legendary
-    expect(getBranchCost('0007', 0)).toBeLessThan(getBranchCost('0007', 1));
-    expect(getBranchCost('0007', 1)).toBeLessThan(getBranchCost('0007', 2));
+    // Higher rarity species cost more. All three branches cost the same.
+    expect(getBranchCost('0010')).toBeLessThan(getBranchCost('0007')); // Common < Uncommon
+    expect(getBranchCost('0007')).toBeLessThan(getBranchCost('0150')); // Uncommon < Legendary
+    for (const index of [0, 1, 2]) {
+      expect(getBranchCost('0007', index)).toBe(70);
+    }
 
     // Structure build cost: walls get 4-wall grace threshold; non-walls scale from 2nd copy
     expect(getStructureBuildCost('wood_wall', 0)).toBe(20);

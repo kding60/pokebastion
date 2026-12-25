@@ -186,7 +186,7 @@ function termTip(id: string): string {
   return `
     ${head(entry.name, entry.kind === 'reaction' ? 'Reaction' : 'Status', `<span class="tip-icon">${entry.icon}</span>`)}
     <p>${escapeHtml(entry.effect)}</p>
-    <p class="muted">${escapeHtml(entry.detail)}</p>
+    ${entry.detail ? `<p class="muted">${entry.detail}</p>` : ''}
   `;
 }
 
