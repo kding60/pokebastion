@@ -1,21 +1,29 @@
 import { CLASS_MINOR_UPGRADES } from '../data/classes';
-import { HELD_ITEM_CATALOG } from '../data/items';
+import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from '../data/items';
 import { POKEMON_SPECIES, REWARD_POOL } from '../data/pokemon';
 import { TARGET_PRIORITY_LABELS } from '../engine/combat';
-import { doesMinorUpgradeMatchSpecies, getBranchCost } from '../engine/rules';
+import { getBranchCost } from '../engine/rules';
 import {
   PokemonElementType,
   TYPE_COLORS,
   getSpeciesAttackType,
   getSpeciesTypes,
 } from '../engine/typeChart';
-import {
+import type {
   ActiveUnit,
-  PokemonBranch,
+  BuildTag,
+  PokemonClass,
+  PokemonRarity,
   PokemonSpecies,
   RewardOption,
   StructureKind,
 } from '../types';
+import {
+  BUILD_TAG_INFO,
+  GLOSSARY,
+  splitRuleText,
+  type GlossaryId,
+} from './glossary';
 
 export type ToolId = StructureKind;
 
@@ -58,29 +66,29 @@ export const TOOL_ICONS: Record<ToolId, string> = {
   barrel: `<img src="assets/structures/barrel.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
 };
 
-export const REWARD_BY_ID: Record<string, RewardOption> = Object.fromEntries(
-  REWARD_POOL.map((r) => [r.id, r]),
-);
+export const REWARD_BY_ID: Record<string, RewardOption> = Object.fromEntries([
+  ...CLASS_MINOR_UPGRADES.map((u): [string, RewardOption] => [
+    u.id,
+    {
+      id: u.id,
+      kind: 'upgrade',
+      title: u.title,
+      desc: u.desc,
+      targetClass: u.targetClass,
+    },
+  ]),
+  ...REWARD_POOL.map((r): [string, RewardOption] => [r.id, r]),
+]);
 
-export function getHeldItemIcon(id: string): string {
-  const item = HELD_ITEM_CATALOG[id];
-  if (!item) return '';
-  return `<img src="assets/items/${item.spriteSlug}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
-}
+const renderItemSprite = (slug: string): string =>
+  `<img src="assets/items/${slug}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
 
 export const HELD_ITEM_ICONS: Record<string, string> = Object.fromEntries(
-  Object.keys(HELD_ITEM_CATALOG).map((id) => [id, getHeldItemIcon(id)]),
+  Object.values(HELD_ITEM_CATALOG).map((item) => [
+    item.id,
+    renderItemSprite(item.spriteSlug),
+  ]),
 );
-
-export const RELIC_ICONS: Record<string, string> = {
-  sharp_claws: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="2" width="2" height="9" fill="#f85149"/><rect x="7" y="2" width="2" height="11" fill="#ff7b72"/><rect x="11" y="2" width="2" height="9" fill="#f85149"/><rect x="3" y="12" width="10" height="2" fill="#8b949e"/></svg>`,
-  quick_charge: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="7" y="2" width="3" height="5" fill="#f7cc45"/><rect x="5" y="7" width="6" height="2" fill="#fde047"/><rect x="6" y="9" width="3" height="5" fill="#f7cc45"/></svg>`,
-  thick_hide: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="3" width="10" height="7" fill="#3fb950"/><rect x="5" y="10" width="6" height="3" fill="#2ea043"/><rect x="6" y="5" width="4" height="4" fill="#a7f3d0"/></svg>`,
-  fortification_core: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="#8b949e"/><rect x="5" y="5" width="6" height="6" fill="#d29922"/></svg>`,
-  temporal_gear: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="5" y="2" width="6" height="12" fill="#bc8cff"/><rect x="2" y="5" width="12" height="6" fill="#bc8cff"/><rect x="6" y="6" width="4" height="4" fill="#0d1117"/></svg>`,
-  arcane_conduit: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="6" y="2" width="4" height="12" fill="#58a6ff"/><rect x="4" y="5" width="8" height="6" fill="#bc8cff"/><rect x="7" y="6" width="2" height="4" fill="#e6edf3"/></svg>`,
-  commanders_insignia: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="7" y="2" width="2" height="12" fill="#f7cc45"/><rect x="4" y="5" width="8" height="6" fill="#d29922"/><rect x="6" y="6" width="4" height="4" fill="#fde047"/></svg>`,
-};
 
 export function escapeHtml(value: string): string {
   return value
@@ -110,7 +118,10 @@ export function renderSpeciesTypeBadges(
     return types.map(renderTypeBadge).join('');
   }
   const moveType = getSpeciesAttackType(speciesId);
-  return `${types.map(renderTypeBadge).join('')}<span class="move-type-pill">Move: ${renderTypeBadge(moveType)}</span>`;
+  if (types.length === 1 && types[0] === moveType) {
+    return renderTypeBadge(moveType);
+  }
+  return `${types.map(renderTypeBadge).join('')}<span class="move-type-pill">attacks with ${renderTypeBadge(moveType)}</span>`;
 }
 
 export function renderTargetPriorityControl(unit: ActiveUnit): string {
@@ -246,100 +257,129 @@ export function renderDraftSnowflake(sp: PokemonSpecies): string {
   `;
 }
 
-const SPECIAL_LABELS: Record<NonNullable<PokemonBranch['special']>, string> = {
-  burn_spread: 'Burn Spread',
-  chain_hit: 'Chain Hit',
-  lifesteal: 'Lifesteal',
-  slow_hit: 'Slow Hit',
-  thorns: 'Thorns',
-  crit_boost: 'Crit Boost',
+const ICON = (body: string): string =>
+  `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="${body}"/></svg>`;
+
+export const CLASS_ICONS: Record<PokemonClass, string> = {
+  Defender: ICON(
+    'M8 1 2.5 3v4.5c0 3.4 2.2 6.2 5.5 7.5 3.3-1.3 5.5-4.1 5.5-7.5V3L8 1z',
+  ),
+  Brawler: ICON(
+    'M3 6V4.5a1 1 0 0 1 2 0V3.6a1.1 1.1 0 0 1 2.2 0V3.4a1.1 1.1 0 0 1 2.2 0v.4a1.1 1.1 0 0 1 2.1.4V6l1.5 1.4V10l-2 2.4V14H5v-1.7L3 10V6z',
+  ),
+  Marksman: ICON(
+    'M7.2 1h1.6v2.1a5 5 0 0 1 4.1 4.1H15v1.6h-2.1a5 5 0 0 1-4.1 4.1V15H7.2v-2.1a5 5 0 0 1-4.1-4.1H1V7.2h2.1a5 5 0 0 1 4.1-4.1V1zM8 4.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zM8 6.8a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z',
+  ),
+  Blaster: ICON(
+    'M8 0l1.7 4.4L14 2.5l-1.9 4.2L16 8l-3.9 1.4L14 13.5l-4.3-1.9L8 16l-1.7-4.4L2 13.5l1.9-4.1L0 8l3.9-1.3L2 2.5l4.3 1.9L8 0z',
+  ),
+  Support: ICON('M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2z'),
+  Specialist: ICON('M8 1l7 7-7 7-7-7 7-7zm0 3.4L4.4 8 8 11.6 11.6 8 8 4.4z'),
 };
 
-export function formatBranchChips(b: PokemonBranch): string {
-  const chips: string[] = [];
-  if (b.atkMult) chips.push(`+${Math.round((b.atkMult - 1) * 100)}% ATK`);
-  if (b.hpMult) chips.push(`+${Math.round((b.hpMult - 1) * 100)}% HP`);
-  if (b.defBonus) chips.push(`+${b.defBonus} DEF`);
-  if (b.rangeBonus) chips.push(`+${b.rangeBonus} RNG`);
-  if (b.attackIntervalMult) {
-    chips.push(`+${Math.round((1 / b.attackIntervalMult - 1) * 100)}% SPD`);
-  }
-  if (b.ultMult) chips.push(`+${Math.round((b.ultMult - 1) * 100)}% ULT`);
-  if (b.special) chips.push(SPECIAL_LABELS[b.special]);
-  return chips
-    .map((c) => `<span class="branch-chip">${escapeHtml(c)}</span>`)
+/** Icon of a relic, or the class emblem for a class upgrade. */
+export function renderRelicIcon(id: string): string {
+  const relic = ARTIFACT_CATALOG[id];
+  if (relic) return renderItemSprite(relic.spriteSlug);
+  const cls = REWARD_BY_ID[id]?.targetClass;
+  return cls ? `<span class="relic-glyph">${CLASS_ICONS[cls]}</span>` : '';
+}
+
+export function renderRelicTile(id: string): string {
+  const title = ARTIFACT_CATALOG[id]?.name ?? REWARD_BY_ID[id]?.title ?? id;
+  return `<li class="relic-tile" tabindex="0" data-tip="relic:${escapeHtml(id)}" aria-label="${escapeHtml(title)}">${renderRelicIcon(id)}</li>`;
+}
+
+export const RARITY_COLORS: Record<PokemonRarity, string> = {
+  Common: '#b8c4d4',
+  Uncommon: '#4ade80',
+  Rare: '#6cb0ff',
+  Epic: '#c792ff',
+  Legendary: '#fde047',
+};
+
+export function renderRarity(rarity: PokemonRarity): string {
+  return `<span class="rarity" style="--c:${RARITY_COLORS[rarity]}">${rarity}</span>`;
+}
+
+export function renderClassBadge(cls: PokemonClass): string {
+  return `<span class="class-badge">${CLASS_ICONS[cls]}${cls}</span>`;
+}
+
+export function renderTagChips(
+  tags: readonly BuildTag[] | undefined,
+  opts: { focusable?: boolean } = {},
+): string {
+  return (tags ?? [])
+    .map((tag) => {
+      const info = BUILD_TAG_INFO[tag];
+      return `<span class="build-chip" style="--c:${info.color}" data-tip="tag:${tag}" ${opts.focusable ? 'tabindex="0"' : ''}>${info.icon}${info.name}</span>`;
+    })
     .join('');
 }
 
-export function renderBranchTree(
+export function renderTerm(id: GlossaryId, text?: string): string {
+  const entry = GLOSSARY[id];
+  return `<span class="term" style="--c:${entry.color}" data-tip="term:${id}">${entry.icon}${escapeHtml(text ?? entry.name)}</span>`;
+}
+
+/** Escaped rules text with glossary words shown as icon + coloured term. */
+export function renderRuleText(text: string): string {
+  return splitRuleText(text)
+    .map((part) =>
+      part.term ? renderTerm(part.term, part.text) : escapeHtml(part.text),
+    )
+    .join('');
+}
+
+export function renderBranchCards(
   sp: PokemonSpecies,
-  activeBranchId: string | null,
-  activeUpgrades: string[],
-  opts?: { unitUid?: string; canSpecialize?: boolean; gold?: number },
+  opts: {
+    activeBranchId?: string | null;
+    unitUid?: string;
+    canSpecialize?: boolean;
+    gold?: number;
+  } = {},
 ): string {
-  const pathsHtml = sp.branches
-    .map((b, idx) => {
+  const { activeBranchId = null, unitUid, canSpecialize, gold = 0 } = opts;
+  return `<div class="branch-cards">${sp.branches
+    .map((b) => {
       const chosen = activeBranchId === b.id;
-      const locked = Boolean(activeBranchId && !chosen);
-      const cost = getBranchCost(sp.id, idx);
-      const showBtn = !activeBranchId && opts?.unitUid && opts.canSpecialize;
-      const stateBadge = chosen
-        ? '<span class="tag branch-tag">Active</span>'
-        : locked
-          ? '<span class="tag locked-tag">Locked</span>'
-          : opts?.unitUid && !showBtn
-            ? `<span class="tag">Path ${idx + 1} · ₽${cost}</span>`
-            : `<span class="tag">Path ${idx + 1}</span>`;
-      const actionBtn = showBtn
-        ? `<button type="button" class="btn btn-accent btn-xs branch-action-btn" data-action="specialize-unit" data-unit="${opts.unitUid}" data-id="${escapeHtml(b.id)}" ${(opts.gold ?? 0) >= cost ? '' : 'disabled'}>Specialize ₽${cost}</button>`
-        : '';
-      const chipsHtml = formatBranchChips(b);
-      const descHtml =
-        b.special || !chipsHtml
-          ? `<span class="branch-desc-text">${escapeHtml(b.desc)}</span>`
-          : '';
+      const passed = activeBranchId !== null && !chosen;
+      const cost = getBranchCost(sp.id);
+      let footer = '';
+      if (unitUid && chosen) {
+        footer = '<span class="branch-state">✓ Active</span>';
+      } else if (unitUid && !passed && canSpecialize) {
+        const short = cost - gold;
+        footer = `<button type="button" class="btn btn-accent" data-action="specialize-unit" data-unit="${unitUid}" data-id="${escapeHtml(b.id)}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `₽${cost}, need ₽${short} more` : `Choose for ₽${cost}`}</button>`;
+      } else if (unitUid && !passed) {
+        footer = `<span class="branch-state">₽${cost} during prep</span>`;
+      }
       return `
-        <div class="expanded-branch-card ${chosen ? 'chosen' : ''} ${locked ? 'locked' : ''}">
-          <div class="expanded-branch-head">
-            <strong>${escapeHtml(b.name)}</strong>
-            ${stateBadge}
-          </div>
-          ${chipsHtml ? `<div class="branch-chip-row">${chipsHtml}</div>` : ''}
-          ${descHtml}
-          ${actionBtn}
-        </div>
+        <article class="branch-card ${chosen ? 'is-chosen' : ''} ${passed ? 'is-passed' : ''}">
+          <h3>${escapeHtml(b.name)}</h3>
+          ${b.tags?.length ? `<div class="chip-row">${renderTagChips(b.tags, { focusable: true })}</div>` : ''}
+          <p>${renderRuleText(b.desc)}</p>
+          ${footer}
+        </article>
       `;
     })
-    .join('');
+    .join('')}</div>`;
+}
 
-  const ownedMinor = CLASS_MINOR_UPGRADES.filter(
-    (u) => activeUpgrades.includes(u.id) && doesMinorUpgradeMatchSpecies(u, sp),
-  );
-  const minorSection =
-    ownedMinor.length > 0
-      ? `
-        <div class="minor-pool-box">
-          <div class="branch-header">
-            <span>Active ${escapeHtml(sp.pokeClass)} Upgrades</span>
-          </div>
-          <div class="minor-pool-grid">
-            ${ownedMinor
-              .map(
-                (u) => `
-                  <div class="minor-pool-item owned" title="${escapeHtml(u.desc)}">
-                    <span class="minor-pool-name">${escapeHtml(u.title)}</span>
-                    <span class="tag starter-tag">Active</span>
-                  </div>
-                `,
-              )
-              .join('')}
-          </div>
-        </div>
-      `
-      : '';
-
+export function renderKit(
+  sp: Pick<PokemonSpecies, 'passiveDesc' | 'basicDesc' | 'ultName' | 'ultDesc'>,
+): string {
   return `
-    <div class="expanded-branches-grid">${pathsHtml}</div>
-    ${minorSection}
+    <dl class="kit">
+      <div><dt>Passive</dt><dd>${renderRuleText(sp.passiveDesc)}</dd></div>
+      <div><dt>Attack</dt><dd>${renderRuleText(sp.basicDesc)}</dd></div>
+      <div><dt>${escapeHtml(sp.ultName)}</dt><dd>${renderRuleText(sp.ultDesc)}</dd></div>
+    </dl>
   `;
+}
+
+export function speciesName(id: string): string {
+  return POKEMON_SPECIES[id]?.name ?? id;
 }

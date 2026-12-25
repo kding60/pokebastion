@@ -1,89 +1,177 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { MAP_CATALOG } from '../data/maps';
+import { ACTIVE_SPECIES_IDS } from '../data/roster';
+import { RUN_DIFFICULTY_BY_ID } from '../data/waves';
 import type { BattleScene } from '../scenes/BattleScene';
-import { ENEMY_SPECIES, POKEMON_SPECIES } from '../data/pokemon';
-import { getEnemyThreatSummary } from '../engine/rules';
-import {
+import type {
   ContextInspectTarget,
   EggHatchResult,
   EggTier,
   GameSnapshot,
-  MapDifficulty,
-  PokemonClass,
-  PokemonRarity,
   RunDifficulty,
+  StructureKind,
 } from '../types';
+import { BoardCamera, type BoardInsets } from './boardCamera';
+import { patchHtml } from './domPatch';
+import { suggestTeam } from './draftPlan';
+import { renderBottomBarHtml } from './hudBottomBar';
 import {
-  escapeHtml,
-  renderPokeIcon,
-  renderSpeciesTypeBadges,
-  ToolId,
-} from './hudShared';
+  isMenuPhase,
+  renderModalView,
+  type ModalState,
+  type OverlayId,
+} from './hudModals';
+import { HudNotices } from './hudNotices';
 import {
-  CombatStatTab,
-  formatTimerMs,
-  renderBottomBarHtml,
-  renderRelicTooltipContent,
-  renderShopTooltipContent,
-  renderSidePanelHtml,
   renderStructurePopoverHtml,
-  renderTopBarHtml,
   renderUnitPopoverHtml,
+} from './hudPopover';
+import {
+  renderSidePanelHtml,
+  type DrawerId,
+  type SidePanelState,
 } from './hudSidePanel';
-import { renderModalHtml } from './hudModals';
+import { HudTooltip } from './hudTooltip';
+import { formatTimerMs, renderTopBarHtml } from './hudTopBar';
+import { GUIDE_TABS, type GuideTab } from './modals/guide';
+import type { PokedexFilter } from './modals/pokedex';
+import { addToTally } from './runTally';
+
+/** `rerollShop` arrives with the simulation stream. */
+type SceneApi = BattleScene & { rerollShop?: () => void };
+
+type ActionHandler = (id: string, el: HTMLElement, scene: SceneApi) => void;
+
+const COMPACT_QUERY = '(max-width: 900px), (max-height: 520px)';
+const FOCUSABLE =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
+const COIN_ACTIONS = new Set([
+  'buy-item',
+  'buy-rare-candy',
+  'heal-unit',
+  'revive-unit',
+  'reroll-shop',
+]);
+const CONFIRM_ACTIONS = new Set([
+  'confirm-draft',
+  'pick-reward',
+  'specialize-unit',
+  'unlock-species',
+  'upgrade-potential',
+  'hatch-egg',
+  'hatch-another',
+  'home-play',
+  'retry-run',
+]);
+/** The scene plays its own sound for these, or none fits. */
+const SILENT_ACTIONS = new Set([
+  'toggle-speed',
+  'toggle-mute',
+  'start-wave',
+  'target-prev',
+  'target-next',
+]);
+
+function isDifficulty(id: string): id is RunDifficulty {
+  return Object.prototype.hasOwnProperty.call(RUN_DIFFICULTY_BY_ID, id);
+}
 
 export class HudOverlay {
-  private readonly topBar: HTMLElement | null;
-  private readonly sidePanel: HTMLElement | null;
-  private readonly bottomBar: HTMLElement | null;
-  private readonly mapPopover: HTMLElement | null;
-  private readonly modalRoot: HTMLElement | null;
-  private readonly enemyIntroBanner: HTMLElement | null;
+  private readonly app = document.getElementById('app')!;
+  private readonly topBar = document.getElementById('top-bar')!;
+  private readonly sidePanel = document.getElementById('side-panel')!;
+  private readonly bottomBar = document.getElementById('bottom-bar')!;
+  private readonly popover = document.getElementById('map-popover')!;
+  private readonly modalRoot = document.getElementById('modal-root')!;
+  private readonly notices: HudNotices;
+  private readonly tooltip: HudTooltip;
+  private readonly camera: BoardCamera;
+  private readonly compact = window.matchMedia(COMPACT_QUERY);
 
-  private enemyIntroQueue: string[] = [];
-  private enemyIntroActiveId: string | null = null;
-  private enemyIntroLeaveTimer: ReturnType<typeof setTimeout> | null = null;
-  private enemyIntroNextTimer: ReturnType<typeof setTimeout> | null = null;
-
-  private lastSnap: GameSnapshot | null = null;
+  private snap: GameSnapshot | null = null;
   private popoverTarget: ContextInspectTarget | null = null;
-  private lastPopoverHtml = '';
-  private showCredits = false;
-  private showPokedex = false;
-  private typeChartOpen = false;
-  private showEggs = false;
-  private showHatchRates = false;
-  private hatchResult: EggHatchResult | null = null;
-  private hatchSeq = 0;
-  private pokedexFilter: 'all' | 'unlocked' | 'locked' = 'all';
-  private rosterClassFilter: 'All' | PokemonClass = 'All';
-  private rosterRarityFilter: 'All' | PokemonRarity = 'All';
-  private rosterCostFilter: 'All' | '1' | '2' | '3' | '4' | '5+' = 'All';
-  private inspectedPokedexId: string | null = '0001';
-  private mapDifficultyFilter: 'All' | MapDifficulty = 'All';
-  private selectedDifficultyPreview: RunDifficulty = 'normal';
-  private combatStatTab: CombatStatTab = 'dealt';
-  private expandedUnitUid: string | null = null;
-  private inspectedDraftId: string | null = null;
-  private hoveredTool: ToolId | null = null;
-  private hoveredRelicId: string | null = null;
+  private menuOpen = false;
+  /** Set while a dialog of ours holds the fight. */
+  private pausedByHud = false;
+  /** True while several scene calls run back to back. */
+  private suspended = false;
 
-  private lastTopHtml = '';
-  private lastSideHtml = '';
-  private lastBottomHtml = '';
-  private lastModalHtml = '';
-  private lastModalKind = '';
-  private lastPopoverPosKey = '';
+  private readonly side: SidePanelState = {
+    combatStatTab: 'dealt',
+    prepTab: 'build',
+    drawer: null,
+    equipItemId: null,
+  };
+  private readonly modal: ModalState = {
+    overlay: null,
+    guideTab: 'statuses',
+    showHatchRates: false,
+    hatchResult: null,
+    hatchSeq: 0,
+    pokedexFilter: 'all',
+    pokedexClass: 'All',
+    inspectedPokedexId: null,
+    selectedDifficultyPreview: 'normal',
+    inspectedDraftId: null,
+    showLocked: false,
+    expandedUnitUid: null,
+    runTally: new Map(),
+  };
+
+  private modalKind = '';
   private previousFocus: HTMLElement | null = null;
 
+  constructor(private readonly game: Phaser.Game) {
+    this.notices = new HudNotices(document.getElementById('hud-notices')!);
+    this.tooltip = new HudTooltip(() => this.getTipSnapshot());
+    this.camera = new BoardCamera(game, () => this.getBoardInsets());
+
+    game.events.on('snapshot', this.onSnapshot);
+    game.events.on('inspect-unit', this.onInspectUnit);
+    game.events.on('context-inspect', this.onContextInspect);
+    game.events.on('enemy-introduced', this.onEnemyIntroduced);
+    game.events.on('run-reset', this.onRunReset);
+
+    document.addEventListener('click', this.onClick);
+    document.addEventListener('change', this.onChange);
+    document.addEventListener('pointerover', this.onPointerOver);
+    document.addEventListener('pointerdown', this.onPointerDown);
+    document.addEventListener('contextmenu', this.onContextMenu);
+    this.bottomBar.addEventListener('dblclick', this.onRosterDblClick);
+    window.addEventListener('keydown', this.onKeyDown);
+  }
+
+  public destroy(): void {
+    this.game.events.off('snapshot', this.onSnapshot);
+    this.game.events.off('inspect-unit', this.onInspectUnit);
+    this.game.events.off('context-inspect', this.onContextInspect);
+    this.game.events.off('enemy-introduced', this.onEnemyIntroduced);
+    this.game.events.off('run-reset', this.onRunReset);
+    document.removeEventListener('click', this.onClick);
+    document.removeEventListener('change', this.onChange);
+    document.removeEventListener('pointerover', this.onPointerOver);
+    document.removeEventListener('pointerdown', this.onPointerDown);
+    document.removeEventListener('contextmenu', this.onContextMenu);
+    this.bottomBar.removeEventListener('dblclick', this.onRosterDblClick);
+    window.removeEventListener('keydown', this.onKeyDown);
+    this.notices.destroy();
+    this.tooltip.destroy();
+    this.camera.destroy();
+  }
+
+  private scene(): SceneApi | undefined {
+    return this.game.scene.getScene('BattleScene') as SceneApi | undefined;
+  }
+
+  // --- Scene events ---------------------------------------------------------
+
   private readonly onSnapshot = (snap: GameSnapshot): void => {
-    this.render(snap);
+    if (!this.suspended) this.render(snap);
   };
 
   private readonly onInspectUnit = (uid: string): void => {
-    if (!uid) return;
-    if (!this.expandedUnitUid) this.capturePreviousFocus();
-    this.expandedUnitUid = uid;
-    this.renderModal();
+    if (uid) this.expandUnit(uid);
   };
 
   private readonly onContextInspect = (
@@ -94,784 +182,426 @@ export class HudOverlay {
   };
 
   private readonly onEnemyIntroduced = (speciesId: string): void => {
-    if (!speciesId || !ENEMY_SPECIES[speciesId]) return;
-    if (
-      this.enemyIntroActiveId === speciesId ||
-      this.enemyIntroQueue.includes(speciesId)
-    ) {
-      return;
-    }
-    this.enemyIntroQueue.push(speciesId);
-    if (!this.enemyIntroActiveId) {
-      this.showNextEnemyIntro();
-    }
+    this.notices.introduceEnemy(speciesId);
   };
 
   private readonly onRunReset = (): void => {
-    this.clearEnemyIntroQueue();
+    this.notices.reset();
+    this.modal.runTally = new Map();
+    this.modal.expandedUnitUid = null;
+    this.popoverTarget = null;
+    this.pausedByHud = false;
   };
 
-  private readonly onDocumentPointerDown = (ev: PointerEvent): void => {
-    if (!this.popoverTarget || !this.mapPopover || this.mapPopover.hidden) {
-      return;
-    }
-    if (ev.button === 2) return;
-    if (ev.target instanceof Node && this.mapPopover.contains(ev.target)) {
-      return;
-    }
-    this.closePopover();
-  };
+  // --- Actions --------------------------------------------------------------
 
-  private readonly onClick = (ev: Event): void => {
-    const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
-      '[data-action]',
-    );
-    if (!target) return;
-    const action = target.dataset.action;
-    const id = target.dataset.id ?? '';
-    if (!action) return;
+  private readonly actions: Record<string, ActionHandler> = {
+    // Menus and dialogs
+    'home-play': () => this.openDifficulty(),
+    'preview-difficulty': (id) => {
+      if (isDifficulty(id)) this.modal.selectedDifficultyPreview = id;
+    },
+    'confirm-difficulty': (id, _el, scene) => {
+      if (isDifficulty(id)) scene.selectDifficultyAndDraft(id);
+    },
+    'back-difficulty-select': (_id, _el, scene) =>
+      scene.backToDifficultySelect(),
+    'back-home': (_id, _el, scene) => {
+      this.menuOpen = false;
+      scene.returnToHome();
+    },
+    'restart-run': (_id, _el, scene) => scene.restartRun(),
+    'retry-run': () => this.startOver(true),
+    'new-draft': () => this.startOver(false),
+    'toggle-credits': () => this.openOverlay('credits'),
+    'open-pokedex': () => this.openOverlay('pokedex'),
+    'open-eggs': () => {
+      this.modal.showHatchRates = false;
+      this.openOverlay('eggs');
+    },
+    'open-guide': () => this.openOverlay('guide'),
+    'close-overlay': () => this.closeTopLayer(),
+    'guide-tab': (id) => {
+      if (id in GUIDE_TABS) this.modal.guideTab = id as GuideTab;
+    },
+    'pokedex-filter': (id) => {
+      this.modal.pokedexFilter = id as PokedexFilter;
+    },
+    'inspect-pokedex': (id) => {
+      this.modal.inspectedPokedexId = id;
+    },
+    'unlock-species': (id, _el, scene) => scene.unlockSpeciesWithShards(id),
+    'upgrade-potential': (id, _el, scene) => scene.upgradeSpeciesPotential(id),
+    'toggle-hatch-rates': () => {
+      this.modal.showHatchRates = !this.modal.showHatchRates;
+    },
+    'hatch-egg': (id, _el, scene) =>
+      this.showHatch(scene.hatchEgg(id as EggTier)),
+    'hatch-another': (_id, _el, scene) => {
+      const tier = this.modal.hatchResult?.eggTier;
+      if (tier) this.showHatch(scene.hatchEgg(tier));
+    },
 
-    if (action === 'toggle-credits') {
-      this.scene()?.playUiSfx?.('ui_click');
-      if (!this.showCredits) this.capturePreviousFocus();
-      this.showCredits = !this.showCredits;
-      this.renderModal();
-      return;
-    }
-    if (action === 'close-credits') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.showCredits = false;
-      this.renderModal();
-      return;
-    }
-    if (action === 'open-pokedex') {
-      this.scene()?.playUiSfx?.('ui_click');
-      if (!this.showPokedex) this.capturePreviousFocus();
-      this.showPokedex = true;
-      this.renderModal();
-      return;
-    }
-    if (action === 'close-pokedex') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.showPokedex = false;
-      this.renderModal();
-      return;
-    }
-    if (action === 'open-type-chart') {
-      this.scene()?.playUiSfx?.('ui_click');
-      if (!this.typeChartOpen) this.capturePreviousFocus();
-      this.typeChartOpen = true;
-      this.renderModal();
-      return;
-    }
-    if (action === 'close-type-chart') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.typeChartOpen = false;
-      this.renderModal();
-      return;
-    }
-    if (action === 'toggle-draft-card') {
-      if (id) {
-        this.inspectedDraftId = id;
-        this.scene()?.toggleDraftSpecies?.(id);
-        this.renderModal();
-      }
-      return;
-    }
-    if (action === 'reset-roster-filters') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.rosterClassFilter = 'All';
-      this.rosterRarityFilter = 'All';
-      this.rosterCostFilter = 'All';
-      this.renderModal();
-      return;
-    }
-    if (action === 'open-eggs') {
-      this.scene()?.playUiSfx?.('ui_click');
-      if (!this.showEggs) this.capturePreviousFocus();
-      this.showEggs = true;
-      this.showHatchRates = false;
-      this.renderModal();
-      return;
-    }
-    if (action === 'close-eggs') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.showEggs = false;
-      this.showHatchRates = false;
-      this.renderModal();
-      return;
-    }
-    if (action === 'toggle-hatch-rates') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.showHatchRates = !this.showHatchRates;
-      this.renderModal();
-      return;
-    }
-    if (action === 'close-hatch-result') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.hatchResult = null;
-      this.renderModal();
-      return;
-    }
-    if (action === 'pokedex-filter') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.pokedexFilter = id === 'unlocked' || id === 'locked' ? id : 'all';
-      this.renderModal();
-      return;
-    }
-    if (action === 'inspect-pokedex') {
-      if (id && POKEMON_SPECIES[id]) {
-        this.scene()?.playUiSfx?.('ui_select');
-        this.inspectedPokedexId = id;
-        this.renderModal();
-      }
-      return;
-    }
-    if (action === 'cancel-action') {
-      this.scene()?.playUiSfx?.('ui_click');
-      this.cancelActiveAction();
-      return;
-    }
-    if (action === 'close-popover') {
-      this.scene()?.playUiSfx?.('ui_click');
+    // Draft
+    'toggle-draft-card': (id, _el, scene) => {
+      this.modal.inspectedDraftId = id;
+      scene.toggleDraftSpecies(id);
+    },
+    'toggle-locked': () => {
+      this.modal.showLocked = !this.modal.showLocked;
+    },
+    'random-team': (_id, _el, scene) => this.draftRandomTeam(scene),
+    'clear-draft': (_id, _el, scene) => scene.clearDraft(),
+    'confirm-draft': (_id, _el, scene) => scene.confirmDraft(),
+
+    // Run controls
+    'toggle-pause': (_id, _el, scene) => scene.togglePause(),
+    'toggle-speed': (_id, _el, scene) => scene.toggleSpeed(),
+    'toggle-mute': (_id, _el, scene) => scene.toggleMute(),
+    'toggle-shake': (_id, _el, scene) => scene.toggleScreenShake(),
+    'toggle-menu': () => {
+      this.menuOpen = !this.menuOpen;
+      this.syncHudPause();
+    },
+    'start-wave': (_id, _el, scene) => scene.startWave(),
+    'close-shop': (_id, _el, scene) => scene.closeShop(),
+    'pick-reward': (id, _el, scene) => scene.pickReward(id),
+    'reroll-rewards': (_id, _el, scene) => scene.rerollRewards(),
+    'cancel-action': (_id, _el, scene) => scene.cancelAction(),
+    'switch-stat-tab': (id) => {
+      this.side.combatStatTab =
+        id === 'taken' || id === 'healed' ? id : 'dealt';
+    },
+    'prep-tab': (id) => {
+      this.side.prepTab = id === 'shop' ? 'shop' : 'build';
+    },
+    'toggle-drawer': (id) => this.toggleDrawer(id as DrawerId),
+
+    // Structures
+    'select-tool': (id, _el, scene) => {
+      const same = this.snap?.selectedTool === id;
+      this.side.drawer = null;
+      scene.selectTool(same ? null : (id as StructureKind));
+    },
+    'repair-struct': (id, _el, scene) => scene.repairStructure(id),
+    'repair-all': (_id, _el, scene) => scene.repairAllStructures(),
+    'detonate-barrel': (id, _el, scene) => {
+      scene.detonateBarrel(id);
       this.closePopover();
+    },
+    'sell-struct-uid': (id, _el, scene) => {
+      scene.sellStructureByUid(id);
+      this.closePopover();
+    },
+    'close-popover': () => this.closePopover(),
+
+    // Units
+    'select-unit': (id, _el, scene) => scene.selectUnit(id),
+    'expand-unit': (id) => this.expandUnit(id),
+    'close-expanded-unit': () => {
+      this.modal.expandedUnitUid = null;
+    },
+    'cast-ult': (id, _el, scene) => scene.triggerUlt(id),
+    'heal-unit': (id, _el, scene) => scene.healUnit(id),
+    'revive-unit': (id, _el, scene) => scene.reviveUnit(id),
+    'target-prev': (id, _el, scene) => scene.cycleUnitTargetPriority(id, -1),
+    'target-next': (id, _el, scene) => scene.cycleUnitTargetPriority(id, 1),
+    'specialize-unit': (id, el, scene) => {
+      if (el.dataset.unit) scene.specializeUnit(el.dataset.unit, id);
+    },
+    'deploy-reserve': (id, _el, scene) => scene.deployReserve(id),
+    'swap-reserve': (id, _el, scene) => {
+      const uid = this.snap?.selectedUnitUid;
+      if (uid) scene.swapReserve(uid, id);
+    },
+    'release-reserve': (id, _el, scene) => scene.releaseReserve(id),
+    'release-unit': (id, _el, scene) => {
+      scene.releaseUnit(id);
+      this.modal.expandedUnitUid = null;
+      this.closePopover();
+    },
+
+    // Shop and items
+    'buy-item': (id, _el, scene) => {
+      const owned = (): number =>
+        this.scene()
+          ?.getSnapshot()
+          .heldItemInventory.filter((i) => i === id).length ?? 0;
+      const before = owned();
+      scene.buyHeldItem(id);
+      if (owned() <= before) return;
+      this.side.equipItemId = id;
+      this.rerender();
+      this.sidePanel
+        .querySelector('.give-row')
+        ?.scrollIntoView({ block: 'nearest' });
+    },
+    'buy-rare-candy': (id, el, scene) => {
+      if (el.dataset.unit) scene.buyRareCandy(el.dataset.unit, id);
+    },
+    'reroll-shop': (_id, _el, scene) => scene.rerollShop?.(),
+    'pick-bag-item': (id) => {
+      this.side.equipItemId = this.side.equipItemId === id ? null : id;
+    },
+    'equip-item': (id, el, scene) => {
+      const uid = el.dataset.unit ?? this.snap?.selectedUnitUid;
+      if (!uid) return;
+      scene.equipHeldItem(uid, id);
+      this.side.equipItemId = null;
+    },
+    'unequip-item': (id, el, scene) => {
+      const uid = el.dataset.unit ?? this.snap?.selectedUnitUid;
+      if (uid) scene.unequipHeldItem(uid, Number(id));
+    },
+  };
+
+  private readonly onClick = (ev: MouseEvent): void => {
+    const target = ev.target as HTMLElement | null;
+    if (!target) return;
+    const el = target.closest<HTMLElement>('[data-action]');
+    if (!el) {
+      this.onPlainClick(target);
       return;
     }
-
+    // Checkboxes and selects report through `change`.
+    if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
+      return;
+    }
+    const action = el.dataset.action ?? '';
+    const handler = this.actions[action];
     const scene = this.scene();
-    if (!scene) return;
-
-    if (
-      action !== 'toggle-speed' &&
-      action !== 'toggle-mute' &&
-      action !== 'start-wave' &&
-      action !== 'target-prev' &&
-      action !== 'target-next'
-    ) {
-      if (
-        action === 'buy-item' ||
-        action === 'heal-unit' ||
-        action === 'revive-unit'
-      ) {
-        scene.playUiSfx?.('coin');
-      } else if (
-        action === 'confirm-draft' ||
-        action === 'pick-reward' ||
-        action === 'pick-branch' ||
-        action === 'unlock-species' ||
-        action === 'upgrade-potential' ||
-        action === 'hatch-egg' ||
-        action === 'hatch-another'
-      ) {
-        scene.playUiSfx?.('ui_confirm');
-      } else {
-        scene.playUiSfx?.('ui_click');
-      }
+    if (!handler || !scene) return;
+    if (!SILENT_ACTIONS.has(action)) {
+      scene.playUiSfx(
+        COIN_ACTIONS.has(action)
+          ? 'coin'
+          : CONFIRM_ACTIONS.has(action)
+            ? 'ui_confirm'
+            : 'ui_click',
+      );
     }
-
-    switch (action) {
-      case 'toggle-pause':
-        scene.togglePause?.();
-        break;
-      case 'toggle-speed':
-        scene.toggleSpeed?.();
-        break;
-      case 'toggle-mute':
-        scene.toggleMute?.();
-        break;
-      case 'toggle-shake':
-        scene.toggleScreenShake?.();
-        break;
-      case 'start-wave':
-        scene.startWave?.();
-        break;
-      case 'select-tool': {
-        const tool = id as ToolId;
-        scene.selectTool?.(this.lastSnap?.selectedTool === tool ? null : tool);
-        break;
-      }
-      case 'repair-struct':
-        scene.repairStructure?.(id);
-        break;
-      case 'repair-all': {
-        if (typeof scene.repairAllStructures === 'function') {
-          scene.repairAllStructures();
-        } else {
-          const damaged = (this.lastSnap?.structures ?? []).filter(
-            (s) => s.ruined || s.hp < s.maxHp,
-          );
-          for (const s of damaged) {
-            scene.repairStructure?.(s.uid);
-          }
-        }
-        break;
-      }
-      case 'detonate-barrel':
-        scene.detonateBarrel?.(id);
-        this.closePopover();
-        break;
-      case 'sell-struct-uid':
-        scene.sellStructureByUid?.(id);
-        this.closePopover();
-        break;
-      case 'cast-ult':
-        scene.triggerUlt?.(id);
-        break;
-      case 'heal-unit':
-        scene.healUnit?.(id);
-        break;
-      case 'revive-unit':
-        scene.reviveUnit?.(id);
-        break;
-      case 'target-prev':
-        scene.cycleUnitTargetPriority?.(id, -1);
-        break;
-      case 'target-next':
-        scene.cycleUnitTargetPriority?.(id, 1);
-        break;
-      case 'select-unit':
-        scene.selectUnit?.(id);
-        break;
-      case 'swap-reserve': {
-        const activeUid = this.lastSnap?.selectedUnitUid;
-        if (activeUid) scene.swapReserve?.(activeUid, id);
-        break;
-      }
-      case 'pick-reward':
-        scene.pickReward?.(id);
-        break;
-      case 'reroll-rewards':
-        scene.rerollRewards?.();
-        break;
-      case 'home-play':
-        scene.startPlayFromHome?.();
-        break;
-      case 'select-map':
-        this.selectedDifficultyPreview =
-          this.lastSnap?.selectedDifficulty ?? 'normal';
-        scene.selectMapAndDraft?.(id);
-        break;
-      case 'preview-difficulty':
-        if (
-          id === 'easy' ||
-          id === 'normal' ||
-          id === 'hard' ||
-          id === 'expert'
-        ) {
-          this.selectedDifficultyPreview = id;
-          this.renderModal();
-        }
-        break;
-      case 'confirm-difficulty': {
-        const chosen =
-          id === 'easy' || id === 'normal' || id === 'hard' || id === 'expert'
-            ? id
-            : this.selectedDifficultyPreview;
-        scene.selectDifficultyAndDraft?.(chosen);
-        break;
-      }
-      case 'back-difficulty-select':
-        scene.backToDifficultySelect?.();
-        break;
-      case 'back-map-select':
-        scene.backToMapSelect?.();
-        break;
-      case 'map-filter':
-        this.mapDifficultyFilter =
-          id === 'Beginner' ||
-          id === 'Intermediate' ||
-          id === 'Advanced' ||
-          id === 'Expert'
-            ? id
-            : 'All';
-        this.renderModal();
-        break;
-      case 'back-home':
-        scene.returnToHome?.();
-        break;
-      case 'inspect-draft':
-        if (id && POKEMON_SPECIES[id]) {
-          this.inspectedDraftId = id;
-          this.renderModal();
-        }
-        break;
-      case 'clear-draft':
-        scene.clearDraft?.();
-        break;
-      case 'confirm-draft':
-        scene.confirmDraft?.();
-        break;
-      case 'specialize-unit': {
-        const unitUid = target.dataset.unit ?? '';
-        if (unitUid) scene.specializeUnit?.(unitUid, id);
-        break;
-      }
-      case 'deploy-reserve':
-        scene.deployReserve?.(id);
-        break;
-      case 'release-unit':
-        scene.releaseUnit?.(id);
-        this.closePopover();
-        if (this.expandedUnitUid === id) {
-          this.expandedUnitUid = null;
-          this.renderModal();
-        }
-        break;
-      case 'release-reserve':
-        scene.releaseReserve?.(id);
-        break;
-      case 'switch-stat-tab':
-        this.combatStatTab = id === 'taken' || id === 'healed' ? id : 'dealt';
-        if (this.lastSnap) this.renderSidePanel(this.lastSnap);
-        break;
-      case 'close-shop':
-        scene.closeShop?.();
-        break;
-      case 'expand-unit':
-        this.closePopover();
-        if (!this.expandedUnitUid && id) this.capturePreviousFocus();
-        this.expandedUnitUid = id || null;
-        this.renderModal();
-        break;
-      case 'close-expanded-unit':
-        this.expandedUnitUid = null;
-        this.renderModal();
-        break;
-      case 'buy-item':
-        scene.buyHeldItem?.(id);
-        break;
-      case 'buy-rare-candy': {
-        const unitUid = target.dataset.unit;
-        if (unitUid && id) scene.buyRareCandy?.(unitUid, id);
-        break;
-      }
-      case 'equip-item': {
-        const unitUid = target.dataset.unit ?? this.lastSnap?.selectedUnitUid;
-        if (unitUid) scene.equipHeldItem?.(unitUid, id);
-        break;
-      }
-      case 'unequip-item': {
-        const unitUid = target.dataset.unit ?? this.lastSnap?.selectedUnitUid;
-        const idx = Number(id);
-        if (unitUid && !Number.isNaN(idx)) {
-          scene.unequipHeldItem?.(unitUid, idx);
-        }
-        break;
-      }
-      case 'unlock-species':
-        if (id) scene.unlockSpeciesWithShards?.(id);
-        break;
-      case 'upgrade-potential':
-        if (id) scene.upgradeSpeciesPotential?.(id);
-        break;
-      case 'hatch-egg': {
-        const tier = id as EggTier;
-        if (tier === 'common' || tier === 'rare' || tier === 'master') {
-          const res = scene.hatchEgg?.(tier) ?? null;
-          if (res) {
-            this.hatchResult = res;
-            this.hatchSeq += 1;
-            this.renderModal();
-          }
-        }
-        break;
-      }
-      case 'hatch-another': {
-        if (!this.hatchResult) break;
-        const tier = this.hatchResult.eggTier;
-        const res = scene.hatchEgg?.(tier) ?? null;
-        if (res) {
-          this.hatchResult = res;
-          this.hatchSeq += 1;
-          this.renderModal();
-        }
-        break;
-      }
-      case 'restart-run':
-        scene.restartRun?.();
-        break;
-    }
+    handler(el.dataset.id ?? '', el, scene);
+    this.rerender();
   };
+
+  private onPlainClick(target: HTMLElement): void {
+    if (target.classList.contains('home-bg-hit')) {
+      this.scene()?.playUiSfx('ui_confirm');
+      this.openDifficulty();
+    } else if (
+      target === this.modalRoot ||
+      target.classList.contains('menu-backdrop')
+    ) {
+      this.closeTopLayer();
+      this.rerender();
+    } else if (this.menuOpen) {
+      this.menuOpen = false;
+      this.syncHudPause();
+      this.rerender();
+    }
+  }
 
   private readonly onChange = (ev: Event): void => {
-    const input = ev.target as HTMLInputElement | null;
-    if (!input || input.dataset.action !== 'toggle-auto-ult') return;
-    const uid = input.dataset.id;
-    if (uid) this.scene()?.toggleAutoUlt?.(uid);
-  };
-
-  private readonly onToolEnter = (ev: Event): void => {
-    const el = ev.target as HTMLElement | null;
-    const toolTarget = el?.closest<HTMLElement>('[data-tool-tip]');
-    if (toolTarget) {
-      const tipId = toolTarget.dataset.toolTip as ToolId | undefined;
-      if (tipId && tipId !== this.hoveredTool) {
-        this.hoveredTool = tipId;
-        this.updateShopTooltip();
+    const el = ev.target;
+    if (el instanceof HTMLInputElement) {
+      if (el.dataset.action === 'toggle-auto-ult' && el.dataset.id) {
+        this.scene()?.toggleAutoUlt(el.dataset.id);
       }
-    }
-    const relicTarget = el?.closest<HTMLElement>('[data-relic-tip]');
-    if (relicTarget) {
-      const relicId = relicTarget.dataset.relicTip;
-      if (relicId && relicId !== this.hoveredRelicId) {
-        this.hoveredRelicId = relicId;
-        this.updateRelicTooltip();
+    } else if (el instanceof HTMLSelectElement) {
+      if (el.dataset.action === 'pokedex-class') {
+        this.modal.pokedexClass = el.value as ModalState['pokedexClass'];
+        this.rerender();
       }
     }
   };
 
-  private readonly onToolLeave = (ev: Event): void => {
-    const mouseOrFocus = ev as MouseEvent | FocusEvent;
-    const el = ev.target as HTMLElement | null;
-    const related = mouseOrFocus.relatedTarget as HTMLElement | null;
-
-    const leavingTool = el?.closest<HTMLElement>('[data-tool-tip]');
-    if (leavingTool && !related?.closest<HTMLElement>('[data-tool-tip]')) {
-      if (this.hoveredTool !== null) {
-        this.hoveredTool = null;
-        this.updateShopTooltip();
-      }
-    }
-
-    const leavingRelic = el?.closest<HTMLElement>('[data-relic-tip]');
-    if (leavingRelic && !related?.closest<HTMLElement>('[data-relic-tip]')) {
-      if (this.hoveredRelicId !== null) {
-        this.hoveredRelicId = null;
-        this.updateRelicTooltip();
-      }
-    }
-  };
-
-  private readonly onModalClick = (ev: Event): void => {
-    const target = ev.target as HTMLElement | null;
-    if (target?.classList.contains('home-bg-hit')) {
-      this.scene()?.playUiSfx?.('ui_confirm');
-      this.scene()?.startPlayFromHome?.();
-      return;
-    }
-    if (
-      target === this.modalRoot ||
-      target?.classList.contains('menu-backdrop') ||
-      (this.showCredits && target?.classList.contains('modal-card'))
-    ) {
-      if (this.hatchResult) {
-        this.hatchResult = null;
-        this.renderModal();
-        return;
-      }
-      if (this.typeChartOpen) {
-        this.typeChartOpen = false;
-        this.renderModal();
-        return;
-      }
-      if (this.showCredits) {
-        this.showCredits = false;
-        this.renderModal();
-        return;
-      }
-      if (this.showPokedex) {
-        this.showPokedex = false;
-        this.renderModal();
-        return;
-      }
-      if (this.showEggs) {
-        this.showEggs = false;
-        this.showHatchRates = false;
-        this.renderModal();
-        return;
-      }
-      if (this.expandedUnitUid) {
-        this.expandedUnitUid = null;
-        this.renderModal();
-        return;
-      }
-    }
-    this.onClick(ev);
-  };
-
-  private readonly onModalDblClick = (ev: Event): void => {
-    const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
-      '[data-action="inspect-draft"]',
+  /** Pointing at a card shows it in the detail pane before you commit to it. */
+  private readonly onPointerOver = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch' || this.snap?.phase !== 'DRAFT') return;
+    const card = (ev.target as Element | null)?.closest<HTMLElement>(
+      '.mon-card[data-action="toggle-draft-card"]',
     );
-    const id = target?.dataset.id;
-    if (!id) return;
-    const scene = this.scene();
-    if (!scene) return;
-    scene.playUiSfx?.('ui_click');
-    scene.toggleDraftSpecies?.(id);
+    const id = card?.dataset.id;
+    if (!id || id === this.modal.inspectedDraftId) return;
+    this.modal.inspectedDraftId = id;
+    this.renderModal();
+  };
+
+  private readonly onPointerDown = (ev: PointerEvent): void => {
+    if (!this.popoverTarget || ev.button === 2) return;
+    if (ev.target instanceof Node && this.popover.contains(ev.target)) return;
+    this.closePopover();
   };
 
   private readonly onContextMenu = (ev: MouseEvent): void => {
-    const snap = this.lastSnap;
-    if (!snap || (snap.phase !== 'PREP' && snap.phase !== 'COMBAT')) return;
-    if (
-      snap.selectedTool !== null ||
-      Boolean(snap.movingStructureUid) ||
-      snap.aimingUltUnitUid !== null ||
-      snap.selectedUnitUid !== null
-    ) {
-      ev.preventDefault();
-      this.cancelActiveAction();
+    const snap = this.snap;
+    const onHud = ev.target instanceof Node && this.app.contains(ev.target);
+    if (!snap || !onHud || (snap.phase !== 'PREP' && snap.phase !== 'COMBAT')) {
+      return;
     }
+    if (
+      ev.target instanceof HTMLCanvasElement ||
+      !(
+        snap.selectedTool !== null ||
+        snap.movingStructureUid ||
+        snap.aimingUltUnitUid !== null ||
+        snap.selectedUnitUid !== null
+      )
+    ) {
+      return;
+    }
+    ev.preventDefault();
+    this.scene()?.cancelAction();
   };
+
+  private readonly onRosterDblClick = (ev: Event): void => {
+    const uid = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-action="select-unit"]',
+    )?.dataset.id;
+    if (uid) this.expandUnit(uid);
+  };
+
+  // --- Keyboard -------------------------------------------------------------
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
-    if (
-      ev.key === 'Tab' &&
-      this.lastModalHtml !== '' &&
-      this.modalRoot?.classList.contains('is-fullscreen')
-    ) {
-      const focusables = this.getModalFocusables();
-      if (focusables.length === 0) {
-        ev.preventDefault();
-        this.modalRoot.querySelector<HTMLElement>('.modal-card')?.focus();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (ev.shiftKey) {
-        if (
-          !active ||
-          !this.modalRoot.contains(active) ||
-          active === first ||
-          active.classList.contains('modal-card')
-        ) {
-          ev.preventDefault();
-          last.focus();
-        }
-      } else if (
-        !active ||
-        !this.modalRoot.contains(active) ||
-        active === last
-      ) {
-        ev.preventDefault();
-        first.focus();
-      }
-      return;
-    }
-
-    if (ev.code === 'Space' || ev.key === ' ') {
-      if (ev.repeat || this.lastModalHtml !== '') return;
-      const target = ev.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (this.lastSnap?.phase === 'COMBAT') {
-        ev.preventDefault();
-        this.scene()?.togglePause?.();
-      }
-      return;
-    }
-
-    if (ev.key !== 'Escape') return;
-    if (this.hatchResult) {
-      this.hatchResult = null;
-      this.renderModal();
-      return;
-    }
-    if (this.typeChartOpen) {
-      this.typeChartOpen = false;
-      this.renderModal();
-      return;
-    }
-    if (this.showCredits) {
-      this.showCredits = false;
-      this.renderModal();
-      return;
-    }
-    if (this.showPokedex) {
-      this.showPokedex = false;
-      this.renderModal();
-      return;
-    }
-    if (this.showEggs) {
-      this.showEggs = false;
-      this.showHatchRates = false;
-      this.renderModal();
-      return;
-    }
-    if (this.expandedUnitUid) {
-      this.expandedUnitUid = null;
-      this.renderModal();
-      return;
-    }
-    if (this.lastModalHtml !== '') {
-      return;
-    }
-    if (this.popoverTarget) {
-      this.closePopover();
-      return;
-    }
-    this.cancelActiveAction();
+    if (ev.key === 'Tab') this.trapFocus(ev);
+    else if (ev.key === ' ') this.onSpace(ev);
+    else if (ev.key === 'Escape') this.onEscape();
   };
 
-  constructor(private readonly game: Phaser.Game) {
-    this.topBar = document.getElementById('top-bar');
-    this.sidePanel = document.getElementById('side-panel');
-    this.bottomBar = document.getElementById('bottom-bar');
-    this.mapPopover = document.getElementById('map-popover');
-    this.modalRoot = document.getElementById('modal-root');
-    this.enemyIntroBanner = this.createEnemyIntroBanner();
-
-    this.bindEvents();
-    this.game.events.on('snapshot', this.onSnapshot);
-    this.game.events.on('inspect-unit', this.onInspectUnit);
-    this.game.events.on('context-inspect', this.onContextInspect);
-    this.game.events.on('enemy-introduced', this.onEnemyIntroduced);
-    this.game.events.on('run-reset', this.onRunReset);
+  private onSpace(ev: KeyboardEvent): void {
+    if (this.snap?.phase !== 'COMBAT' || this.modalKind !== '') return;
+    const el = ev.target as HTMLElement | null;
+    // Leave Space to a control the player reached with the keyboard.
+    const isControl = el?.matches('input, select, textarea, button, a');
+    if (isControl && el?.matches(':focus-visible')) return;
+    ev.preventDefault();
+    if (!ev.repeat) this.scene()?.togglePause();
   }
 
-  public destroy(): void {
-    this.clearEnemyIntroQueue();
-    this.enemyIntroBanner?.remove();
-    this.game.events.off('snapshot', this.onSnapshot);
-    this.game.events.off('inspect-unit', this.onInspectUnit);
-    this.game.events.off('context-inspect', this.onContextInspect);
-    this.game.events.off('enemy-introduced', this.onEnemyIntroduced);
-    this.game.events.off('run-reset', this.onRunReset);
-    this.topBar?.removeEventListener('click', this.onClick);
-    this.topBar?.removeEventListener('contextmenu', this.onContextMenu);
-    this.topBar?.removeEventListener('mouseover', this.onToolEnter);
-    this.topBar?.removeEventListener('mouseout', this.onToolLeave);
-    this.topBar?.removeEventListener('focusin', this.onToolEnter);
-    this.topBar?.removeEventListener('focusout', this.onToolLeave);
-    this.sidePanel?.removeEventListener('click', this.onClick);
-    this.sidePanel?.removeEventListener('contextmenu', this.onContextMenu);
-    this.sidePanel?.removeEventListener('change', this.onChange);
-    this.bottomBar?.removeEventListener('click', this.onClick);
-    this.bottomBar?.removeEventListener('contextmenu', this.onContextMenu);
-    this.bottomBar?.removeEventListener('dblclick', this.onBottomDblClick);
-    this.mapPopover?.removeEventListener('click', this.onClick);
-    this.mapPopover?.removeEventListener('contextmenu', this.onContextMenu);
-    this.modalRoot?.removeEventListener('change', this.onChange);
-    this.sidePanel?.removeEventListener('mouseover', this.onToolEnter);
-    this.sidePanel?.removeEventListener('mouseout', this.onToolLeave);
-    this.sidePanel?.removeEventListener('focusin', this.onToolEnter);
-    this.sidePanel?.removeEventListener('focusout', this.onToolLeave);
-    this.modalRoot?.removeEventListener('click', this.onModalClick);
-    this.modalRoot?.removeEventListener('change', this.onModalChange);
-    this.modalRoot?.removeEventListener('dblclick', this.onModalDblClick);
-    document.removeEventListener('pointerdown', this.onDocumentPointerDown);
-    window.removeEventListener('keydown', this.onKeyDown);
+  private onEscape(): void {
+    if (this.closeTopLayer()) {
+      this.rerender();
+    } else if (this.modalKind === '') {
+      this.scene()?.cancelAction();
+    }
   }
 
-  private scene(): BattleScene | undefined {
-    return this.game.scene.getScene('BattleScene') as BattleScene | undefined;
+  /** Closes the frontmost thing the player opened; false if there is none. */
+  private closeTopLayer(): boolean {
+    if (this.modal.hatchResult) {
+      this.modal.hatchResult = null;
+    } else if (this.modal.overlay) {
+      this.modal.overlay = null;
+    } else if (this.modal.expandedUnitUid) {
+      this.modal.expandedUnitUid = null;
+    } else if (this.menuOpen) {
+      this.menuOpen = false;
+    } else if (this.side.drawer) {
+      this.side.drawer = null;
+    } else if (this.popoverTarget) {
+      this.closePopover();
+    } else {
+      return false;
+    }
+    this.syncHudPause();
+    return true;
   }
 
-  private cancelActiveAction(): void {
+  private trapFocus(ev: KeyboardEvent): void {
+    if (this.modalKind === '' || this.modalRoot.dataset.layout === 'docked') {
+      return;
+    }
+    const items = this.getModalFocusables();
+    const active = document.activeElement;
+    const inside = active !== null && this.modalRoot.contains(active);
+    const edge = ev.shiftKey ? items[0] : items[items.length - 1];
+    const wrapTo = ev.shiftKey ? items[items.length - 1] : items[0];
+    const onCard = active?.classList.contains('modal-card') && ev.shiftKey;
+    if (!inside || active === edge || onCard || items.length === 0) {
+      ev.preventDefault();
+      wrapTo?.focus();
+    }
+  }
+
+  // --- Flows ----------------------------------------------------------------
+
+  /** Runs several scene calls as one step, then renders the result. */
+  private batch(run: (scene: SceneApi) => void): void {
     const scene = this.scene();
     if (!scene) return;
-    if (typeof scene.cancelAction === 'function') {
-      scene.cancelAction();
-    } else {
-      scene.selectTool?.(null);
-      scene.selectUnit?.(null);
+    this.suspended = true;
+    try {
+      run(scene);
+    } finally {
+      this.suspended = false;
+    }
+    this.render(scene.getSnapshot());
+  }
+
+  private goToDifficulty(scene: SceneApi): void {
+    scene.startPlayFromHome();
+    // There is one map, so the map step has nothing to ask.
+    if (scene.getSnapshot().phase === 'MAP_SELECT') {
+      scene.selectMapAndDraft(MAP_CATALOG[0].id);
     }
   }
 
-  private readonly onBottomDblClick = (ev: Event): void => {
-    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
-      '[data-action="select-unit"]',
-    );
-    const uid = btn?.dataset.id;
-    if (!uid) return;
+  private openDifficulty(): void {
+    this.modal.selectedDifficultyPreview =
+      this.snap?.selectedDifficulty ?? 'normal';
+    this.batch((scene) => this.goToDifficulty(scene));
+  }
+
+  /** A new run on the same difficulty, with the same draft or a fresh pick. */
+  private startOver(sameDraft: boolean): void {
+    const last = this.snap;
+    if (!last) return;
+    const { selectedDifficulty, draftIds } = last;
+    this.modal.selectedDifficultyPreview = selectedDifficulty;
+    this.batch((scene) => {
+      scene.restartRun();
+      this.goToDifficulty(scene);
+      scene.selectDifficultyAndDraft(selectedDifficulty);
+      if (!sameDraft) return;
+      scene.clearDraft();
+      draftIds.forEach((id) => scene.toggleDraftSpecies(id));
+      scene.confirmDraft();
+    });
+  }
+
+  private draftRandomTeam(scene: SceneApi): void {
+    const snap = this.snap;
+    if (!snap) return;
+    const owned = snap.unlockedIds.filter((id) => ACTIVE_SPECIES_IDS.has(id));
+    const team = suggestTeam(owned, Math.random, snap.draftBudget);
+    this.batch(() => {
+      scene.clearDraft();
+      team.forEach((id) => scene.toggleDraftSpecies(id));
+    });
+  }
+
+  private showHatch(result: EggHatchResult | null): void {
+    if (!result) return;
+    this.modal.hatchResult = result;
+    this.modal.hatchSeq += 1;
+  }
+
+  private openOverlay(id: OverlayId): void {
+    this.menuOpen = false;
+    this.modal.overlay = this.modal.overlay === id ? null : id;
+    this.syncHudPause();
+  }
+
+  private expandUnit(uid: string): void {
     this.closePopover();
-    if (!this.expandedUnitUid) this.capturePreviousFocus();
-    this.expandedUnitUid = uid;
-    this.renderModal();
-  };
-
-  private bindEvents(): void {
-    this.topBar?.addEventListener('click', this.onClick);
-    this.topBar?.addEventListener('contextmenu', this.onContextMenu);
-    this.topBar?.addEventListener('mouseover', this.onToolEnter);
-    this.topBar?.addEventListener('mouseout', this.onToolLeave);
-    this.topBar?.addEventListener('focusin', this.onToolEnter);
-    this.topBar?.addEventListener('focusout', this.onToolLeave);
-    this.sidePanel?.addEventListener('click', this.onClick);
-    this.sidePanel?.addEventListener('contextmenu', this.onContextMenu);
-    this.sidePanel?.addEventListener('change', this.onChange);
-    this.bottomBar?.addEventListener('click', this.onClick);
-    this.bottomBar?.addEventListener('contextmenu', this.onContextMenu);
-    this.bottomBar?.addEventListener('dblclick', this.onBottomDblClick);
-    this.mapPopover?.addEventListener('click', this.onClick);
-    this.mapPopover?.addEventListener('contextmenu', this.onContextMenu);
-    this.modalRoot?.addEventListener('change', this.onChange);
-    this.sidePanel?.addEventListener('mouseover', this.onToolEnter);
-    this.sidePanel?.addEventListener('mouseout', this.onToolLeave);
-    this.sidePanel?.addEventListener('focusin', this.onToolEnter);
-    this.sidePanel?.addEventListener('focusout', this.onToolLeave);
-    this.modalRoot?.addEventListener('click', this.onModalClick);
-    this.modalRoot?.addEventListener('change', this.onModalChange);
-    this.modalRoot?.addEventListener('dblclick', this.onModalDblClick);
-    document.addEventListener('pointerdown', this.onDocumentPointerDown);
-    window.addEventListener('keydown', this.onKeyDown);
+    this.modal.expandedUnitUid = uid;
+    this.rerender();
   }
 
-  private readonly onModalChange = (ev: Event): void => {
-    const target = ev.target;
-    if (!(target instanceof HTMLSelectElement)) return;
-    const action = target.dataset.action;
-    if (!action) return;
-    this.scene()?.playUiSfx?.('ui_click');
-    if (action === 'roster-class-filter') {
-      this.rosterClassFilter = target.value as 'All' | PokemonClass;
-      this.renderModal();
-    } else if (action === 'roster-rarity-filter') {
-      this.rosterRarityFilter = target.value as 'All' | PokemonRarity;
-      this.renderModal();
-    } else if (action === 'roster-cost-filter') {
-      this.rosterCostFilter = target.value as
-        'All' | '1' | '2' | '3' | '4' | '5+';
-      this.renderModal();
-    }
-  };
-
-  private updateShopTooltip(): void {
-    if (!this.sidePanel || !this.lastSnap) return;
-    const box = this.sidePanel.querySelector<HTMLElement>('#shop-tooltip');
-    if (!box) return;
-    box.innerHTML = renderShopTooltipContent(this.lastSnap, this.hoveredTool);
-  }
-
-  private updateRelicTooltip(): void {
-    if (!this.topBar || !this.lastSnap) return;
-    const box = this.topBar.querySelector<HTMLElement>('#relic-tooltip');
-    if (!box) return;
-    box.innerHTML = renderRelicTooltipContent(
-      this.lastSnap,
-      this.hoveredRelicId,
-    );
-  }
-
-  public render(snap: GameSnapshot): void {
-    this.lastSnap = snap;
-    if (snap.phase !== 'PREP') {
-      this.hoveredTool = null;
-    }
-    const isMenuPhase =
-      snap.phase === 'HOME' ||
-      snap.phase === 'MAP_SELECT' ||
-      snap.phase === 'DIFFICULTY_SELECT' ||
-      snap.phase === 'DRAFT';
-    if (this.topBar) this.topBar.style.display = isMenuPhase ? 'none' : '';
-    if (this.sidePanel)
-      this.sidePanel.style.display = isMenuPhase ? 'none' : '';
-    if (this.bottomBar)
-      this.bottomBar.style.display = isMenuPhase ? 'none' : '';
-    this.renderTopBar(snap);
-    this.renderSidePanel(snap);
-    this.renderBottomBar(snap);
-    this.renderModal();
-    this.renderPopover();
+  private toggleDrawer(id: DrawerId): void {
+    this.side.drawer = this.side.drawer === id ? null : id;
+    if (id === 'build' || id === 'shop') this.side.prepTab = id;
   }
 
   private closePopover(): void {
@@ -879,437 +609,156 @@ export class HudOverlay {
     this.renderPopover();
   }
 
+  /** The fight waits while a dialog or the menu covers it. */
+  private syncHudPause(): void {
+    const covered = this.menuOpen || this.modal.overlay !== null;
+    const inCombat = this.snap?.phase === 'COMBAT';
+    if (covered && inCombat && !this.snap?.paused && !this.pausedByHud) {
+      this.pausedByHud = true;
+      this.scene()?.togglePause();
+    } else if (!covered && this.pausedByHud) {
+      this.pausedByHud = false;
+      if (inCombat && this.snap?.paused) this.scene()?.togglePause();
+    }
+  }
+
+  // --- Rendering ------------------------------------------------------------
+
+  private rerender(): void {
+    if (this.snap) this.render(this.snap);
+  }
+
+  public render(snap: GameSnapshot): void {
+    const prev = this.snap;
+    this.snap = snap;
+    const inGame = !isMenuPhase(snap);
+    if (prev?.phase !== snap.phase) this.onPhaseChange(prev, snap);
+    if (inGame) {
+      this.modal.runTally = addToTally(this.modal.runTally, prev, snap);
+    }
+
+    this.app.classList.toggle('in-game', inGame);
+    this.app.dataset.phase = snap.phase;
+    if (inGame) {
+      patchHtml(this.topBar, renderTopBarHtml(snap, this.menuOpen));
+      const timer = document.getElementById('hud-timer');
+      if (timer) timer.textContent = formatTimerMs(snap.waveElapsedMs);
+      this.sidePanel.dataset.drawer = this.side.drawer ?? '';
+      patchHtml(this.sidePanel, renderSidePanelHtml(snap, this.side));
+      patchHtml(this.bottomBar, renderBottomBarHtml(snap));
+    }
+    this.notices.update(prev, snap);
+    this.renderModal();
+    this.renderPopover();
+    this.tooltip.refresh();
+  }
+
+  private onPhaseChange(prev: GameSnapshot | null, next: GameSnapshot): void {
+    this.side.drawer = null;
+    this.menuOpen = false;
+    if (next.phase !== 'PREP' && next.phase !== 'SHOP') {
+      this.side.equipItemId = null;
+    }
+    if (next.phase !== 'COMBAT') this.pausedByHud = false;
+    if (next.phase !== 'PREP' && next.phase !== 'COMBAT') {
+      this.modal.expandedUnitUid = null;
+    }
+    if (next.phase === 'VICTORY' || next.phase === 'DEFEAT') {
+      this.notices.reset();
+    }
+    if (isMenuPhase(prev) !== isMenuPhase(next)) this.camera.refit();
+  }
+
+  /** Previews on the difficulty screen use the difficulty being looked at. */
+  private getTipSnapshot(): GameSnapshot | null {
+    if (this.snap?.phase !== 'DIFFICULTY_SELECT') return this.snap;
+    return {
+      ...this.snap,
+      selectedDifficulty: this.modal.selectedDifficultyPreview,
+    };
+  }
+
+  private getBoardInsets(): BoardInsets {
+    const row = this.topBar.querySelector('.top-row');
+    const roster = this.bottomBar.querySelector('.roster-bar');
+    const rail = this.compact.matches
+      ? this.sidePanel.querySelector('.rail')
+      : null;
+    return {
+      top: (row?.getBoundingClientRect().bottom ?? 0) + 4,
+      right: rail?.getBoundingClientRect().width ?? 0,
+      bottom: (roster?.getBoundingClientRect().height ?? 0) + 4,
+    };
+  }
+
   private renderPopover(): void {
-    if (!this.mapPopover) return;
-    const target = this.popoverTarget;
-    const snap = this.lastSnap;
-    if (
-      !target ||
-      !snap ||
-      this.lastModalHtml !== '' ||
-      (snap.phase !== 'PREP' && snap.phase !== 'COMBAT')
-    ) {
-      this.mapPopover.hidden = true;
-      this.lastPopoverHtml = '';
-      return;
-    }
-
+    const { popoverTarget: target, snap } = this;
+    const active =
+      target !== null &&
+      snap !== null &&
+      this.modalKind === '' &&
+      (snap.phase === 'PREP' || snap.phase === 'COMBAT');
     let html = '';
-    if (target.kind === 'structure') {
-      const struct = snap.structures.find((s) => s.uid === target.uid);
-      if (struct) html = renderStructurePopoverHtml(snap, struct);
-    } else {
-      const unit = snap.activeUnits.find((u) => u.uid === target.uid);
-      if (unit) html = renderUnitPopoverHtml(snap, unit);
+    if (active) {
+      if (target.kind === 'structure') {
+        const struct = snap.structures.find((s) => s.uid === target.uid);
+        if (struct) html = renderStructurePopoverHtml(snap, struct);
+      } else {
+        const unit = snap.activeUnits.find((u) => u.uid === target.uid);
+        if (unit) html = renderUnitPopoverHtml(snap, unit);
+      }
     }
-
-    if (!html) {
+    this.popover.hidden = html === '';
+    if (!html || !target) {
       this.popoverTarget = null;
-      this.mapPopover.hidden = true;
-      this.lastPopoverHtml = '';
       return;
     }
+    patchHtml(this.popover, html);
 
-    if (html !== this.lastPopoverHtml) {
-      this.mapPopover.innerHTML = html;
-      this.lastPopoverHtml = html;
-    }
-    this.mapPopover.hidden = false;
-
-    const posKey = `${target.kind}:${target.uid}:${target.screenX}:${target.screenY}:${html.length}:${window.innerWidth}x${window.innerHeight}`;
-    if (posKey === this.lastPopoverPosKey) return;
-    this.lastPopoverPosKey = posKey;
-
-    const rect = this.mapPopover.getBoundingClientRect();
-    const width = rect.width || 256;
-    const height = rect.height || 200;
-    const pad = 12;
-
-    let maxLeft = window.innerWidth - width - pad;
-    if (this.sidePanel && this.sidePanel.offsetParent !== null) {
-      const sideRect = this.sidePanel.getBoundingClientRect();
-      maxLeft = Math.min(maxLeft, sideRect.left - width - 10);
-    }
-    maxLeft = Math.max(pad, maxLeft);
-
+    const pad = 10;
+    const board = document.getElementById('phaser-host')!;
+    const right = board.getBoundingClientRect().right;
+    const maxLeft = right - this.popover.offsetWidth - pad;
+    const maxTop = window.innerHeight - this.popover.offsetHeight - pad;
     const left = Math.max(pad, Math.min(target.screenX + 18, maxLeft));
-    const maxTop = Math.max(pad, window.innerHeight - height - pad);
     const top = Math.max(pad, Math.min(target.screenY - 12, maxTop));
-
-    this.mapPopover.style.left = `${Math.round(left)}px`;
-    this.mapPopover.style.top = `${Math.round(top)}px`;
-  }
-
-  private renderTopBar(snap: GameSnapshot): void {
-    if (!this.topBar) return;
-    const html = renderTopBarHtml(snap, this.hoveredRelicId);
-    if (html !== this.lastTopHtml) {
-      this.topBar.innerHTML = html;
-      this.lastTopHtml = html;
-    }
-    const timerEl = this.topBar.querySelector<HTMLElement>('#hud-timer');
-    if (timerEl) {
-      const nextText = formatTimerMs(snap.waveElapsedMs);
-      if (timerEl.textContent !== nextText) {
-        timerEl.textContent = nextText;
-      }
-    }
-  }
-
-  private renderBottomBar(snap: GameSnapshot): void {
-    if (!this.bottomBar) return;
-    const html = renderBottomBarHtml(snap);
-    if (html !== this.lastBottomHtml) {
-      this.bottomBar.innerHTML = html;
-      this.lastBottomHtml = html;
-    }
-  }
-
-  private renderSidePanel(snap: GameSnapshot): void {
-    if (!this.sidePanel) return;
-    const html = renderSidePanelHtml(snap, {
-      combatStatTab: this.combatStatTab,
-      hoveredTool: this.hoveredTool,
-      hoveredRelicId: this.hoveredRelicId,
-    });
-    if (html !== this.lastSideHtml) {
-      const focusSelector = this.captureSidePanelFocusSelector();
-      this.sidePanel.innerHTML = html;
-      this.lastSideHtml = html;
-      if (focusSelector) {
-        const target = this.sidePanel.querySelector<HTMLElement>(focusSelector);
-        if (target && !(target as HTMLButtonElement).disabled) {
-          target.focus({ preventScroll: true });
-        }
-      }
-    }
+    this.popover.style.left = `${Math.round(left)}px`;
+    this.popover.style.top = `${Math.round(top)}px`;
   }
 
   private renderModal(): void {
-    if (!this.modalRoot) return;
-    const { html, invalidExpandedUnit, layoutMode } = renderModalHtml(
-      this.lastSnap,
-      {
-        showCredits: this.showCredits,
-        showPokedex: this.showPokedex,
-        typeChartOpen: this.typeChartOpen,
-        showEggs: this.showEggs,
-        showHatchRates: this.showHatchRates,
-        hatchResult: this.hatchResult,
-        hatchSeq: this.hatchSeq,
-        pokedexFilter: this.pokedexFilter,
-        rosterClassFilter: this.rosterClassFilter,
-        rosterRarityFilter: this.rosterRarityFilter,
-        rosterCostFilter: this.rosterCostFilter,
-        inspectedPokedexId: this.inspectedPokedexId,
-        mapDifficultyFilter: this.mapDifficultyFilter,
-        selectedDifficultyPreview: this.selectedDifficultyPreview,
-        inspectedDraftId: this.inspectedDraftId,
-        expandedUnitUid: this.expandedUnitUid,
-      },
-    );
-    if (invalidExpandedUnit) {
-      this.expandedUnitUid = null;
+    const view = renderModalView(this.snap, this.modal);
+    const kind = view?.kind ?? '';
+    const changed = kind !== this.modalKind;
+    if (changed && this.modalKind === '') {
+      this.previousFocus = document.activeElement as HTMLElement | null;
     }
-    this.modalRoot.classList.toggle('is-docked', layoutMode === 'docked');
-    this.modalRoot.classList.toggle(
-      'is-fullscreen',
-      layoutMode === 'fullscreen',
-    );
-    const modalKind = this.getModalKind();
-    if (html !== this.lastModalHtml) {
-      const sameModal = modalKind === this.lastModalKind && modalKind !== '';
-      if (
-        sameModal &&
-        (modalKind === 'pokedex' || modalKind === 'DRAFT') &&
-        this.patchRosterModalInPlace(html)
-      ) {
-        this.lastModalHtml = html;
-        this.lastModalKind = modalKind;
-        return;
-      }
-      const savedScrolls = sameModal
-        ? {
-            grid:
-              this.modalRoot.querySelector<HTMLElement>('.draft-roster-grid')
-                ?.scrollTop ?? 0,
-            detail:
-              this.modalRoot.querySelector<HTMLElement>('.draft-detail-panel')
-                ?.scrollTop ?? 0,
-            card:
-              this.modalRoot.querySelector<HTMLElement>('.modal-card')
-                ?.scrollTop ?? 0,
-          }
-        : null;
-      this.modalRoot.innerHTML = html;
-      this.modalRoot
-        .querySelector<HTMLElement>('.modal-card')
-        ?.classList.toggle('docked-panel', layoutMode === 'docked');
-      this.lastModalHtml = html;
-      if (savedScrolls) {
-        const gridEl =
-          this.modalRoot.querySelector<HTMLElement>('.draft-roster-grid');
-        const detailEl = this.modalRoot.querySelector<HTMLElement>(
-          '.draft-detail-panel',
-        );
-        const cardEl = this.modalRoot.querySelector<HTMLElement>('.modal-card');
-        if (gridEl) gridEl.scrollTop = savedScrolls.grid;
-        if (detailEl) detailEl.scrollTop = savedScrolls.detail;
-        if (cardEl) cardEl.scrollTop = savedScrolls.card;
-      }
-      if (html !== '' && modalKind !== this.lastModalKind) {
-        this.focusModal();
-      } else if (html === '' && this.lastModalKind !== '') {
-        this.restorePreviousFocus();
-      }
-      this.lastModalKind = modalKind;
-    }
-  }
-
-  private patchRosterModalInPlace(html: string): boolean {
-    if (!this.modalRoot) return false;
-    const oldGrid =
-      this.modalRoot.querySelector<HTMLElement>('.draft-roster-grid');
-    if (!oldGrid) return false;
-
-    const tpl = document.createElement('template');
-    tpl.innerHTML = html.trim();
-    const newGrid =
-      tpl.content.querySelector<HTMLElement>('.draft-roster-grid');
-    if (!newGrid) return false;
-
-    const oldCards = Array.from(oldGrid.children) as HTMLElement[];
-    const newCards = Array.from(newGrid.children) as HTMLElement[];
-    if (oldCards.length !== newCards.length) return false;
-    for (let i = 0; i < oldCards.length; i++) {
-      const oldId = oldCards[i].dataset.id;
-      const newId = newCards[i].dataset.id;
-      if (!oldId || oldId !== newId) return false;
-    }
-
-    // Sync card classes & aria-pressed without replacing <img> nodes
-    for (let i = 0; i < oldCards.length; i++) {
-      if (oldCards[i].className !== newCards[i].className) {
-        oldCards[i].className = newCards[i].className;
-      }
-      const pressed = newCards[i].getAttribute('aria-pressed');
-      if (pressed !== null) {
-        oldCards[i].setAttribute('aria-pressed', pressed);
-      }
-    }
-
-    // Update detail panel, team bar, and header if present
-    const oldDetail = this.modalRoot.querySelector<HTMLElement>(
-      '.draft-detail-panel',
-    );
-    const newDetail = tpl.content.querySelector<HTMLElement>(
-      '.draft-detail-panel',
-    );
-    if (oldDetail && newDetail) {
-      oldDetail.innerHTML = newDetail.innerHTML;
-    }
-
-    const oldTeamBar =
-      this.modalRoot.querySelector<HTMLElement>('.draft-team-bar');
-    const newTeamBar =
-      tpl.content.querySelector<HTMLElement>('.draft-team-bar');
-    if (oldTeamBar && newTeamBar) {
-      oldTeamBar.innerHTML = newTeamBar.innerHTML;
-    }
-
-    const oldHeader =
-      this.modalRoot.querySelector<HTMLElement>('.modal-header');
-    const newHeader = tpl.content.querySelector<HTMLElement>('.modal-header');
-    if (oldHeader && newHeader && oldHeader.innerHTML !== newHeader.innerHTML) {
-      oldHeader.innerHTML = newHeader.innerHTML;
-    }
-
-    return true;
-  }
-
-  private captureSidePanelFocusSelector(): string | null {
-    if (!this.sidePanel || this.lastModalHtml !== '') return null;
-    const active = document.activeElement;
-    if (!(active instanceof HTMLElement) || !this.sidePanel.contains(active)) {
-      return null;
-    }
-    if (active.dataset.relicTip) {
-      return `[data-relic-tip="${CSS.escape(active.dataset.relicTip)}"]`;
-    }
-    const action = active.dataset.action;
-    if (!action) return null;
-    let selector = `[data-action="${CSS.escape(action)}"]`;
-    if (active.dataset.id !== undefined) {
-      selector += `[data-id="${CSS.escape(active.dataset.id)}"]`;
-    }
-    if (active.dataset.unit !== undefined) {
-      selector += `[data-unit="${CSS.escape(active.dataset.unit)}"]`;
-    }
-    return selector;
-  }
-
-  private capturePreviousFocus(): void {
-    if (this.lastModalKind !== '') return;
-    this.previousFocus =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-  }
-
-  private getModalKind(): string {
-    if (this.hatchResult) return `hatch-result:${this.hatchSeq}`;
-    if (this.typeChartOpen) return 'type-chart';
-    if (this.showCredits) return 'credits';
-    if (this.showPokedex) return 'pokedex';
-    if (this.showEggs) return this.showHatchRates ? 'eggs-rates' : 'eggs';
-    if (!this.lastSnap) return '';
-    const { phase } = this.lastSnap;
-    if (
-      phase === 'HOME' ||
-      phase === 'MAP_SELECT' ||
-      phase === 'DIFFICULTY_SELECT' ||
-      phase === 'DRAFT' ||
-      phase === 'SHOP' ||
-      phase === 'VICTORY' ||
-      phase === 'DEFEAT'
-    ) {
-      return phase;
-    }
-    if (phase === 'REWARD') {
-      return 'REWARD';
-    }
-    if (this.expandedUnitUid) {
-      return `unit:${this.expandedUnitUid}`;
-    }
-    return '';
+    this.modalKind = kind;
+    this.modalRoot.dataset.layout = view?.layout ?? '';
+    patchHtml(this.modalRoot, view?.html ?? '');
+    if (!changed) return;
+    this.tooltip.hide();
+    if (view) this.focusModal();
+    else this.restoreFocus();
   }
 
   private getModalFocusables(): HTMLElement[] {
-    if (!this.modalRoot) return [];
-    const selector =
-      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
     return Array.from(
-      this.modalRoot.querySelectorAll<HTMLElement>(selector),
+      this.modalRoot.querySelectorAll<HTMLElement>(FOCUSABLE),
     ).filter((el) => el.offsetParent !== null);
   }
 
   private focusModal(): void {
-    if (!this.modalRoot) return;
     const card = this.modalRoot.querySelector<HTMLElement>('.modal-card');
-    if (!card) return;
-    const firstFocusable = this.getModalFocusables()[0];
-    (firstFocusable ?? card).focus({ preventScroll: true });
+    const start = card?.querySelector<HTMLElement>('[data-autofocus]') ?? card;
+    start?.focus({ preventScroll: true });
   }
 
-  private restorePreviousFocus(): void {
+  private restoreFocus(): void {
     const prev = this.previousFocus;
     this.previousFocus = null;
-    if (prev && prev.isConnected) {
+    if (prev?.isConnected && prev.offsetParent !== null) {
       prev.focus({ preventScroll: true });
-      return;
     }
-    if (this.sidePanel && this.sidePanel.offsetParent !== null) {
-      const fallback = this.sidePanel.querySelector<HTMLElement>(
-        'button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      );
-      if (fallback) {
-        fallback.focus({ preventScroll: true });
-        return;
-      }
-    }
-    document.body.focus();
-  }
-
-  private createEnemyIntroBanner(): HTMLElement {
-    const existing = document.getElementById('enemy-intro-banner');
-    if (existing) return existing;
-    const banner = document.createElement('div');
-    banner.id = 'enemy-intro-banner';
-    banner.className = 'enemy-intro-banner';
-    banner.setAttribute('aria-live', 'polite');
-    banner.hidden = true;
-    document.body.appendChild(banner);
-    return banner;
-  }
-
-  private clearEnemyIntroQueue(): void {
-    if (this.enemyIntroLeaveTimer !== null) {
-      clearTimeout(this.enemyIntroLeaveTimer);
-      this.enemyIntroLeaveTimer = null;
-    }
-    if (this.enemyIntroNextTimer !== null) {
-      clearTimeout(this.enemyIntroNextTimer);
-      this.enemyIntroNextTimer = null;
-    }
-    this.enemyIntroQueue = [];
-    this.enemyIntroActiveId = null;
-    if (this.enemyIntroBanner) {
-      this.enemyIntroBanner.hidden = true;
-      this.enemyIntroBanner.innerHTML = '';
-      this.enemyIntroBanner.classList.remove('is-leaving');
-    }
-  }
-
-  private showNextEnemyIntro(): void {
-    if (this.enemyIntroLeaveTimer !== null) {
-      clearTimeout(this.enemyIntroLeaveTimer);
-      this.enemyIntroLeaveTimer = null;
-    }
-    if (this.enemyIntroNextTimer !== null) {
-      clearTimeout(this.enemyIntroNextTimer);
-      this.enemyIntroNextTimer = null;
-    }
-
-    const nextId = this.enemyIntroQueue.shift();
-    if (!nextId) {
-      this.enemyIntroActiveId = null;
-      if (this.enemyIntroBanner) {
-        this.enemyIntroBanner.hidden = true;
-        this.enemyIntroBanner.innerHTML = '';
-        this.enemyIntroBanner.classList.remove('is-leaving');
-      }
-      return;
-    }
-
-    const spec = ENEMY_SPECIES[nextId];
-    if (!spec || !this.enemyIntroBanner) {
-      this.showNextEnemyIntro();
-      return;
-    }
-
-    this.enemyIntroActiveId = nextId;
-    const spriteKey = spec.spriteId ?? spec.id;
-    const summary = getEnemyThreatSummary(spec);
-
-    this.enemyIntroBanner.classList.remove('is-leaving');
-    this.enemyIntroBanner.hidden = false;
-    this.enemyIntroBanner.innerHTML = `
-      <div class="enemy-intro-card" style="--enemy-accent:${escapeHtml(spec.color)}">
-        <div class="enemy-intro-stripe"></div>
-        <div class="enemy-intro-portrait">
-          ${renderPokeIcon(spriteKey, 'lg')}
-        </div>
-        <div class="enemy-intro-body">
-          <div class="enemy-intro-kicker">
-            <span class="enemy-intro-badge">NEW THREAT</span>
-            <span class="enemy-intro-role">${escapeHtml(spec.roleLabel)}</span>
-          </div>
-          <div class="enemy-intro-title-row">
-            <span class="enemy-intro-name">${escapeHtml(spec.name)}</span>
-            <span class="type-badge-row">${renderSpeciesTypeBadges(spec.id, false)}</span>
-          </div>
-          <div class="enemy-intro-summary">${escapeHtml(summary)}</div>
-        </div>
-      </div>
-    `;
-
-    this.enemyIntroLeaveTimer = setTimeout(() => {
-      this.enemyIntroBanner?.classList.add('is-leaving');
-    }, 3200);
-
-    this.enemyIntroNextTimer = setTimeout(() => {
-      this.enemyIntroActiveId = null;
-      this.showNextEnemyIntro();
-    }, 3500);
   }
 }
