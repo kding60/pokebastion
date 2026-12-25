@@ -288,8 +288,8 @@ export function getPotentialBonuses(
 ): PotentialBonuses {
   const level = Math.max(0, Math.min(MAX_POTENTIAL, Math.floor(potential)));
   return {
-    hpMult: level >= 1 ? 1.04 : 1,
-    atkMult: level >= 1 ? 1.04 : 1,
+    hpMult: level >= 1 ? 1.08 : 1,
+    atkMult: level >= 1 ? 1.08 : 1,
     attackIntervalMult: level >= 4 ? 1 / 1.05 : 1,
     killGoldMult: level >= 2 ? 1.1 : 1,
     startingUltRatio: level >= 5 ? 0.5 : level >= 3 ? 0.25 : 0,

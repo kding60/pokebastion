@@ -112,9 +112,13 @@ function maxBy<T>(
   return best;
 }
 
+/** A team wants this many Pokémon that can hit flyers from a distance. */
+const DRAFT_SHOOTERS = 2;
+
 /**
- * Drafts a random legal team that spends the whole budget when it can, from
- * species that have a specialization for `tag` as long as there are any.
+ * Drafts a random legal team that spends the whole budget when it can. With a
+ * `tag` it prefers species that can specialize in it, and starts with a few
+ * that have reach.
  */
 export function draftTeam(
   sim: RunSim,
@@ -124,13 +128,23 @@ export function draftTeam(
   sim.clearDraft();
   const pool = getUnlockedIds(sim.save);
   for (;;) {
-    const legal = pool.filter((p) => canDraftSpecies(sim.state.draftIds, p));
-    const fitting = tag
-      ? legal.filter((p) => getSpeciesBuildTags(p).includes(tag))
-      : [];
-    const id = pickRandom(rng, fitting.length > 0 ? fitting : legal);
+    let options = pool.filter((p) => canDraftSpecies(sim.state.draftIds, p));
+    const prefer = (isLiked: (id: string) => boolean): void => {
+      const liked = options.filter(isLiked);
+      if (liked.length > 0) options = liked;
+    };
+    if (tag) {
+      prefer((p) => getSpeciesBuildTags(p).includes(tag));
+      const shooters = sim.state.draftIds.filter(isShooter);
+      if (shooters.length < DRAFT_SHOOTERS) prefer(isShooter);
+    }
+    const id = pickRandom(rng, options);
     if (!id || !sim.toggleDraft(id)) return;
   }
+}
+
+function isShooter(speciesId: string): boolean {
+  return POKEMON_SPECIES[speciesId].range >= 3;
 }
 
 /** What a bot is building towards. Shared by its purchases, picks and moves. */
