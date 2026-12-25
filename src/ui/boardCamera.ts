@@ -46,6 +46,17 @@ export class BoardCamera {
     this.schedule();
   }
 
+  /** Whether part of the board is out of view at the fitted zoom. */
+  public isBoardCutOff(): boolean {
+    const cam = this.getCamera();
+    if (!cam) return false;
+    const { top, right, bottom } = this.getInsets();
+    return (
+      cam.width - right < BOARD_W * cam.zoom - 1 ||
+      cam.height - top - bottom < BOARD_H * cam.zoom - 1
+    );
+  }
+
   private readonly onResize = (): void => {
     // Ask now: the next frame may clamp the scroll to the new canvas size,
     // which would look like the player had panned.

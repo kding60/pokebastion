@@ -3,6 +3,7 @@ import {
   MAX_POTENTIAL,
   POTENTIAL_TIER_DESCRIPTIONS,
   POTENTIAL_UPGRADE_COSTS,
+  SUBCLASS_PASSIVE_DESCS,
   getPotentialUpgradeCost,
   getSpeciesRarity,
   getUnlockShardCost,
@@ -78,9 +79,13 @@ function renderProgress(id: string, p: Progress): string {
   `;
 }
 
-function renderPotentialTiers(p: Progress): string {
-  const rows = POTENTIAL_TIER_DESCRIPTIONS.map((desc, idx) => {
+function renderPotentialTiers(sp: PokemonSpecies, p: Progress): string {
+  const rows = POTENTIAL_TIER_DESCRIPTIONS.map((base, idx) => {
     const tier = idx + 1;
+    const desc =
+      tier === MAX_POTENTIAL && sp.subclass
+        ? `${base}. ${sp.subclass}: ${SUBCLASS_PASSIVE_DESCS[sp.subclass]}`
+        : base;
     const reached = p.unlocked && p.potential >= tier;
     return `<li class="${reached ? 'is-reached' : ''}"><b>★${tier}</b><span>${escapeHtml(desc)}</span><span class="muted">${reached ? 'Active' : `${POTENTIAL_UPGRADE_COSTS[idx]} shards`}</span></li>`;
   }).join('');
@@ -123,7 +128,7 @@ function renderDetail(sp: PokemonSpecies, p: Progress): string {
       </div>
       <p class="mon-note">Costs ${sp.draftCost} ${sp.draftCost === 1 ? 'point' : 'points'} to draft.</p>
       ${renderProgress(sp.id, p)}
-      ${renderPotentialTiers(p)}
+      ${renderPotentialTiers(sp, p)}
       ${renderKit(sp)}
       <h3>Specialisations</h3>
       ${renderBranchCards(sp)}

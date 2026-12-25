@@ -26,7 +26,7 @@ Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×1
   - **Battery:** ultimates charge other ultimates.
 - **5 Statuses, 4 Reactions:** Burn, Poison, Soaked, Chill, and Shock stack on enemies. Electric on Soaked **Conducts**, Fire on Poisoned **Combusts**, Burn on Soaked makes **Steam**, and Rock, Ground, or Fighting **Shatters** a frozen enemy. The in-game Guide lists them all.
 - **Repositioning in Real Time:** Pokémon attack on their own. You spend shared **Action Points (AP)** to move them (`1 AP` per move in combat, free in prep) and fire their **Ultimates** at the right moment.
-- **9 Structures & Traps:** Barricades, Stone Walls, Thorn Walls, Flame Braziers, Berry Bushes, Tempo Shrines, Honey Traps, Lightning Rods, and Bomb Barrels. Move them freely in prep, repair them, or sell them for a `70%` refund.
+- **9 Structures & Traps:** Barricades, Stone Walls, Thorn Walls, Flame Braziers, Berry Bushes, Tempo Shrines, Honey Traps, Lightning Rods, and Bomb Barrels. Move them freely in prep, repair them, or sell them for a refund of `70%`, less if they are damaged.
 - **24 Held Items, 27 Relics, 18 Class Upgrades:** Each Pokémon holds up to 3 items. Relics change rules for the whole team.
 - **15 Waves, 3 Bosses:** Onix tunnels under your walls, Gengar curses your best attacker until you move it, and Mewtwo hides behind a barrier that reactions shatter. One map, Viridian Outpost, and 4 difficulties from Easy to Expert.
 - **Progress Between Runs:** Wins and losses both pay **Shards** and **Eggs**. Use them to unlock Pokémon and raise their **Potential (`★0–★5`)**. Achievements pay extra eggs.
@@ -66,13 +66,16 @@ Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×1
 | :-------------------------------- | :----------------------------------------------------- |
 | Click                             | Select a Pokémon, then a tile to move it; place or aim |
 | Right-click a Pokémon / structure | Open its actions                                       |
+| Double-click or `i` on a portrait | Open its details; combat waits while they are open     |
 | Right-click elsewhere             | Cancel placing, selecting, or aiming                   |
 | `Space`                           | Pause or resume combat                                 |
 | `Esc`                             | Close the top window, or cancel placing or aiming      |
 | Drag, `WASD`, or arrow keys       | Move the view                                          |
 | Mouse wheel                       | Zoom                                                   |
 
-The top bar switches between `1×` and `2×` speed.
+The top bar switches between `1×` and `2×` speed. It shows `Slow` while you give an order in combat: aiming an Ultimate stays slow, a selected Pokémon only for a few seconds.
+
+Runs are not saved: the game asks before you reload or abandon one. Abandoning pays the same as losing on that wave.
 
 ---
 

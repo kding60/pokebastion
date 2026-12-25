@@ -702,7 +702,8 @@ export function findEnemyPathToTarget(
 
 /**
  * 8-directional A* for a player Pokémon walking from `start` to `target`.
- * Avoids trees, core tiles, active structures, and (unless `allowWater`) water; allies can be walked through.
+ * Avoids trees, core tiles, `blockedStructures`, and (unless `allowWater`) water. The game passes no
+ * structures: Pokémon walk through their own team's walls and past allies, but cannot stop there.
  */
 export function findUnitPath(
   start: GridPoint,

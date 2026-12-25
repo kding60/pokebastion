@@ -45,7 +45,7 @@ export const SUBCLASS_PASSIVE_DESCS: Record<PokemonSubclass, string> = {
   Bastion: '+5 DEF and +10% Max HP.',
   Wallguard: 'Adjacent structures take 20% less damage.',
   Juggernaut: 'Reflects 15% of melee damage taken.',
-  Duelist: '+15% damage against single targets and bosses.',
+  Duelist: '+15% damage to bosses.',
   Cleave: 'Basic attacks deal +20% splash damage to nearby foes.',
   Interceptor: '+15% damage to leaking enemies.',
   Sniper: '+1 Range and +20% damage to flying enemies.',

@@ -67,7 +67,7 @@ export function createRunState(
     kills: 0,
     portals: [],
     units: [],
-    reserveIds: [],
+    reserve: [],
     draftIds: defaultDraft(save),
     structures: [],
     enemies: [],

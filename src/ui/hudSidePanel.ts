@@ -21,6 +21,7 @@ import {
   renderTypeBadge,
   speciesName,
 } from './hudShared';
+import { listSides } from './notices';
 import {
   STAT_LABELS,
   formatStat,
@@ -98,6 +99,13 @@ function renderEnemyRow(enemy: EnemyIntel, wave: number): string {
   `;
 }
 
+/** Which sides to defend, and which one changes after this wave. */
+function renderPortalLine({ portals }: GameSnapshot): string {
+  if (portals.length === 0) return '';
+  const closing = portals.filter((p) => p.closing);
+  return `<p class="portal-line">Enemies come from: <b>${listSides(portals)}</b>.${closing.length ? ` The ${listSides(closing)} portal closes after this wave.` : ''}</p>`;
+}
+
 function renderWaveCard(snap: GameSnapshot): string {
   const waves = getRunWaves(snap.selectedMapId, snap.selectedDifficulty);
   const def = waves[snap.wave - 1];
@@ -139,12 +147,28 @@ function renderWaveCard(snap: GameSnapshot): string {
           : ''
       }
       ${!inCombat && !intel.boss ? `<p class="wave-desc">${escapeHtml(intel.desc)}</p>` : ''}
+      ${inCombat ? '' : renderPortalLine(snap)}
       <ul class="intel-list">${intel.enemies.map((e) => renderEnemyRow(e, snap.wave)).join('')}</ul>
       ${
         !inCombat && nextBoss && bossSprite && !intel.boss
           ? `<p class="next-boss" tabindex="0" data-tip="wave:${nextBoss.wave}">${renderPokeIcon(bossSprite)}<span>Boss at wave ${nextBoss.wave}: <b>${escapeHtml(getBossName(nextBoss))}</b></span></p>`
           : ''
       }
+    </section>
+  `;
+}
+
+/** What to do before the very first wave. */
+function renderFirstSteps(snap: GameSnapshot): string {
+  if (snap.wave !== 1) return '';
+  return `
+    <section class="card sec-steps">
+      <header class="card-head"><h2>First steps</h2><button type="button" class="btn btn-xs" data-action="open-guide">Open the guide</button></header>
+      <ol>
+        <li>Enemies follow the dashed lines to your Core. Select a Pokémon, then a tile next to a line. Moving is free until the wave starts.</li>
+        <li>Put a wall on a line: enemies walk round it, or stop to break it if the way round is long.</li>
+        <li>The ★ on a portrait opens its specialisations, which change how it fights.</li>
+      </ol>
     </section>
   `;
 }
@@ -414,6 +438,7 @@ export function renderSidePanelHtml(
     parts.push(
       `<button type="button" class="btn btn-primary btn-wave" data-action="start-wave">Start wave ${snap.wave}</button>`,
       renderWaveCard(snap),
+      isShop ? '' : renderFirstSteps(snap),
       `
         <section class="card sec-prep">
           <div class="segmented" role="tablist" aria-label="Prepare">

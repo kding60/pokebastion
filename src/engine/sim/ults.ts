@@ -1,9 +1,10 @@
 import { ENEMY_SPECIES, POKEMON_SPECIES } from '../../data/pokemon';
-import { computeUltPower } from '../combat';
+import { computeUltPower, getTargetDamageMults } from '../combat';
 import { getUnitRules } from '../effects';
 import { getSpeciesKit, type SpeciesKit } from '../kits';
 import type { GridPoint } from '../pathfinding';
 import { isInCircularRange } from '../rules';
+import { hasAnyStatus } from '../status';
 import {
   computeTypeEffectiveness,
   getSpeciesAttackType,
@@ -19,7 +20,7 @@ import { passiveOf, potentialOf, setStatus } from './state';
 import { computeLiveStats, getUnitRange } from './stats';
 import { applySlow, applyStun } from './statuses';
 import type { SimContext, SimEnemy, SimUnit } from './types';
-import { findTargetInRange } from './units';
+import { findTargetInRange, isLeaking } from './units';
 
 const HAZARD_ULT_OFFSETS = [
   [0, 0],
@@ -178,6 +179,29 @@ function ultDamage(sim: SimContext, cast: UltCast, powerMult: number): number {
   );
 }
 
+/** Adds the bonuses the unit has against this enemy, as for basic attacks. */
+function withTargetBonuses(
+  sim: SimContext,
+  { data }: SimUnit,
+  enemy: SimEnemy,
+  damage: number,
+  isSuperEffective: boolean,
+): number {
+  const mults = getTargetDamageMults({
+    speciesId: data.speciesId,
+    heldItems: data.heldItems,
+    targetHp: enemy.hp,
+    targetMaxHp: enemy.maxHp,
+    targetHasStatus: hasAnyStatus(enemy.statuses),
+    isSuperEffective,
+    potential: potentialOf(sim, data.speciesId),
+    targetMovementType: ENEMY_SPECIES[enemy.speciesId]?.movementType,
+    targetIsBoss: enemy.isBoss,
+    targetIsLeaking: isLeaking(enemy),
+  });
+  return Math.round(mults.reduce((total, mult) => total * mult, damage));
+}
+
 /** Deals ult damage with type effectiveness applied. */
 function hitWithUlt(
   sim: SimContext,
@@ -193,7 +217,13 @@ function hitWithUlt(
   );
   const typed = Math.max(1, Math.round(damage * eff.multiplier));
   dealDamage(sim, enemy, {
-    amount: Math.round(typed * bonusMult),
+    amount: withTargetBonuses(
+      sim,
+      unit,
+      enemy,
+      typed * bonusMult,
+      eff.multiplier > 1,
+    ),
     sourceUid: unit.data.uid,
     element,
     kind: 'ult',
@@ -246,16 +276,8 @@ function castSniper(sim: SimContext, cast: UltCast): void {
     y: target.y,
     scale: 1.35,
   });
-  let bonus = 1;
-  if (kit.ultExecuteBonusPct && target.hp < target.maxHp * 0.5) {
-    bonus *= 1 + kit.ultExecuteBonusPct;
-  }
-  if (
-    kit.antiAirBonusPct &&
-    ENEMY_SPECIES[target.speciesId]?.movementType === 'fly'
-  ) {
-    bonus *= 1 + kit.antiAirBonusPct;
-  }
+  const isWeakened = target.hp < target.maxHp * 0.5;
+  const bonus = isWeakened ? 1 + (kit.ultExecuteBonusPct ?? 0) : 1;
   const damage = ultDamage(sim, cast, kit.ultPowerMult ?? 2.3);
   hitWithUlt(sim, cast, target, damage, bonus);
   if (target.hp <= 0 && kit.ultKillRefundRatio) {
@@ -300,7 +322,8 @@ function castChainStorm(sim: SimContext, cast: UltCast): void {
       scale: 0.9,
     });
     dealDamage(sim, enemy, {
-      amount: chainDamage,
+      // Arcs ignore types, so they are never super effective.
+      amount: withTargetBonuses(sim, unit, enemy, chainDamage, false),
       sourceUid: data.uid,
       element: getSpeciesAttackType(data.speciesId),
       kind: 'ult',

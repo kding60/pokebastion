@@ -32,7 +32,7 @@ export function orderMove(
         { gx: data.gx, gy: data.gy },
         { gx, gy },
         state.tiles,
-        new Set(),
+        new Set(), // Their own walls let them through.
         canUnitEnterWater(data.speciesId, spec),
       );
   if (!canTeleport && (!path || path.length < 2)) {

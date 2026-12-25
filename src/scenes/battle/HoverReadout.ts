@@ -1,4 +1,3 @@
-import Phaser from 'phaser';
 import {
   ENEMY_SPECIES,
   POKEMON_SPECIES,
@@ -12,37 +11,14 @@ import {
   type StatusState,
 } from '../../engine/status';
 import { findStructure, findUnit } from '../../engine/sim/state';
+import { getEnemyTraits } from '../../ui/waveIntel';
 import type { BoardSelection } from './selection';
 
-/** One line in the corner naming whatever the pointer is over. */
+/** One line naming whatever the pointer is over; the HUD shows it. */
 export class HoverReadout {
-  private readonly container: Phaser.GameObjects.Container;
-  private readonly background: Phaser.GameObjects.Rectangle;
-  private readonly text: Phaser.GameObjects.Text;
   private label = '';
 
-  constructor(scene: Phaser.Scene) {
-    this.background = scene.add
-      .rectangle(0, 0, 120, 24, 0x020617, 0.86)
-      .setOrigin(0, 1)
-      .setStrokeStyle(1, 0x334155, 0.95);
-    this.text = scene.add
-      .text(8, -5, '', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#f8fafc',
-      })
-      .setOrigin(0, 1);
-    this.container = scene.add
-      .container(10, scene.scale.height - 10, [this.background, this.text])
-      .setDepth(100)
-      .setScrollFactor(0)
-      .setVisible(false);
-  }
-
-  setBottom(screenHeight: number): void {
-    this.container.setPosition(10, screenHeight - 10);
-  }
+  constructor(private readonly show: (label: string) => void) {}
 
   refresh(sim: RunSim, selection: BoardSelection): void {
     const isBusy =
@@ -52,10 +28,7 @@ export class HoverReadout {
     const label = isBusy ? '' : describeHover(sim, selection);
     if (label === this.label) return;
     this.label = label;
-    this.container.setVisible(label !== '');
-    if (!label) return;
-    this.text.setText(label);
-    this.background.setSize(Math.max(120, Math.ceil(this.text.width) + 16), 24);
+    this.show(label);
   }
 }
 
@@ -79,14 +52,10 @@ function describeHover(sim: RunSim, selection: BoardSelection): string {
   );
   if (enemy) {
     const spec = ENEMY_SPECIES[enemy.speciesId];
-    const trait =
-      spec.movementType === 'fly'
-        ? 'Fly'
-        : spec.movementType === 'burrow'
-          ? 'Burrow'
-          : spec.wallDmgMult > 1
-            ? 'Wall-Breaker'
-            : spec.roleLabel;
+    const traits = getEnemyTraits(spec)
+      .filter((t) => t.id !== 'ground')
+      .map((t) => t.label);
+    const trait = traits.join(', ') || spec.roleLabel;
     return `${spec.name}  HP ${Math.ceil(enemy.hp)}/${enemy.maxHp}  [${trait}]${describeStatuses(enemy.statuses)}`;
   }
 

@@ -100,7 +100,7 @@ function createPrepPlan(rng: () => number, plan: Plan): (sim: RunSim) => void {
     for (const { data } of sim.state.units) {
       if (!data.autoUlt) sim.toggleAutoUlt(data.uid);
     }
-    for (const id of [...sim.state.reserveIds]) sim.deployReserve(id);
+    for (const { uid } of [...sim.state.reserve]) sim.deployReserve(uid);
     recoverTeam(sim);
     equipBag(sim, rng, plan);
     for (let i = 0; i < 40; i++) {

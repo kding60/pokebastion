@@ -163,11 +163,32 @@ function unitName(speciesId: string): string {
   return POKEMON_SPECIES[speciesId]?.name ?? speciesId;
 }
 
-function relativeGain(deltas: readonly StatDelta[]): number {
-  return deltas.reduce(
-    (sum, d) => sum + (d.after - d.before) / Math.max(1, d.before),
-    0,
+function damagePerSecond({ atk, aps }: UnitStats): number {
+  return atk * aps;
+}
+
+/** How much damage it takes to bring the unit down. */
+function toughness({ hp, def }: UnitStats): number {
+  return hp * (1 + def / 100);
+}
+
+/**
+ * Whether `a` gets more out of an item than `b`. Compares what the team gains
+ * in total, because a percentage favours whoever has the lowest numbers.
+ */
+function compareGains(a: Gain, b: Gain): number {
+  const gain = (g: Gain, of: (stats: UnitStats) => number): number =>
+    of(g.after) - of(g.before);
+  return (
+    gain(b, damagePerSecond) - gain(a, damagePerSecond) ||
+    gain(b, (s) => s.range) - gain(a, (s) => s.range) ||
+    gain(b, toughness) - gain(a, toughness)
   );
+}
+
+interface Gain {
+  before: UnitStats;
+  after: UnitStats;
 }
 
 /** Stat change on every team member that could hold `itemId`, best first. */
@@ -184,24 +205,27 @@ export function getItemBeneficiaries(
     )
     .map((unit) => {
       const load = loadoutOf(snap, unit);
-      const deltas = diffStats(
-        computeStats(snap, load),
-        computeStats(snap, { ...load, heldItems: [...unit.heldItems, itemId] }),
-      );
-      return {
+      const before = computeStats(snap, load);
+      const after = computeStats(snap, {
+        ...load,
+        heldItems: [...unit.heldItems, itemId],
+      });
+      const beneficiary: Beneficiary = {
         uid: unit.uid,
         speciesId: unit.speciesId,
         name: unitName(unit.speciesId),
-        deltas,
+        deltas: diffStats(before, after),
         ...sharedTagReason(unit, item.tags),
       };
+      return { beneficiary, before, after };
     })
-    .filter((b) => b.deltas.length > 0 || b.reason)
+    .filter(({ beneficiary: b }) => b.deltas.length > 0 || b.reason)
     .sort(
       (a, b) =>
-        Number(Boolean(b.reason)) - Number(Boolean(a.reason)) ||
-        relativeGain(b.deltas) - relativeGain(a.deltas),
-    );
+        Number(Boolean(b.beneficiary.reason)) -
+          Number(Boolean(a.beneficiary.reason)) || compareGains(a, b),
+    )
+    .map(({ beneficiary }) => beneficiary);
 }
 
 function sharedTagReason(
@@ -287,7 +311,7 @@ function getChoiceTags(
 
 /** Everything a reward card needs to explain what the choice does for you. */
 export function describeReward(
-  snap: TeamContext & Pick<GameSnapshot, 'reserveIds'>,
+  snap: TeamContext & Pick<GameSnapshot, 'reserve'>,
   choice: RewardOption,
 ): RewardInsight {
   const newSpeciesId =

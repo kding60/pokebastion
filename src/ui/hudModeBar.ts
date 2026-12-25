@@ -1,4 +1,4 @@
-import { POKEMON_SPECIES } from '../data/pokemon';
+import { POKEMON_SPECIES, STRUCTURE_SPECS } from '../data/pokemon';
 import { getRepairCost, getSellRefund } from '../engine/rules';
 import type { GameSnapshot, GridStructure } from '../types';
 import { TOOL_SHORT_NAME, escapeHtml } from './hudShared';
@@ -9,6 +9,11 @@ export function renderStructureActions(
 ): string {
   const buttons: string[] = [];
   if (snap.phase === 'PREP') {
+    const refund = getSellRefund(
+      struct.kind,
+      snap.artifacts,
+      struct.ruined ? 0 : struct.hp / struct.maxHp,
+    );
     const cost = getRepairCost(struct.kind, struct.hp, struct.maxHp);
     if ((struct.ruined || struct.hp < struct.maxHp) && cost > 0) {
       buttons.push(
@@ -16,7 +21,7 @@ export function renderStructureActions(
       );
     }
     buttons.push(
-      `<button type="button" class="btn btn-danger btn-xs" data-action="sell-struct-uid" data-id="${struct.uid}">Sell for ₽${getSellRefund(struct.kind, snap.artifacts)}</button>`,
+      `<button type="button" class="btn btn-danger btn-xs" data-action="sell-struct-uid" data-id="${struct.uid}">Sell for ₽${refund}</button>`,
     );
   } else if (
     snap.phase === 'COMBAT' &&
@@ -49,7 +54,8 @@ export function renderModeBarHtml(snap: GameSnapshot): string {
     return `<div class="active-mode-bar"><span>Moving ${escapeHtml(TOOL_SHORT_NAME[struct.kind])}: pick a free tile</span>${renderStructureActions(snap, struct)}${cancel}</div>`;
   }
   if (snap.selectedTool !== null) {
-    return `<div class="active-mode-bar"><span>Placing ${escapeHtml(TOOL_SHORT_NAME[snap.selectedTool])}: pick a grass tile</span>${cancel}</div>`;
+    const { desc } = STRUCTURE_SPECS[snap.selectedTool];
+    return `<div class="active-mode-bar"><span>Placing ${escapeHtml(TOOL_SHORT_NAME[snap.selectedTool])}: pick a free tile<small>${escapeHtml(desc)}</small></span>${cancel}</div>`;
   }
   const struct = snap.structures.find(
     (s) => s.uid === snap.selectedStructureUid,

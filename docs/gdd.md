@@ -180,7 +180,7 @@ A structure at zero HP shows a **ruined state** and does nothing until it is rep
 ### Structure Buffs, Selling, and Baseline Costs
 
 - **No Per-Structure Upgrades:** Structures do not have individual upgrade tiers; instead, relics change all of them at once (e.g., _Fortification Core_), keeping buildcrafting and micromanagement focused on Pokémon.
-- **Moving & Selling:** During the preparation phase, players can **freely move placed walls, structures, and unconsumed items** across valid grid cells, or **sell/salvage them for a 70% Pokédollar refund**.
+- **Moving & Selling:** During the preparation phase, players can **freely move placed walls, structures, and unconsumed items** across valid grid cells, or **sell/salvage them for a 70% Pokédollar refund**. The refund shrinks with the HP a structure has left, down to 10% for a ruin, so repairing always beats selling and rebuilding.
 - **Rising prices:** Each further copy of a structure costs 25% more. The first four of a wall type keep their price, then each costs 15% more.
 - **Repairs:** Half the build cost for a ruin, and proportionally less for a damaged structure.
 
@@ -208,6 +208,8 @@ Players command a team of Pokémon during each encounter.
 **Maximum roster: 6 active Pokémon and 3 reserve Pokémon (9 total).**
 
 The active team participates in combat, while reserve Pokémon are available for substitution between waves. Players can swap Pokémon between active and reserve positions during preparation phases, providing tactical flexibility without requiring players to manage an excessively large active team.
+
+A benched Pokémon keeps its HP, Ult charge, and specialization, and stays fainted if it was. The bench is no free heal. Held items stay with the place on the board and pass to whoever takes it.
 
 ### Starting Draft (10-Point Budget)
 
@@ -326,7 +328,7 @@ Moving a Pokémon in combat costs **1 AP**, however far it goes. During preparat
 
 - A moved Pokémon walks to its new tile and does not attack on the way. Its **Movement Range** stat sets how fast it walks, so heavy Pokémon take longer to arrive.
 - Effects of a move happen when the Pokémon arrives. The order can be changed while it walks, which counts as one longer move. Its target tile is reserved, and enemies can still hit it.
-- Walking needs a free path. Walls, trees, and the Core block it, allies do not. No two Pokémon can stand on the same tile.
+- Walking needs a free path. Trees, water, and the Core block it. Pokémon walk through their own team's walls and past allies, but cannot stop there. Whoever is caught on a wall or an ally's tile when the wave ends steps to the nearest free tile.
 - **Water-type** and **Flying** Pokémon can cross and stand on water.
 - Some Ghost and Psychic Pokémon **teleport**: they arrive at once and need no path.
 
@@ -508,7 +510,8 @@ They cover the five builds, structures, movement, and economy. Most change a rul
 
 **Held items** are equippable gear that enhance individual Pokémon. **Each Pokémon can equip up to 3 held items by default.**
 
-- Held items can be swapped between Pokémon during the preparation phase.
+- Held items can be swapped between Pokémon during the preparation phase. More max HP from an item is not a heal: the holder keeps the HP it had.
+- Items add to what the holder does by itself: extra arcs, reflected damage, and healing from attacks all stack. Bonus damage against certain targets counts for basic attacks and Ults, and charge-rate items speed up all charge a Pokémon earns by fighting.
 - Items come from reward cards and the shop.
 - Rarer items cost more.
 
@@ -764,8 +767,10 @@ The most important design objective is to make the interaction between Pokémon 
 - **Waves:** 15 hand-written waves in 3 acts (`src/data/waves.ts`), 4 difficulties that differ by multipliers only, and a final rush 45 seconds after the last spawn.
 - **Bosses:** Onix (wave 5), Gengar (10), and Mewtwo (15), each with its own mechanic (`src/engine/sim/bosses.ts`).
 - **Shop and rewards:** Shop in every `PREP`, restocked each wave, with paid rerolls. Three reward cards per wave, one always a relic or class upgrade.
-- **Structures (9):** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free moving in `PREP`, `70%` sell refund, ruined state, and repairs at `50%` of the cost.
-- **Combat and AP:** `8` AP at the start, `10` at most, `+3` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, and `1×`/`2×` speed.
+- **Structures (9):** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free moving in `PREP`, a `70%` sell refund scaled by remaining HP, ruined state, and repairs at `50%` of the cost.
+- **Combat and AP:** `8` AP at the start, `10` at most, `+3` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
+- **Help for new players:** First steps next to the first wave, a guide, a card for each new enemy, boss cards with the mechanic and its counter, and a notice when a portal opens or closes.
+- **Leaving a run:** Runs are not saved. Abandoning one asks first and pays the same as a defeat on that wave.
 - **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.
 - **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets three kinds of bot play it. The best of them follows a build, so the report can compare the five (`--tag all`).
 

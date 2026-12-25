@@ -21,7 +21,13 @@ import * as structureCommands from './structureCommands';
 import { stepLightningRods, stepSupportStructures } from './structures';
 import type { RunState, SimContext } from './types';
 import { stepUnits } from './units';
-import { completeWave, isWaveCleared, loseRun, startWave } from './wave';
+import {
+  abandonRun,
+  completeWave,
+  isWaveCleared,
+  loseRun,
+  startWave,
+} from './wave';
 
 export interface RunSimOptions {
   /** Every random roll in the run comes from here. */
@@ -157,13 +163,13 @@ export class RunSim implements SimContext {
   reviveUnit = (uid: string): boolean => squad.buyRevive(this, uid);
   specializeUnit = (uid: string, branchId: string): boolean =>
     squad.specializeUnit(this, uid, branchId);
-  deployReserve = (speciesId: string): string | null =>
-    squad.deployReserve(this, speciesId);
-  swapReserve = (uid: string, speciesId: string): boolean =>
-    squad.swapReserve(this, uid, speciesId);
+  deployReserve = (reserveUid: string): string | null =>
+    squad.deployReserve(this, reserveUid);
+  swapReserve = (uid: string, reserveUid: string): boolean =>
+    squad.swapReserve(this, uid, reserveUid);
   releaseUnit = (uid: string): boolean => squad.releaseUnit(this, uid);
-  releaseReserve = (speciesId: string): boolean =>
-    squad.releaseReserve(this, speciesId);
+  releaseReserve = (reserveUid: string): boolean =>
+    squad.releaseReserve(this, reserveUid);
   toggleAutoUlt = (uid: string): boolean => squad.toggleAutoUlt(this, uid);
   setTargetPriority = (uid: string, priority: TargetPriority): boolean =>
     squad.setTargetPriority(this, uid, priority);
@@ -178,6 +184,7 @@ export class RunSim implements SimContext {
     shop.unequipItem(this, uid, index);
 
   startWave = (): boolean => startWave(this);
+  abandonRun = (): boolean => abandonRun(this);
 
   // --- COMBAT --------------------------------------------------------------
 

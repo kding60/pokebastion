@@ -753,18 +753,42 @@ describe('Expanded Held Items Combat Effects', () => {
     expect(lifeOrb.recoilPct).toBe(0.04);
   });
 
-  it('applies Wise Glasses ult charge, Kings Rock slow + ult charge, and Griseous Core 2-target chain + burn', () => {
-    const wise = computeBasicAttackDamage({
-      baseAtk: 100,
-      speciesId: '0001',
-      hitCount: 1,
-      heldItems: ['wise_glasses'],
-      targetHp: 500,
-      targetMaxHp: 500,
-      targetHasStatus: false,
-    });
-    expect(wise.ultCharge).toBeCloseTo(15 * 1.15);
+  it('adds items to what the kit already does', () => {
+    const attack = (speciesId: string, heldItems: string[]) =>
+      computeBasicAttackDamage({
+        baseAtk: 100,
+        speciesId,
+        hitCount: 1,
+        heldItems,
+        targetHp: 500,
+        targetMaxHp: 500,
+        targetHasStatus: false,
+      });
+    // Pikachu and Abra arc to one enemy already, Raichu to two.
+    expect(attack('0025', ['storm_conductor']).chainTargets).toBe(2);
+    expect(attack('0063', ['storm_conductor']).chainTargets).toBe(2);
+    expect(attack('0026', ['griseous_core']).chainTargets).toBe(4);
+    expect(
+      attack('0041', ['shell_bell']).lifestealHeal -
+        attack('0041', []).lifestealHeal,
+    ).toBe(12);
 
+    const thorns = (unitSpeciesId: string, unitHeldItems: string[]): number =>
+      computeEnemyAttackDamage({
+        enemyAtk: 400,
+        unitDef: 0,
+        unitSpeciesId,
+        unitStationaryMs: 0,
+        unitHeldItems,
+        unitAdjacentToStructure: false,
+      }).reflectedThorns;
+    // Metapod reflects 25% by itself.
+    expect(thorns('0011', [])).toBe(100);
+    expect(thorns('0011', ['rocky_helmet'])).toBe(200);
+    expect(thorns('0011', ['rocky_helmet', 'lustrous_aegis'])).toBe(300);
+  });
+
+  it('applies Kings Rock slow, and Griseous Core chain + burn on top of the chain of the kit', () => {
     const kings3 = computeBasicAttackDamage({
       baseAtk: 100,
       speciesId: '0001',
@@ -774,7 +798,6 @@ describe('Expanded Held Items Combat Effects', () => {
       targetMaxHp: 500,
       targetHasStatus: false,
     });
-    expect(kings3.ultCharge).toBeCloseTo(15 * 1.25);
     expect(kings3.slowDurationMs).toBe(1500);
 
     const griseous = computeBasicAttackDamage({
@@ -786,7 +809,7 @@ describe('Expanded Held Items Combat Effects', () => {
       targetMaxHp: 500,
       targetHasStatus: false,
     });
-    expect(griseous.chainTargets).toBe(2);
+    expect(griseous.chainTargets).toBe(3);
     expect(griseous.chainDamage).toBe(35);
     expect(griseous.inflictBurn).toBe(true);
   });

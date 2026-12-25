@@ -1,4 +1,5 @@
 import type { EggHatchResult, GameSnapshot, RunDifficulty } from '../types';
+import { renderConfirmModal, type ConfirmRequest } from './modals/confirm';
 import { renderCreditsModal } from './modals/credits';
 import { onMenuBackdrop } from './modals/dialog';
 import { renderDifficultyModal } from './modals/difficulty';
@@ -16,6 +17,8 @@ import type { RunTally } from './runTally';
 export type OverlayId = 'credits' | 'pokedex' | 'eggs' | 'guide';
 
 export interface ModalState extends DraftViewState, PokedexViewState {
+  /** Asked on top of everything else until it is answered. */
+  confirm: ConfirmRequest | null;
   overlay: OverlayId | null;
   guideTab: GuideTab;
   showHatchRates: boolean;
@@ -77,6 +80,9 @@ export function renderModalView(
       ? { kind, layout: 'menu', html: onMenuBackdrop(card) }
       : { kind, layout: 'dialog', html: card };
 
+  if (state.confirm) {
+    return over('confirm', renderConfirmModal(state.confirm));
+  }
   if (state.hatchResult) {
     return over(
       `hatch:${state.hatchSeq}`,

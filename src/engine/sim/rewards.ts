@@ -11,7 +11,7 @@ import {
 } from '../rules';
 import { addShardsToSpecies } from '../save';
 import { evolveUnit, findDeployTile } from './squadCommands';
-import { setStatus, speciesName } from './state';
+import { nextUid, setStatus, speciesName } from './state';
 import { recalcAllMaxHp } from './stats';
 import type { SimContext } from './types';
 import { spawnUnit } from './units';
@@ -35,7 +35,7 @@ export function rollRewardChoices(
   return generateRewardChoices({
     ownedSpeciesIds: new Set([
       ...state.units.map((u) => u.data.speciesId),
-      ...state.reserveIds,
+      ...state.reserve.map((r) => r.speciesId),
     ]),
     ownedUpgrades: state.upgrades,
     ownedArtifacts: state.artifacts,
@@ -44,7 +44,7 @@ export function rollRewardChoices(
     maxWaves: state.maxWaves,
     canRecruit:
       state.units.length < MAX_ACTIVE_UNITS ||
-      state.reserveIds.length < MAX_RESERVE_UNITS,
+      state.reserve.length < MAX_RESERVE_UNITS,
     evolvableUnits,
     excludeRewardIds,
     teamTags: Object.keys(
@@ -113,10 +113,16 @@ function recruit(sim: SimContext, speciesId: string): string {
     spawnUnit(sim, speciesId, tile.gx, tile.gy);
     detail = ' (auto-deployed)';
   } else if (
-    !state.reserveIds.includes(speciesId) &&
-    state.reserveIds.length < MAX_RESERVE_UNITS
+    !state.reserve.some((r) => r.speciesId === speciesId) &&
+    state.reserve.length < MAX_RESERVE_UNITS
   ) {
-    state.reserveIds.push(speciesId);
+    state.reserve.push({
+      uid: nextUid(state, 'reserve'),
+      speciesId,
+      branchId: null,
+      hpRatio: 1,
+      fainted: false,
+    });
   }
   return `${detail} (${awardRecruitShards(sim, speciesId)})`;
 }

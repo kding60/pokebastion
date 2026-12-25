@@ -176,6 +176,9 @@ function applyRules(base: BuildRules, mods: readonly ModEffect[]): BuildRules {
     if (mod.mod !== 'rule') continue;
     if (mod.rule === 'freezeStacks' || mod.rule === 'poisonIdleMs') {
       rules[mod.rule] = Math.min(rules[mod.rule], mod.value);
+    } else if (mod.rule === 'combustKeep') {
+      // Two sources that keep half each keep three quarters, never all of it.
+      rules.combustKeep = 1 - (1 - rules.combustKeep) * (1 - mod.value);
     } else if (REPLACING_RULES.has(mod.rule)) {
       rules[mod.rule] = Math.max(rules[mod.rule], mod.value);
     } else {
