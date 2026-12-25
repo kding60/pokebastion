@@ -57,19 +57,28 @@ export function enemyHitsStructure(
   }
 }
 
-/** The only way structures lose HP. Breaks the structure at 0. */
+/**
+ * The only way structures lose HP. Breaks the structure at 0. `isFinal` skips
+ * every damage modifier.
+ */
 export function damageStructure(
   sim: SimContext,
   struct: SimStructure,
   amount: number,
   attacker: SimEnemy | null,
+  isFinal = false,
 ): void {
   if (!isStanding(struct)) return;
   const { data } = struct;
-  // Wallguard passive: structures next to it take 20% less damage.
-  const damage = hasPassiveNearby(sim, 'Wallguard', data.gx, data.gy, 1)
-    ? Math.max(1, Math.round(amount * 0.8))
-    : amount;
+  let damage = amount;
+  if (!isFinal) {
+    // Wallguard passive: structures next to it take 20% less damage.
+    if (hasPassiveNearby(sim, 'Wallguard', data.gx, data.gy, 1)) {
+      damage = Math.max(1, Math.round(damage * 0.8));
+    }
+    damage = sim.hooks.modifyStructureDamage(sim, struct, damage, attacker);
+  }
+  if (damage <= 0) return;
   data.hp = Math.max(0, data.hp - damage);
   sim.emit({
     type: 'structure-damaged',

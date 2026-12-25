@@ -130,7 +130,7 @@ describe('summarizeRuns', () => {
     wavesCleared: 15,
     goldLeft: 50,
     coreHpRatio: 0.5,
-    acquired: [{ kind: 'relic', id: 'mega_bracelet', wave: 5 }],
+    acquired: [{ kind: 'relic', id: 'loaded_dice', wave: 5 }],
   };
 
   it('counts wins, deaths and rewards per bot and difficulty', () => {
@@ -154,7 +154,7 @@ describe('summarizeRuns', () => {
     expect(impacts).toEqual([
       {
         kind: 'relic',
-        id: 'mega_bracelet',
+        id: 'loaded_dice',
         runs: 1,
         waveDelta: 3,
         winDelta: 50,
@@ -165,7 +165,7 @@ describe('summarizeRuns', () => {
 
   it('formats a report with readable names', () => {
     const report = formatBalanceReport(summarizeRuns([early, late, won]), 1);
-    expect(report).toContain('Mega Bracelet');
+    expect(report).toContain('Loaded Dice');
     expect(report).toContain('33%');
   });
 });

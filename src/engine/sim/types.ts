@@ -9,6 +9,7 @@ import type {
   RunMetaReward,
   TileKind,
 } from '../../types';
+import type { DamageKind as EffectDamageKind } from '../effects';
 import type { GridPoint, SpawnPortal } from '../pathfinding';
 import type { PlayerSave } from '../save';
 import type { EffectivenessTier, PokemonElementType } from '../typeChart';
@@ -133,11 +134,10 @@ export interface SpawnEntry {
 }
 
 /**
- * Where damage to an enemy came from. `reaction` is reserved for status
- * reactions; `thorns` is damage a unit reflects when it is hit.
+ * Where damage to an enemy came from. Only `basic` and `ult` are direct hits;
+ * what they set off is `splash`, `chain`, `status`, `reaction` or `effect`.
  */
-export type DamageKind =
-  'basic' | 'ult' | 'dot' | 'hazard' | 'structure' | 'reaction' | 'thorns';
+export type DamageKind = EffectDamageKind | 'structure';
 
 export interface EnemyHit {
   amount: number;
@@ -147,6 +147,8 @@ export interface EnemyHit {
   kind: DamageKind;
   isCrit?: boolean;
   tier?: EffectivenessTier;
+  /** One set shared by all direct hits of an attack or cast: who was arced to. */
+  arced?: Set<string>;
 }
 
 export interface RunState {

@@ -12,8 +12,8 @@ import {
 } from '../pathfinding';
 import { isFlyingSpecies } from '../rules';
 import { stepBoss } from './bosses';
-import { ENEMY_REPATH_MS, KNOCKBACK_PX, SLOW_SPEED_MULT } from './constants';
-import { damageUnit } from './damage';
+import { ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
+import { attackUnit } from './damage';
 import {
   clamp,
   keyOf,
@@ -36,7 +36,7 @@ import {
   getStructureAt,
   isStanding,
 } from './state';
-import { applySlow, stepStatuses } from './statuses';
+import { applySlow, getMoveFactor, isDisabled, stepStatuses } from './statuses';
 import { enemyHitsStructure, explodeBarrel } from './structures';
 import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
 
@@ -93,7 +93,7 @@ function stepEnemy(
   enemy.repathTimerMs -= dtMs;
 
   stepStatuses(sim, enemy, dtMs);
-  if (enemy.hp <= 0 || enemy.stunTimerMs > 0) return;
+  if (enemy.hp <= 0 || isDisabled(enemy)) return;
 
   if (stepBoss(sim, enemy, dtMs)) return;
 
@@ -124,9 +124,9 @@ function stepEnemy(
     coreCells: CORE_CELLS,
   });
 
-  const attackUnit = findUnit(state, decision.attackUnitUid);
-  if (attackUnit) {
-    attackUnitWith(sim, enemy, attackUnit);
+  const victim = findUnit(state, decision.attackUnitUid);
+  if (victim) {
+    swingAtUnit(sim, enemy, victim);
     return;
   }
 
@@ -260,9 +260,7 @@ function skipPassedWaypoint(enemy: SimEnemy): void {
 
 /** Pixels per second with slows applied. */
 export function getEnemyMoveSpeed(enemy: SimEnemy): number {
-  return (
-    enemy.speed * TILE_SIZE * (enemy.slowTimerMs > 0 ? SLOW_SPEED_MULT : 1)
-  );
+  return enemy.speed * TILE_SIZE * getMoveFactor(enemy);
 }
 
 export function moveEnemyAlongPath(
@@ -395,10 +393,10 @@ function deliverAttack(
   onHit();
 }
 
-function attackUnitWith(sim: SimContext, enemy: SimEnemy, unit: SimUnit): void {
+function swingAtUnit(sim: SimContext, enemy: SimEnemy, unit: SimUnit): void {
   if (!beginAttack(sim, enemy, unit.x, unit.y, 'unit')) return;
   deliverAttack(sim, enemy, unit.x, unit.y, 0.85, () =>
-    damageUnit(sim, unit, enemy),
+    attackUnit(sim, unit, enemy),
   );
 }
 

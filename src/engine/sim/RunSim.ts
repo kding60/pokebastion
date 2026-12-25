@@ -91,6 +91,7 @@ export class RunSim implements SimContext {
       state.revision += 1;
     }
 
+    this.hooks.onTick(this, dtMs);
     stepProjectiles(this, dtMs);
     processSpawnQueue(this);
     updateFinalRush(this);

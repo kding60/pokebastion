@@ -1,7 +1,7 @@
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import { computeEnemyAttackDamage, computeKillBounty } from '../combat';
 import { getSpeciesKit } from '../kits';
-import { getApKillThreshold, getBranchSpec, getUltChargeMult } from '../rules';
+import { getApKillThreshold, getUltChargeMult } from '../rules';
 import {
   getSpeciesAttackType,
   getSpeciesTypes,
@@ -167,74 +167,34 @@ export function addUlt(
 }
 
 /** Lands an enemy attack on a unit, with every defensive item and passive. */
-export function damageUnit(
+export function attackUnit(
   sim: SimContext,
   unit: SimUnit,
   enemy: SimEnemy,
 ): void {
   const { data } = unit;
-  if (data.fainted || data.hp <= 0 || unit.invulnTimerMs > 0) return;
+  if (data.fainted || unit.invulnTimerMs > 0) return;
 
-  const {
-    damage,
-    reflectedThorns,
-    effectivenessTier,
-  }: {
-    damage: number;
-    reflectedThorns: number;
-    effectivenessTier: EffectivenessTier;
-  } = computeEnemyAttackDamage({
-    enemyAtk: enemy.atk,
-    unitDef: computeLiveStats(sim, unit).def,
-    unitSpeciesId: data.speciesId,
-    unitStationaryMs: unit.stationaryMs,
-    unitHeldItems: data.heldItems,
-    unitAdjacentToStructure: isAdjacentToAnyStructure(
-      sim.state,
-      data.gx,
-      data.gy,
-    ),
-    unitBranchSpecial: getBranchSpec(data.speciesId, data.branchId)?.special,
-    unitPotential: potentialOf(sim, data.speciesId),
-    unitSubclass: POKEMON_SPECIES[data.speciesId]?.subclass,
-    isMelee: (enemySpec(enemy).range ?? 1) <= 1,
-    attackType: getSpeciesAttackType(enemy.speciesId),
-    defenderTypes: getSpeciesTypes(data.speciesId),
-  });
-
-  let taken: number;
-  if (
-    data.hp - damage <= 0 &&
-    !unit.focusSashUsedThisWave &&
-    data.heldItems.includes('focus_sash')
-  ) {
-    unit.focusSashUsedThisWave = true;
-    unit.invulnTimerMs = 1500;
-    taken = Math.max(0, data.hp - 1);
-    data.hp = 1;
-    sim.emit({
-      type: 'unit-endured',
-      unitUid: data.uid,
-      x: unit.x,
-      y: unit.y,
+  const { damage, reflectedThorns, effectivenessTier } =
+    computeEnemyAttackDamage({
+      enemyAtk: enemy.atk,
+      unitDef: computeLiveStats(sim, unit).def,
+      unitSpeciesId: data.speciesId,
+      unitStationaryMs: unit.stationaryMs,
+      unitHeldItems: data.heldItems,
+      unitAdjacentToStructure: isAdjacentToAnyStructure(
+        sim.state,
+        data.gx,
+        data.gy,
+      ),
+      unitPotential: potentialOf(sim, data.speciesId),
+      unitSubclass: POKEMON_SPECIES[data.speciesId]?.subclass,
+      isMelee: (enemySpec(enemy).range ?? 1) <= 1,
+      attackType: getSpeciesAttackType(enemy.speciesId),
+      defenderTypes: getSpeciesTypes(data.speciesId),
     });
-  } else {
-    taken = Math.min(data.hp, Math.max(0, damage));
-    data.hp = Math.max(0, data.hp - damage);
-  }
-  sim.emit({
-    type: 'unit-damaged',
-    unitUid: data.uid,
-    x: unit.x,
-    y: unit.y,
-    amount: damage,
-    tier: effectivenessTier,
-  });
-
-  if (taken > 0) {
-    data.damageTaken = (data.damageTaken ?? 0) + Math.round(taken);
-    if (data.hp > 0) reactToDamage(sim, unit);
-  }
+  const amount = sim.hooks.modifyUnitDamage(sim, unit, damage, enemy);
+  hurtUnit(sim, unit, amount, enemy, effectivenessTier);
   if (reflectedThorns > 0) {
     dealDamage(sim, enemy, {
       amount: reflectedThorns,
@@ -242,6 +202,54 @@ export function damageUnit(
       element: null,
       kind: 'thorns',
     });
+  }
+}
+
+/**
+ * The only way units lose HP to enemies. Damage arrives here after every
+ * modifier; Focus Sash, reactions to being hit and fainting happen here.
+ */
+export function hurtUnit(
+  sim: SimContext,
+  unit: SimUnit,
+  amount: number,
+  attacker: SimEnemy | null,
+  tier?: EffectivenessTier,
+): void {
+  const { data } = unit;
+  if (data.fainted || unit.invulnTimerMs > 0) return;
+
+  const prevHp = data.hp;
+  data.hp = Math.max(0, data.hp - Math.max(0, amount));
+  if (
+    data.hp <= 0 &&
+    !unit.focusSashUsedThisWave &&
+    data.heldItems.includes('focus_sash')
+  ) {
+    unit.focusSashUsedThisWave = true;
+    unit.invulnTimerMs = 1500;
+    data.hp = 1;
+    sim.emit({
+      type: 'unit-endured',
+      unitUid: data.uid,
+      x: unit.x,
+      y: unit.y,
+    });
+  }
+  sim.emit({
+    type: 'unit-damaged',
+    unitUid: data.uid,
+    x: unit.x,
+    y: unit.y,
+    amount,
+    tier,
+  });
+
+  const taken = Math.max(0, prevHp - data.hp);
+  if (taken > 0) {
+    data.damageTaken = (data.damageTaken ?? 0) + Math.round(taken);
+    if (data.hp > 0) reactToDamage(sim, unit);
+    sim.hooks.onUnitDamaged(sim, unit, taken, attacker);
   }
   if (data.hp <= 0) faintUnit(sim, unit);
 }
@@ -282,4 +290,5 @@ function faintUnit(sim: SimContext, unit: SimUnit): void {
     x: unit.x,
     y: unit.y,
   });
+  sim.hooks.onUnitFainted(sim, unit);
 }

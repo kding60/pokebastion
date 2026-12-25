@@ -1,7 +1,7 @@
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import { computeSlowDurationMs, computeStatusDurationMs } from '../combat';
 import type { PokemonElementType } from '../typeChart';
-import { BOSS_SLOW_MULT, DOT_TICK_MS } from './constants';
+import { BOSS_SLOW_MULT, DOT_TICK_MS, SLOW_SPEED_MULT } from './constants';
 import { dealDamage } from './damage';
 import { findUnit, potentialOf } from './state';
 import type { DotStatus, SimContext, SimEnemy } from './types';
@@ -23,6 +23,16 @@ export function hasAnyStatus(enemy: SimEnemy): boolean {
     enemy.slowTimerMs > 0 ||
     enemy.stunTimerMs > 0
   );
+}
+
+/** True while the enemy can neither move nor attack. */
+export function isDisabled(enemy: SimEnemy): boolean {
+  return enemy.stunTimerMs > 0;
+}
+
+/** Share of its speed the enemy keeps. */
+export function getMoveFactor(enemy: SimEnemy): number {
+  return enemy.slowTimerMs > 0 ? SLOW_SPEED_MULT : 1;
 }
 
 /** Applies the source unit's Status passive (+25% duration) if it has one. */
@@ -136,7 +146,7 @@ function stepDot(
     amount: Math.max(1, Math.round((dot.dps * DOT_TICK_MS) / 1000)),
     sourceUid: dot.sourceUid,
     element,
-    kind: 'dot',
+    kind: 'status',
   });
 }
 

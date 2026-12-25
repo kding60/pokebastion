@@ -14,9 +14,17 @@ export interface LiveStats {
   attackIntervalMs: number;
 }
 
+/** `from` is the tile the unit stood on when the move was ordered. */
+export interface UnitMove {
+  apSpent: number;
+  tiles: number;
+  from: { gx: number; gy: number };
+}
+
 /**
  * The one seam between the simulation and rule-changing effects
- * (specializations, relics, items, status reactions).
+ * (specializations, relics, items, status reactions; see `../effects.ts`).
+ * How long enemies are slowed, disabled or missing is decided in `statuses.ts`.
  *
  * Contract:
  * - Hooks run synchronously inside the step or command that caused them, on
@@ -24,8 +32,13 @@ export interface LiveStats {
  *   sim actions (`dealDamage`, `healUnit`, `addUlt`, `castUltimate`,
  *   `applyBurn`, `placeHazard`, `shatterBarrier`...).
  * - All damage to enemies goes through `dealDamage`, so damage dealt from
- *   inside a hook calls the hooks again. Give it its own `kind` (usually
- *   `reaction`) and return early on that kind to avoid endless recursion.
+ *   inside a hook calls the hooks again. Give it its own `kind` (`reaction`,
+ *   `effect`...) and act only on direct hits (`basic`, `ult`) to avoid endless
+ *   recursion. Every direct hit passes `modifyDamage`, then `onHit`.
+ * - `hurtUnit` and `damageStructure` with `isFinal` skip the damage modifiers:
+ *   use them for damage a modifier has already redirected or shared.
+ * - Hooks outlive a run when the player restarts. State that belongs to one
+ *   run goes into `RunState`, which is created anew each time.
  * - Dead enemies stay in `state.enemies` with `hp <= 0` until the end of the
  *   step: skip them when looping.
  * - Never use `Math.random`; use `sim.rng`.
@@ -40,6 +53,20 @@ export interface SimHooks {
   ): void;
   /** Returns the damage a hit should deal, before boss mitigation. */
   modifyDamage(sim: SimContext, enemy: SimEnemy, hit: EnemyHit): number;
+  /** Returns what an enemy attack should do to a unit, after its defences. */
+  modifyUnitDamage(
+    sim: SimContext,
+    unit: SimUnit,
+    amount: number,
+    attacker: SimEnemy,
+  ): number;
+  /** Returns what an attack should do to a structure. */
+  modifyStructureDamage(
+    sim: SimContext,
+    structure: SimStructure,
+    amount: number,
+    attacker: SimEnemy | null,
+  ): number;
   /** After damage landed, before a lethal hit is resolved. `dealt` is HP and barrier lost. */
   onHit(
     sim: SimContext,
@@ -56,15 +83,12 @@ export interface SimHooks {
     killer: SimUnit | null,
   ): void;
   /** When a move is ordered (or a unit is placed in PREP, with `apSpent` 0). */
-  onUnitMoved(
-    sim: SimContext,
-    unit: SimUnit,
-    move: { apSpent: number; tiles: number },
-  ): void;
+  onUnitMoved(sim: SimContext, unit: SimUnit, move: UnitMove): void;
+  /** Once the charge is spent, before the ult's own damage and healing. */
   onUltCast(
     sim: SimContext,
     unit: SimUnit,
-    target: { gx: number; gy: number },
+    target: { gx: number; gy: number; isFree: boolean },
   ): void;
   /** Charge gained by a unit whose ult was already full. */
   onUltOverflow(sim: SimContext, unit: SimUnit, overflow: number): void;
@@ -86,6 +110,16 @@ export interface SimHooks {
     structure: SimStructure,
     attacker: SimEnemy | null,
   ): void;
+  /** A unit lost HP and is still standing or about to faint. */
+  onUnitDamaged(
+    sim: SimContext,
+    unit: SimUnit,
+    amount: number,
+    attacker: SimEnemy | null,
+  ): void;
+  onUnitFainted(sim: SimContext, unit: SimUnit): void;
+  /** At the start of every combat step. */
+  onTick(sim: SimContext, dtMs: number): void;
   onWaveStart(sim: SimContext): void;
   /** Before rewards are rolled, with the field already cleared of enemies. */
   onWaveEnd(sim: SimContext): void;
@@ -96,6 +130,8 @@ const noop = (): void => undefined;
 export const NOOP_HOOKS: SimHooks = {
   modifyUnitStats: noop,
   modifyDamage: (_sim, _enemy, hit) => hit.amount,
+  modifyUnitDamage: (_sim, _unit, amount) => amount,
+  modifyStructureDamage: (_sim, _structure, amount) => amount,
   onHit: noop,
   onKill: noop,
   onUnitMoved: noop,
@@ -104,6 +140,9 @@ export const NOOP_HOOKS: SimHooks = {
   onEnemyMovedTile: noop,
   onStructureDamaged: noop,
   onStructureBroken: noop,
+  onUnitDamaged: noop,
+  onUnitFainted: noop,
+  onTick: noop,
   onWaveStart: noop,
   onWaveEnd: noop,
 };

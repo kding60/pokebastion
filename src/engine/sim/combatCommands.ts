@@ -72,6 +72,7 @@ export function orderMove(
   sim.hooks.onUnitMoved(sim, unit, {
     apSpent: MOVE_AP_COST,
     tiles: path ? path.length - 1 : chebyshevDist(from.gx, from.gy, gx, gy),
+    from: { gx: from.gx, gy: from.gy },
   });
   setStatus(
     sim,

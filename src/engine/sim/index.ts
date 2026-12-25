@@ -5,11 +5,16 @@
 export { RunSim, type RunSimOptions } from './RunSim';
 export { createSeededRng } from './rng';
 export { SIM_STEP_MS } from './constants';
-export { NOOP_HOOKS, type LiveStats, type SimHooks } from './hooks';
+export {
+  NOOP_HOOKS,
+  type LiveStats,
+  type SimHooks,
+  type UnitMove,
+} from './hooks';
 export type * from './events';
 export type * from './types';
 export { shatterBarrier } from './bosses';
-export { addUlt, damageUnit, dealDamage, gainAp, healUnit } from './damage';
+export { addUlt, dealDamage, gainAp, healUnit, hurtUnit } from './damage';
 export { getUltBlocker } from './combatCommands';
 export { knockbackEnemy } from './enemies';
 export { placeHazard } from './hazards';
@@ -18,8 +23,15 @@ export {
   applyPoison,
   applySlow,
   applyStun,
+  getMoveFactor,
   hasAnyStatus,
+  isDisabled,
 } from './statuses';
 export { breakStructure, damageStructure } from './structures';
 export { computeLiveStats, getUnitRange } from './stats';
-export { castUltimate, findSniperTargetAt, isHealUltSpecies } from './ults';
+export {
+  castUltimate,
+  findAutoUltTarget,
+  findSniperTargetAt,
+  isHealUltSpecies,
+} from './ults';

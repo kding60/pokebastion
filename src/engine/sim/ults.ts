@@ -2,7 +2,7 @@ import { ENEMY_SPECIES, POKEMON_SPECIES } from '../../data/pokemon';
 import { computeUltPower } from '../combat';
 import { getSpeciesKit, type SpeciesKit } from '../kits';
 import type { GridPoint } from '../pathfinding';
-import { getBranchSpec, isInCircularRange } from '../rules';
+import { isInCircularRange } from '../rules';
 import {
   computeTypeEffectiveness,
   getSpeciesAttackType,
@@ -100,17 +100,25 @@ export function findAutoUltTarget(
   return target ? { gx: target.gx, gy: target.gy } : null;
 }
 
+export interface UltOptions {
+  /** Leaves the unit's charge alone (casts granted by effects). */
+  isFree?: boolean;
+  /** Scales the ult's damage and healing. */
+  power?: number;
+}
+
 /** Casts the unit's ult on a tile, spending its whole charge. */
 export function castUltimate(
   sim: SimContext,
   unit: SimUnit,
   gx: number,
   gy: number,
+  { isFree = false, power = 1 }: UltOptions = {},
 ): void {
   const { data } = unit;
   const spec = POKEMON_SPECIES[data.speciesId];
   const kit = getSpeciesKit(data.speciesId);
-  data.ult = 0;
+  if (!isFree) data.ult = 0;
   data.facingDir = vectorToPmdDir(gx - data.gx, gy - data.gy, data.facingDir);
   sim.emit({
     type: 'ult-cast',
@@ -120,6 +128,8 @@ export function castUltimate(
     y: tileCenterY(gy),
   });
 
+  sim.hooks.onUltCast(sim, unit, { gx, gy, isFree });
+
   const cast: UltCast = {
     unit,
     kit,
@@ -127,7 +137,8 @@ export function castUltimate(
     gy,
     radius: kit.ultRadius ?? ULT_RADIUS,
     atk: computeLiveStats(sim, unit).atk,
-    ultMult: getBranchSpec(data.speciesId, data.branchId)?.ultMult ?? 1,
+    power,
+    arced: new Set(),
   };
   if (kit.ultHealSelfRatio) {
     const amount = Math.max(1, Math.round(data.maxHp * kit.ultHealSelfRatio));
@@ -138,7 +149,6 @@ export function castUltimate(
   else if (kit.ultMode === 'chain_storm') castChainStorm(sim, cast);
   else castBlast(sim, cast);
 
-  sim.hooks.onUltCast(sim, unit, { gx, gy });
   setStatus(sim, `${spec.name} unleashed ${spec.ultName}!`);
 }
 
@@ -149,14 +159,15 @@ interface UltCast {
   gy: number;
   radius: number;
   atk: number;
-  ultMult: number;
+  power: number;
+  arced: Set<string>;
 }
 
 function ultDamage(sim: SimContext, cast: UltCast, powerMult: number): number {
   const { speciesId } = cast.unit.data;
   return computeUltPower(
     cast.atk,
-    cast.ultMult,
+    cast.power,
     false,
     potentialOf(sim, speciesId),
     POKEMON_SPECIES[speciesId].subclass,
@@ -167,7 +178,7 @@ function ultDamage(sim: SimContext, cast: UltCast, powerMult: number): number {
 /** Deals ult damage with type effectiveness applied. */
 function hitWithUlt(
   sim: SimContext,
-  { unit }: UltCast,
+  { unit, arced }: UltCast,
   enemy: SimEnemy,
   damage: number,
   bonusMult = 1,
@@ -185,6 +196,7 @@ function hitWithUlt(
     kind: 'ult',
     isCrit: true,
     tier: eff.tier,
+    arced,
   });
 }
 
@@ -201,7 +213,7 @@ function castHeal(sim: SimContext, cast: UltCast): void {
   const spec = POKEMON_SPECIES[speciesId];
   const amount = computeUltPower(
     cast.atk,
-    cast.ultMult,
+    cast.power,
     true,
     potentialOf(sim, speciesId),
     spec.subclass,
@@ -274,8 +286,7 @@ function castChainStorm(sim: SimContext, cast: UltCast): void {
         Math.hypot(e.gx - primary.gx, e.gy - primary.gy) <= 3.5,
     )
     .slice(0, 4);
-  const chainMult = sim.state.artifacts.includes('loaded_dice') ? 1.3 : 1;
-  const chainDamage = Math.max(1, Math.round(damage * 0.65 * chainMult));
+  const chainDamage = Math.max(1, Math.round(damage * 0.65));
   for (const enemy of chained) {
     sim.emit({
       type: 'impact',
@@ -289,6 +300,7 @@ function castChainStorm(sim: SimContext, cast: UltCast): void {
       sourceUid: data.uid,
       element: getSpeciesAttackType(data.speciesId),
       kind: 'ult',
+      arced: cast.arced,
     });
   }
 }

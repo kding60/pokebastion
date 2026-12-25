@@ -41,9 +41,13 @@ export function moveUnitInPrep(
   const unit = findUnit(state, uid);
   if (state.phase !== 'PREP' || !unit) return false;
   if (!isValidUnitTile(state, gx, gy, unit.data.speciesId)) return false;
-  const tiles = chebyshevDist(unit.data.gx, unit.data.gy, gx, gy);
+  const from = { gx: unit.data.gx, gy: unit.data.gy };
   placeUnit(unit, gx, gy);
-  sim.hooks.onUnitMoved(sim, unit, { apSpent: 0, tiles });
+  sim.hooks.onUnitMoved(sim, unit, {
+    apSpent: 0,
+    tiles: chebyshevDist(from.gx, from.gy, gx, gy),
+    from,
+  });
   return true;
 }
 

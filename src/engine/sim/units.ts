@@ -8,7 +8,7 @@ import {
   type UnitTargetCandidate,
 } from '../combat';
 import { getSpeciesKit } from '../kits';
-import { getBranchSpec, isInCircularRange } from '../rules';
+import { isInCircularRange } from '../rules';
 import { getSpeciesAttackType, getSpeciesTypes } from '../typeChart';
 import { EXTRA_BOLT_DELAY_MS, LEAK_DISTANCE, STATIONARY_MS } from './constants';
 import { addUlt, dealDamage, healUnit } from './damage';
@@ -244,14 +244,12 @@ function performBasicAttack(
 ): void {
   const { data } = unit;
   const spec = POKEMON_SPECIES[data.speciesId];
-  const branch = getBranchSpec(data.speciesId, data.branchId);
   data.hitCount += 1;
 
   const result = computeBasicAttackDamage({
     baseAtk: atk,
     speciesId: data.speciesId,
     hitCount: data.hitCount,
-    branchSpecial: branch?.special,
     heldItems: data.heldItems,
     targetHp: target.hp,
     targetMaxHp: target.maxHp,
@@ -361,22 +359,13 @@ function applyOnHitStatuses(
   target: SimEnemy,
   result: BasicAttackDamageResult,
 ): void {
-  const { uid, speciesId, branchId, hitCount } = unit.data;
+  const { uid, speciesId, hitCount } = unit.data;
   const kit = getSpeciesKit(speciesId);
-  const special = getBranchSpec(speciesId, branchId)?.special;
 
-  if (kit.onHitBurn || special === 'burn_spread' || result.inflictBurn) {
+  if (kit.onHitBurn || result.inflictBurn) {
     const dps = kit.onHitBurn?.dps ?? 6;
     const durationMs = kit.onHitBurn?.durationMs ?? 3000;
     applyBurn(sim, target, dps, durationMs, uid);
-  }
-  if (special === 'burn_spread') {
-    for (const other of sim.state.enemies) {
-      if (other === target) continue;
-      if (chebyshevDist(other.gx, other.gy, target.gx, target.gy) <= 1) {
-        applyBurn(sim, other, 5, 2500, uid);
-      }
-    }
   }
   if (kit.onHitPoison) {
     applyPoison(
@@ -390,11 +379,7 @@ function applyOnHitStatuses(
   applySlow(
     sim,
     target,
-    Math.max(
-      kit.onHitSlowMs ?? 0,
-      special === 'slow_hit' ? 2000 : 0,
-      result.slowDurationMs ?? 0,
-    ),
+    Math.max(kit.onHitSlowMs ?? 0, result.slowDurationMs ?? 0),
     uid,
   );
   const stun = kit.onHitStunEveryN;
@@ -432,7 +417,7 @@ function dealSplash(
       amount,
       sourceUid: uid,
       element: getSpeciesAttackType(speciesId),
-      kind: 'basic',
+      kind: 'splash',
     });
   }
 }
@@ -457,7 +442,7 @@ function dealChain(
       amount: chainDamage,
       sourceUid: unit.data.uid,
       element: getSpeciesAttackType(unit.data.speciesId),
-      kind: 'basic',
+      kind: 'chain',
     });
   }
 }
