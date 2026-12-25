@@ -8,6 +8,7 @@ import {
 import {
   getBranchSpec,
   getEffectiveStructureMaxHp,
+  getStructurePower,
   getStructureBuildCost,
 } from '../engine/rules';
 import type { BossId, BuildTag, GameSnapshot, StructureKind } from '../types';
@@ -61,6 +62,7 @@ function toolTip(snap: GameSnapshot, kind: StructureKind): string {
   ).length;
   const cost = getStructureBuildCost(kind, built);
   const short = cost - snap.gold;
+  const power = getStructurePower(snap.wave);
   const path = spec.blocksGround
     ? 'Blocks ground enemies'
     : spec.consumable
@@ -70,8 +72,9 @@ function toolTip(snap: GameSnapshot, kind: StructureKind): string {
     ${head(TOOL_SHORT_NAME[kind], `<span class="gold">₽${cost}</span>`)}
     <p>${renderRuleText(spec.desc)}</p>
     <ul class="tip-facts">
-      <li>${getEffectiveStructureMaxHp(kind, snap.artifacts)} HP</li>
+      <li>${getEffectiveStructureMaxHp(kind, snap.artifacts, snap.wave)} HP</li>
       <li>${path}</li>
+      ${power > 1 ? `<li>+${Math.round((power - 1) * 100)}% HP and effect this act</li>` : ''}
       ${built > 0 ? `<li>${built} built</li>` : ''}
     </ul>
     ${short > 0 ? `<p class="tip-warn">Need ₽${short} more</p>` : ''}

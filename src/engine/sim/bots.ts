@@ -287,11 +287,13 @@ function pickGoalMaker(
 ): GoalMaker | undefined {
   const { units } = sim.state;
   const isFortress = plan.tag === 'fortress';
+  // Walls come first: the whole build waits for something to hit them.
+  if (isFortress && findGateTile(sim)) return structureGoal;
   const weights: [GoalMaker, number][] = [
     [specializeGoal, units.some((u) => !u.data.branchId) ? 4 : 0],
     [evolveGoal, units.some(canEvolve) ? 2 : 0],
     [itemGoal, 2],
-    [structureGoal, isFortress ? 4 : 1],
+    [structureGoal, isFortress ? 2 : 1],
   ];
   return pickRandom(
     rng,
@@ -372,7 +374,9 @@ function structureGoal(
   const kinds = (Object.keys(STRUCTURE_SPECS) as StructureKind[]).filter(
     (k) => !gate || STRUCTURE_SPECS[k].blocksGround,
   );
-  const kind = pickRandom(rng, kinds);
+  // The first gates are cheap ones, to have gold left for a specialization.
+  const isEarly = sim.state.wave <= 2;
+  const kind = gate && isEarly ? 'wood_wall' : pickRandom(rng, kinds);
   if (!kind) return null;
   return {
     cost: getBuildCost(sim, kind),
@@ -515,9 +519,10 @@ function placeTeam(sim: RunSim, { tag }: Plan): void {
 
 /**
  * Where a Fortress team walls up next: the narrowest spot of a route that is
- * still open. Once every route is closed, enemies have to break the walls.
+ * still open, until enemies from every portal have to break a wall.
  */
 function findGateTile({ state }: RunSim): GridPoint | null {
+  const structures = state.structures.map((s) => s.data);
   const blocked = getBlockedWallKeys(state);
   const isOpen = (gx: number, gy: number): boolean =>
     !blocked.has(keyOf(gx, gy)) &&
@@ -532,8 +537,9 @@ function findGateTile({ state }: RunSim): GridPoint | null {
     return width;
   };
   for (const { cells } of state.portals) {
-    const route = findPath(cells[0], state.tiles, blocked, 'ground') ?? [];
-    const spots = route.filter(
+    const route = planGroundRoute(cells[0], state.tiles, structures, false);
+    if (!route || route.targetWall) continue;
+    const spots = route.path.filter(
       ({ gx, gy }) =>
         coreDistance(gx, gy) >= 2 &&
         coreDistance(gx, gy) <= GATE_RADIUS &&

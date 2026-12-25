@@ -117,7 +117,9 @@ function stepEnemy(
     }
   }
 
-  // Units in range -> aggro nearby units -> Core in range -> blocking wall
+  // A wall it has come to break -> units in range -> aggro nearby units -> Core.
+  // Walls first, so they shelter the Pokémon behind them.
+  if (tryAttackBlockingWall(sim, enemy)) return;
   const decision = selectEnemyTarget({
     gx: enemy.gx,
     gy: enemy.gy,
@@ -144,7 +146,6 @@ function stepEnemy(
     ) {
       computeEnemyPath(sim, enemy, aggroUnit, flyBlocked);
     }
-    if (tryAttackBlockingWall(sim, enemy)) return;
     moveEnemyAlongPath(sim, enemy, dtMs, flyBlocked);
     return;
   }
@@ -159,7 +160,6 @@ function stepEnemy(
     return;
   }
 
-  if (tryAttackBlockingWall(sim, enemy)) return;
   if (enemy.path.length === 0 || enemy.repathTimerMs <= 0) {
     computeEnemyPath(sim, enemy, undefined, flyBlocked);
   }

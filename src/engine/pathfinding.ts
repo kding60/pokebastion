@@ -1,4 +1,5 @@
 import { STRUCTURE_SPECS } from '../data/pokemon';
+import { getActIndex, isNewAct } from '../data/waves';
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -498,12 +499,12 @@ export function isWallbreaker(spec: { wallDmgMult: number }): boolean {
 /**
  * How many tiles of detour an enemy accepts before it goes through a standing
  * wall instead. Grows with the wall's remaining HP, and adds up over layers, so
- * a maze works while a long way round a thin wall does not. Ground enemies walk
- * 6 extra tiles for a barricade; wall-breakers only 3.
+ * a maze works while a long way round a thin wall does not. For a fresh wooden
+ * barricade ground enemies walk 5 extra tiles; wall-breakers only 2.
  */
 export function getWallTraversalCost(hp: number, isBreaker = true): number {
   const clamped = Math.max(0, hp);
-  return isBreaker ? 1 + clamped / 60 : 3 + clamped / 40;
+  return isBreaker ? 1 + clamped / 120 : 4 + clamped / 80;
 }
 
 export interface WallbreakerPathResult {
@@ -866,28 +867,17 @@ export function isPortalBufferTile(
   return false;
 }
 
-const ACT_LENGTH = 5;
+/** By act. Portals hold for an act and change when the next one starts. */
 const PORTAL_COUNTS = [2, 3, 3];
-/** Portals are narrow in act 1 and one tile wider after that. */
 const PORTAL_SPANS = [2, 3, 3];
-
-function actIndex(wave: number): number {
-  const act = Math.floor((Math.max(1, wave) - 1) / ACT_LENGTH);
-  return Math.min(act, PORTAL_COUNTS.length - 1);
-}
-
-/** Portals hold for an act and change on its first wave (6 and 11). */
-export function isPortalChangeWave(wave: number): boolean {
-  return wave > 1 && actIndex(wave) !== actIndex(wave - 1);
-}
 
 /** The portal that closes on the next wave to make room for another. */
 export function getClosingPortal(
   wave: number,
   portals: readonly SpawnPortal[],
 ): SpawnPortal | undefined {
-  return isPortalChangeWave(wave + 1) &&
-    portals.length >= PORTAL_COUNTS[actIndex(wave + 1)]
+  return isNewAct(wave + 1) &&
+    portals.length >= PORTAL_COUNTS[getActIndex(wave + 1)]
     ? portals[0]
     : undefined;
 }
@@ -916,7 +906,7 @@ function buildPortalCandidates(
 
   return (side: PortalSide): GridPoint[][] => {
     const groups: GridPoint[][] = [];
-    const span = PORTAL_SPANS[actIndex(wave)];
+    const span = PORTAL_SPANS[getActIndex(wave)];
     if (side === 'west' || side === 'east') {
       const gx = side === 'west' ? 0 : GRID_COLS - 1;
       for (let y = 2; y <= GRID_ROWS - 2 - span; y++) {
@@ -970,7 +960,7 @@ export function rollWavePortals(
   rng: () => number = Math.random,
 ): SpawnPortal[] {
   const candidatesForSide = buildPortalCandidates(wave, tiles, structures);
-  const targetCount = PORTAL_COUNTS[actIndex(wave)];
+  const targetCount = PORTAL_COUNTS[getActIndex(wave)];
   const portals: SpawnPortal[] = [];
   for (const side of shuffledSides(rng)) {
     if (portals.length >= targetCount) break;
@@ -1006,7 +996,7 @@ export function rotateWavePortals(
   if (wave <= 1 || currentPortals.length === 0) {
     return rollWavePortals(wave, tiles, structures, rng);
   }
-  if (!isPortalChangeWave(wave)) return [...currentPortals];
+  if (!isNewAct(wave)) return [...currentPortals];
 
   const closing = getClosingPortal(wave - 1, currentPortals);
   const kept = currentPortals.filter((p) => p !== closing);

@@ -107,7 +107,7 @@ export interface RunOptions {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
-  /** The build a tactician follows. A random one when left out. */
+  /** The build a tactician follows. Seeds take turns when left out. */
   tag?: BuildTag | null;
   collection?: Collection;
   /** Potential stars on every unlocked species. */
@@ -219,7 +219,7 @@ export function simulateRun(options: RunOptions): RunRecord {
   sim.selectDifficulty(difficulty);
   const tag =
     options.bot === 'tactician'
-      ? (options.tag ?? BUILD_TAGS[Math.floor(botRng() * BUILD_TAGS.length)])
+      ? (options.tag ?? BUILD_TAGS[seed % BUILD_TAGS.length])
       : null;
   draftTeam(sim, botRng, tag);
   sim.confirmDraft();

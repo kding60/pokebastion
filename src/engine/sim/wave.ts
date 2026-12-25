@@ -1,3 +1,4 @@
+import { isNewAct } from '../../data/waves';
 import { applyRunDefeatRewards, applyRunVictoryRewards } from '../save';
 import {
   getWaveClearGold,
@@ -8,7 +9,6 @@ import {
 import { computeStartingUlt } from '../combat';
 import {
   getClosingPortal,
-  isPortalChangeWave,
   rollWavePortals,
   rotateWavePortals,
 } from '../pathfinding';
@@ -17,6 +17,7 @@ import { endWaveHazards } from './hazards';
 import { rollRewardChoices } from './rewards';
 import { buildSpawnQueue } from './spawning';
 import { currentWaveDef, potentialOf, setStatus } from './state';
+import { recalcAllMaxHp } from './stats';
 import type { RunState, SimContext } from './types';
 import { stopAllUnitMovement } from './units';
 
@@ -181,6 +182,8 @@ export function advanceToNextPrep(sim: SimContext, prefix: string): void {
     state.structures.map((s) => s.data),
     sim.rng,
   );
+  // Structures grow with the act, see `getStructurePower`.
+  if (isNewAct(state.wave)) recalcAllMaxHp(sim);
   restockShop(sim);
 
   const added = state.portals.find((p) => !prevIds.has(p.id));
@@ -189,7 +192,7 @@ export function advanceToNextPrep(sim: SimContext, prefix: string): void {
     ? ` New ${added.side} portal opened!`
     : fading
       ? ` The ${fading.side} portal closes after this wave.`
-      : isPortalChangeWave(state.wave + 1)
+      : isNewAct(state.wave + 1)
         ? ' Another portal opens after this wave.'
         : '';
   setStatus(sim, `${prefix} Prepare for Wave ${state.wave}!${hint}`);

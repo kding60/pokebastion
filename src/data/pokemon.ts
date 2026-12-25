@@ -409,7 +409,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
     maxHp: 160,
     blocksGround: false,
     consumable: false,
-    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 12 Electric dmg + 1.8s slow.',
+    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 18 Electric dmg + 1.8s slow.',
   },
   barrel: {
     kind: 'barrel',

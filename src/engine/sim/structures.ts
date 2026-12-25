@@ -1,10 +1,12 @@
 import { STRUCTURE_SPECS } from '../../data/pokemon';
-import { isInCircularRange } from '../rules';
+import { getStructurePower, isInCircularRange } from '../rules';
 import { computeTypeEffectiveness, getSpeciesTypes } from '../typeChart';
 import {
   BARREL_DAMAGE,
   BARREL_RADIUS,
   BERRY_HEAL_PER_SEC,
+  BRAZIER_BURN_DPS,
+  LIGHTNING_ROD_DAMAGE,
   LIGHTNING_ROD_INTERVAL_MS,
   LIGHTNING_ROD_RANGE,
   TEMPO_ULT_PER_SEC,
@@ -17,12 +19,13 @@ import { hasPassiveNearby } from './stats';
 import { applySlow, inflictStatus } from './statuses';
 import type { SimContext, SimEnemy, SimStructure } from './types';
 
-/** 6 damage per second for 3 seconds. */
-const BRAZIER_BURN = { power: 6, maxStacks: 1, durationMs: 3000 };
-
 /** A brazier keeps one stack burning, and any Burn already there alight. */
 function singe(sim: SimContext, enemy: SimEnemy, { data }: SimStructure): void {
-  inflictStatus(sim, enemy, 'burn', 1, data.uid, BRAZIER_BURN);
+  inflictStatus(sim, enemy, 'burn', 1, data.uid, {
+    power: BRAZIER_BURN_DPS * getStructurePower(sim.state.wave),
+    maxStacks: 1,
+    durationMs: 3000,
+  });
 }
 
 /** An enemy's melee swing at a structure: mitigation, retaliation, collapse. */
@@ -143,7 +146,7 @@ export function explodeBarrel(sim: SimContext, barrel: SimStructure): void {
   for (const enemy of [...sim.state.enemies]) {
     if (Math.hypot(enemy.gx - gx, enemy.gy - gy) > BARREL_RADIUS) continue;
     dealDamage(sim, enemy, {
-      amount: BARREL_DAMAGE,
+      amount: Math.round(BARREL_DAMAGE * getStructurePower(sim.state.wave)),
       sourceUid: uid,
       element: 'Fire',
       kind: 'structure',
@@ -159,6 +162,9 @@ export function stepSupportStructures(sim: SimContext, dtMs: number): void {
   if (state.supportTimerMs < 1000) return;
   state.supportTimerMs -= 1000;
 
+  const berryHeal = Math.round(
+    BERRY_HEAL_PER_SEC * getStructurePower(state.wave),
+  );
   const healed = new Set<string>();
   const charged = new Set<string>();
   for (const struct of state.structures) {
@@ -172,7 +178,7 @@ export function stepSupportStructures(sim: SimContext, dtMs: number): void {
         if (healed.has(unit.data.uid)) continue;
         if (!isNear(unit.data.gx, unit.data.gy)) continue;
         healed.add(unit.data.uid);
-        healUnit(sim, unit, BERRY_HEAL_PER_SEC, null, 'berry');
+        healUnit(sim, unit, berryHeal, null, 'berry');
       }
     } else if (kind === 'tempo_shrine') {
       for (const unit of state.units) {
@@ -215,7 +221,14 @@ export function stepLightningRods(sim: SimContext, dtMs: number): void {
       scale: 0.9,
     });
     dealDamage(sim, target, {
-      amount: Math.max(1, Math.round(12 * eff.multiplier)),
+      amount: Math.max(
+        1,
+        Math.round(
+          LIGHTNING_ROD_DAMAGE *
+            getStructurePower(sim.state.wave) *
+            eff.multiplier,
+        ),
+      ),
       sourceUid: struct.data.uid,
       element: 'Electric',
       kind: 'structure',

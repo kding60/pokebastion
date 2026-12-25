@@ -13,6 +13,7 @@ import {
   RUN_WAVE_COUNT,
   type WaveDefinition,
   type WaveSpawnGroup,
+  getActIndex,
 } from '../data/waves';
 import {
   BuildTag,
@@ -26,8 +27,8 @@ import {
   StructureKind,
 } from '../types';
 
-export const HEAL_COST = 15;
-export const REVIVE_COST = 35;
+export const HEAL_COST = 12;
+export const REVIVE_COST = 25;
 export const RARE_CANDY_COST = 150;
 export const SELL_REFUND_RATE = 0.7;
 export const REPAIR_COST_RATE = 0.5;
@@ -344,11 +345,20 @@ export function getEffectiveAttackIntervalMs(
   );
 }
 
+/** What each act multiplies the HP, damage and healing of structures by. */
+const STRUCTURE_ACT_POWER = [1, 1.5, 2];
+
+/** Keeps structures worth their price as enemies get stronger. */
+export function getStructurePower(wave: number): number {
+  return STRUCTURE_ACT_POWER[getActIndex(wave)];
+}
+
 export function getEffectiveStructureMaxHp(
   kind: StructureKind,
   artifacts: string[],
+  wave = 1,
 ): number {
-  const base = STRUCTURE_SPECS[kind].maxHp;
+  const base = STRUCTURE_SPECS[kind].maxHp * getStructurePower(wave);
   const mult = artifacts.includes('fortification_core') ? 1.4 : 1;
   return Math.round(base * mult);
 }
@@ -519,12 +529,19 @@ export function getWaveTotals(
   return totals;
 }
 
+/** Kept low: losing Pokémon should hurt the wave, not the next three. */
+const RECOVERY_COST_GROWTH = 0.08;
+
 export function getHealCost(wave: number): number {
-  return Math.round(HEAL_COST * (1 + Math.max(0, wave - 1) * 0.12));
+  return Math.round(
+    HEAL_COST * (1 + Math.max(0, wave - 1) * RECOVERY_COST_GROWTH),
+  );
 }
 
 export function getReviveCost(wave: number): number {
-  return Math.round(REVIVE_COST * (1 + Math.max(0, wave - 1) * 0.12));
+  return Math.round(
+    REVIVE_COST * (1 + Math.max(0, wave - 1) * RECOVERY_COST_GROWTH),
+  );
 }
 
 const RARITY_BRANCH_BASE_COST: Record<PokemonRarity, number> = {
