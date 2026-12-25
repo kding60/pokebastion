@@ -5,19 +5,32 @@ import {
 } from '../../audio/sfx';
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import type { HealSource, SimEvent } from '../../engine/sim';
+import { TILE_SIZE } from '../../types';
+import { GLOSSARY } from '../../ui/glossary';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../../engine/sim/geometry';
-import type { EffectivenessTier } from '../../engine/typeChart';
+import type {
+  EffectivenessTier,
+  PokemonElementType,
+} from '../../engine/typeChart';
 import type { EffectsLayer } from './EffectsLayer';
 import type { EnemyViews } from './EnemyViews';
 import type { UnitViews } from './UnitViews';
 
 type BossEvent = Extract<SimEvent, { type: 'boss' }>;
+type DamageEvent = Extract<SimEvent, { type: 'enemy-damaged' }>;
+type ReactionEvent = Extract<SimEvent, { type: 'reaction' }>;
 
 const CORE_SHAKE_COOLDOWN_MS = 750;
 const HEAL_COLOR = '#4ade80';
 
 /** Steady trickles would bury the numbers that matter. */
 const QUIET_HEALS: readonly HealSource[] = ['regen', 'lifesteal'];
+
+const SECONDARY_COLOR = '#cbd5e1';
+const TICK_COLORS: Partial<Record<PokemonElementType, string>> = {
+  Fire: GLOSSARY.burn.color,
+  Poison: GLOSSARY.poison.color,
+};
 
 const TIER_FLOATS: Partial<
   Record<EffectivenessTier, { suffix: string; color: string }>
@@ -51,13 +64,15 @@ export class SimEventPresenter {
         this.enemies.attack(event.enemyUid);
         break;
       case 'enemy-damaged': {
-        this.enemies.flash(event.enemyUid);
-        const base = event.isCrit ? '#fde047' : '#f8fafc';
-        const { suffix, color } = tierFloat(event.tier, base);
-        const mark = event.isCrit ? '!' : '';
-        this.float(event, 22, `${event.amount}${mark}${suffix}`, color);
+        this.presentDamage(event);
         break;
       }
+      case 'enemy-missed':
+        this.float(event, 24, 'MISS', '#cbd5e1');
+        break;
+      case 'reaction':
+        this.presentReaction(event);
+        break;
       case 'enemy-killed':
         sfx.play('faint', 130);
         if (event.apGained > 0) {
@@ -66,13 +81,21 @@ export class SimEventPresenter {
         this.float(event, 10, `+₽${event.bounty}`, '#facc15');
         break;
       case 'unit-damaged': {
+        if (event.amount <= 0) {
+          this.float(event, 24, 'BLOCKED', '#7dd3fc');
+          break;
+        }
         const { suffix, color } = tierFloat(event.tier, '#fb7185');
-        this.float(event, 24, `-${event.amount}${suffix}`, color);
+        const key = `unit:${event.unitUid}`;
+        const style = { color, prefix: '-', suffix };
+        fx.floatNumber(key, event.x, event.y - 24, event.amount, style);
         break;
       }
       case 'unit-healed':
         if (!QUIET_HEALS.includes(event.source)) {
-          this.float(event, 24, `+${event.amount}`, HEAL_COLOR);
+          const key = `heal:${event.unitUid}`;
+          const style = { color: HEAL_COLOR, prefix: '+' };
+          fx.floatNumber(key, event.x, event.y - 34, event.amount, style);
         }
         break;
       case 'unit-endured':
@@ -103,6 +126,15 @@ export class SimEventPresenter {
           1.15,
         );
         sfx.play(getSpeciesUltSfx(event.speciesId), 100);
+        if (event.isFree) {
+          fx.callout(event.x, event.y - 40, 'FREE ULT!', '#f0abfc');
+        }
+        break;
+      case 'ap-refunded':
+        if (event.x === null || event.y === null) break;
+        fx.ring(event.x, event.y, 26, 0x38bdf8);
+        fx.callout(event.x, event.y - 40, `+${event.amount} AP`, '#38bdf8');
+        sfx.play('ui_confirm', 120);
         break;
       case 'ult-refunded':
         this.float(event, 24, 'SNIPE REFUND!', '#fde047');
@@ -121,7 +153,27 @@ export class SimEventPresenter {
         sfx.play('coin', 40);
         break;
       case 'structure-damaged':
-        this.float(event, 20, `-${event.amount}`, '#fdba74');
+        fx.floatNumber(
+          `wall:${event.structureUid}`,
+          event.x,
+          event.y - 20,
+          event.amount,
+          { color: '#fdba74', prefix: '-' },
+        );
+        break;
+      case 'structure-mended':
+        if (event.isRebuilt) {
+          fx.ring(event.x, event.y, 24, 0xf0abfc);
+          this.fx.callout(event.x, event.y - 24, 'REBUILT!', '#f0abfc');
+          break;
+        }
+        fx.floatNumber(
+          `mend:${event.structureUid}`,
+          event.x,
+          event.y - 8,
+          event.amount,
+          { color: HEAL_COLOR, prefix: '+', fontSize: 11 },
+        );
         break;
       case 'structure-destroyed':
         sfx.play('crumble', 120);
@@ -146,6 +198,73 @@ export class SimEventPresenter {
       default:
         break;
     }
+  }
+
+  /** Direct hits get their own number; everything they set off shares one. */
+  private presentDamage(event: DamageEvent): void {
+    const { fx } = this;
+    const { enemyUid, x, y, amount, kind, isCrit, isEmpowered } = event;
+    this.enemies.flash(enemyUid);
+    if (kind !== 'basic' && kind !== 'ult') {
+      const color =
+        (kind === 'status' && event.element && TICK_COLORS[event.element]) ||
+        SECONDARY_COLOR;
+      const style = { color, fontSize: 11 };
+      fx.floatNumber(
+        `${kind === 'status' ? kind : 'extra'}:${enemyUid}`,
+        x + 14,
+        y - (kind === 'status' ? 2 : 12),
+        amount,
+        style,
+      );
+      return;
+    }
+    const base = isEmpowered ? '#fb923c' : isCrit ? '#fde047' : '#f8fafc';
+    const { suffix, color } = tierFloat(event.tier, base);
+    if (isEmpowered) fx.ring(x, y, 18, 0xfde047, 260);
+    fx.floatNumber(`hit:${enemyUid}`, x - 4, y - 22, amount, {
+      color: isEmpowered ? base : color,
+      prefix: isEmpowered ? '✦' : '',
+      suffix: `${isCrit ? '!' : ''}${suffix}`,
+      fontSize: isEmpowered ? 16 : 13,
+    });
+  }
+
+  private presentReaction(event: ReactionEvent): void {
+    const { fx, sfx } = this;
+    const { reaction, x, y, arcs, radius } = event;
+    // Areas reach to the far edge of their last tile.
+    const reachPx = (radius + 0.5) * TILE_SIZE;
+    if (reaction === 'freeze') {
+      fx.ring(x, y, 20, 0xa8e6ff);
+      fx.callout(x, y - 34, 'FROZEN', GLOSSARY.frozen.color);
+      return;
+    }
+    switch (reaction) {
+      case 'conduct':
+        for (const to of arcs) {
+          fx.arc(x, y, to.x, to.y);
+          fx.playVfx('projectiles/lightning-bolt-impact', to.x, to.y, 0.7);
+        }
+        break;
+      case 'combust':
+        fx.ring(x, y, reachPx, 0xf97316);
+        fx.ring(x, y, reachPx * 0.6, 0xa855f7);
+        fx.playVfx('explosions/small-explosion', x, y, 1.1);
+        sfx.play('crumble', 160);
+        break;
+      case 'steam':
+        fx.cloud(x, y, reachPx);
+        break;
+      case 'shatter':
+        fx.shards(x, y);
+        fx.playVfx('impacts/rock-shatter', x, y, 1);
+        fx.shake(60, 0.0012);
+        sfx.play('crumble', 160);
+        break;
+    }
+    const { name, color } = GLOSSARY[reaction];
+    fx.callout(x, y - 36, `${name.toUpperCase()}!`, color);
   }
 
   private presentCoreHit(amount: number): void {

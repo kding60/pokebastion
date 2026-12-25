@@ -5,6 +5,12 @@ import {
   STRUCTURE_SPECS,
 } from '../../data/pokemon';
 import { getUnitRange, type RunSim } from '../../engine/sim';
+import {
+  getStacks,
+  STATUS_KINDS,
+  STATUS_SPECS,
+  type StatusState,
+} from '../../engine/status';
 import { findStructure, findUnit } from '../../engine/sim/state';
 import type { BoardSelection } from './selection';
 
@@ -53,6 +59,19 @@ export class HoverReadout {
   }
 }
 
+/** For example "Poison 4, Soaked". */
+function describeStatuses(statuses: StatusState): string {
+  const parts = STATUS_KINDS.flatMap((kind) => {
+    const stacks = getStacks(statuses, kind);
+    if (stacks === 0) return [];
+    const { name, maxStacks } = STATUS_SPECS[kind];
+    return [maxStacks > 1 ? `${name} ${stacks}` : name];
+  });
+  if (statuses.frozenMs > 0) parts.unshift('Frozen');
+  if (statuses.steamMs > 0) parts.push('Steamed');
+  return parts.length > 0 ? `  ${parts.join(', ')}` : '';
+}
+
 function describeHover(sim: RunSim, selection: BoardSelection): string {
   const { state } = sim;
   const enemy = state.enemies.find(
@@ -68,7 +87,7 @@ function describeHover(sim: RunSim, selection: BoardSelection): string {
           : spec.wallDmgMult > 1
             ? 'Wall-Breaker'
             : spec.roleLabel;
-    return `${spec.name}  HP ${Math.ceil(enemy.hp)}/${enemy.maxHp}  [${trait}]`;
+    return `${spec.name}  HP ${Math.ceil(enemy.hp)}/${enemy.maxHp}  [${trait}]${describeStatuses(enemy.statuses)}`;
   }
 
   const unit = findUnit(state, selection.hoveredUnitUid);

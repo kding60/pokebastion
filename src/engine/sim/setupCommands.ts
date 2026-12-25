@@ -1,4 +1,4 @@
-import { createGridForMap, MAP_BY_ID } from '../../data/maps';
+import { MAP_BY_ID } from '../../data/maps';
 import type { WaveDefinition } from '../../data/waves';
 import type { RunDifficulty } from '../../types';
 import { canDraftSpecies, DRAFT_BUDGET, getDraftCost } from '../rules';
@@ -9,40 +9,13 @@ import type { SimContext } from './types';
 import { spawnUnit } from './units';
 import { enterFirstPrep } from './wave';
 
-/** Commands of the menus that lead into a run: home, map, difficulty, draft. */
+/** Commands of the menus that lead into a run: home, difficulty, draft. */
 
 function mapName(mapId: string): string {
   return MAP_BY_ID[mapId]?.name ?? mapId;
 }
 
-export function openMapSelect(sim: SimContext): boolean {
-  const { state } = sim;
-  if (
-    state.phase !== 'HOME' &&
-    state.phase !== 'DIFFICULTY_SELECT' &&
-    state.phase !== 'DRAFT'
-  ) {
-    return false;
-  }
-  state.phase = 'MAP_SELECT';
-  setStatus(sim, 'Select a battlefield map.');
-  return true;
-}
-
-export function selectMap(sim: SimContext, mapId: string): boolean {
-  const { state } = sim;
-  if (state.phase !== 'MAP_SELECT') return false;
-  const spec = MAP_BY_ID[mapId];
-  if (!spec || spec.comingSoon) return false;
-  if (state.mapId !== mapId) {
-    state.mapId = mapId;
-    state.tiles = createGridForMap(mapId);
-  }
-  openDifficultySelect(sim);
-  return true;
-}
-
-function openDifficultySelect(sim: SimContext): void {
+function showDifficultySelect(sim: SimContext): void {
   sim.state.phase = 'DIFFICULTY_SELECT';
   setStatus(
     sim,
@@ -50,9 +23,15 @@ function openDifficultySelect(sim: SimContext): void {
   );
 }
 
+export function openDifficultySelect(sim: SimContext): boolean {
+  if (sim.state.phase !== 'HOME') return false;
+  showDifficultySelect(sim);
+  return true;
+}
+
 export function backToDifficultySelect(sim: SimContext): boolean {
   if (sim.state.phase !== 'DRAFT') return false;
-  openDifficultySelect(sim);
+  showDifficultySelect(sim);
   return true;
 }
 

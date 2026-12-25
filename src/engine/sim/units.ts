@@ -7,11 +7,14 @@ import {
   type BasicAttackDamageResult,
   type UnitTargetCandidate,
 } from '../combat';
+import { getUnitRules } from '../effects';
 import { getSpeciesKit } from '../kits';
 import { isInCircularRange } from '../rules';
+import { hasAnyStatus } from '../status';
 import { getSpeciesAttackType, getSpeciesTypes } from '../typeChart';
 import { EXTRA_BOLT_DELAY_MS, LEAK_DISTANCE, STATIONARY_MS } from './constants';
 import { addUlt, dealDamage, healUnit } from './damage';
+import { getEffects } from './effectState';
 import {
   chebyshevDist,
   coreDistance,
@@ -22,13 +25,7 @@ import {
 import { launchProjectile } from './projectiles';
 import { nextUid, passiveOf, potentialOf } from './state';
 import { computeLiveStats, computeMaxHp } from './stats';
-import {
-  applyBurn,
-  applyPoison,
-  applySlow,
-  applyStun,
-  hasAnyStatus,
-} from './statuses';
+import { applySlow, applyStun, inflictStatus } from './statuses';
 import type { SimContext, SimEnemy, SimUnit } from './types';
 import { castUltimate, findAutoUltTarget } from './ults';
 
@@ -71,6 +68,7 @@ export function spawnUnit(
     stationaryMs: STATIONARY_MS * 2,
     movePath: [],
     moveTarget: null,
+    move: null,
     movedSinceAttack: false,
     cursedByUid: null,
     oranUsedThisWave: false,
@@ -78,6 +76,7 @@ export function spawnUnit(
     invulnTimerMs: 0,
     weaknessPolicyTimerMs: 0,
     leftoversTimerMs: 0,
+    shield: { hp: 0, remainingMs: 0 },
   };
   sim.state.units.push(unit);
   return unit;
@@ -94,6 +93,7 @@ function stepUnit(sim: SimContext, unit: SimUnit, dtMs: number): void {
   unit.invulnTimerMs = Math.max(0, unit.invulnTimerMs - dtMs);
   unit.weaknessPolicyTimerMs = Math.max(0, unit.weaknessPolicyTimerMs - dtMs);
   data.attackCooldownMs = Math.max(0, data.attackCooldownMs - dtMs);
+  stepShield(unit, dtMs);
   stepLeftovers(sim, unit, dtMs);
 
   if (unit.movePath.length > 0) {
@@ -122,6 +122,12 @@ function stepUnit(sim: SimContext, unit: SimUnit, dtMs: number): void {
   );
   data.attackCooldownMs = stats.attackIntervalMs;
   performBasicAttack(sim, unit, target, stats.atk);
+}
+
+function stepShield({ shield }: SimUnit, dtMs: number): void {
+  if (shield.hp <= 0) return;
+  shield.remainingMs -= dtMs;
+  if (shield.remainingMs <= 0) shield.hp = 0;
 }
 
 function stepLeftovers(sim: SimContext, unit: SimUnit, dtMs: number): void {
@@ -162,21 +168,25 @@ function stepWalk(sim: SimContext, unit: SimUnit, dtMs: number): void {
     data.gx = next.gx;
     data.gy = next.gy;
     unit.movePath.shift();
+    if (unit.move) unit.move.tiles += 1;
     remainingPx -= dist;
   }
 
   unit.stationaryMs = 0;
-  if (unit.movePath.length === 0) {
-    unit.moveTarget = null;
-    data.facingDir = 0;
-    sim.state.revision += 1;
-  }
+  if (unit.movePath.length > 0) return;
+  const { move } = unit;
+  unit.moveTarget = null;
+  unit.move = null;
+  data.facingDir = 0;
+  sim.state.revision += 1;
+  if (move) sim.hooks.onUnitMoved(sim, unit, move);
 }
 
 /** Puts a unit on a tile at once (PREP moves and teleports). */
 export function placeUnit(unit: SimUnit, gx: number, gy: number): void {
   unit.movePath = [];
   unit.moveTarget = null;
+  unit.move = null;
   unit.data.gx = gx;
   unit.data.gy = gy;
   unit.x = tileCenterX(gx);
@@ -253,7 +263,7 @@ function performBasicAttack(
     heldItems: data.heldItems,
     targetHp: target.hp,
     targetMaxHp: target.maxHp,
-    targetHasStatus: hasAnyStatus(target),
+    targetHasStatus: hasAnyStatus(target.statuses),
     potential: potentialOf(sim, data.speciesId),
     subclass: spec.subclass,
     targetMovementType: ENEMY_SPECIES[target.speciesId]?.movementType,
@@ -262,7 +272,6 @@ function performBasicAttack(
     isFirstAttackAfterMove: unit.movedSinceAttack,
     attackType: getSpeciesAttackType(data.speciesId),
     defenderTypes: getSpeciesTypes(target.speciesId),
-    artifacts: sim.state.artifacts,
   });
   unit.movedSinceAttack = false;
 
@@ -277,7 +286,7 @@ function performBasicAttack(
     landBasicAttack(sim, unit, target, result),
   );
   if (result.extraBolt) {
-    // Rapid-Fire passive: a bare second bolt without on-hit effects.
+    // Rapid-Fire passive: a full second hit, without splash, chain or heal.
     fireShot(sim, unit, target, EXTRA_BOLT_DELAY_MS, () =>
       dealBasicDamage(sim, unit, target, result),
     );
@@ -339,8 +348,8 @@ function landBasicAttack(
   result: BasicAttackDamageResult,
 ): void {
   if (target.hp <= 0) return;
-  applyOnHitStatuses(sim, unit, target, result);
   dealBasicDamage(sim, unit, target, result);
+  applyOnHitStatuses(sim, unit, target, result);
   dealSplash(sim, unit, target, result.damage);
   if (result.lifestealHeal > 0) {
     healUnit(sim, unit, result.lifestealHeal, unit, 'lifesteal');
@@ -362,20 +371,7 @@ function applyOnHitStatuses(
   const { uid, speciesId, hitCount } = unit.data;
   const kit = getSpeciesKit(speciesId);
 
-  if (kit.onHitBurn || result.inflictBurn) {
-    const dps = kit.onHitBurn?.dps ?? 6;
-    const durationMs = kit.onHitBurn?.durationMs ?? 3000;
-    applyBurn(sim, target, dps, durationMs, uid);
-  }
-  if (kit.onHitPoison) {
-    applyPoison(
-      sim,
-      target,
-      kit.onHitPoison.dps,
-      kit.onHitPoison.durationMs,
-      uid,
-    );
-  }
+  if (result.inflictBurn) inflictStatus(sim, target, 'burn', 1, uid);
   applySlow(
     sim,
     target,
@@ -429,6 +425,8 @@ function dealChain(
   { chainDamage, chainTargets }: BasicAttackDamageResult,
 ): void {
   if (chainDamage <= 0 || chainTargets <= 0) return;
+  const { uid } = unit.data;
+  const { chainPct } = getUnitRules(getEffects(sim).team, uid);
   const hits = sim.state.enemies
     .filter(
       (e) =>
@@ -439,8 +437,8 @@ function dealChain(
     .slice(0, chainTargets);
   for (const enemy of hits) {
     dealDamage(sim, enemy, {
-      amount: chainDamage,
-      sourceUid: unit.data.uid,
+      amount: Math.round(chainDamage * (1 + chainPct)),
+      sourceUid: uid,
       element: getSpeciesAttackType(unit.data.speciesId),
       kind: 'chain',
     });

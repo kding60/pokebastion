@@ -312,7 +312,7 @@ Two statuses, or a status and the right attack type, set off a reaction:
 | **Steam**   | Burn meets Soaked                               | Consumes both; enemies nearby are slowed and miss |
 | **Shatter** | Rock, Ground, or Fighting hit on a Frozen enemy | Heavy bonus damage, ends the freeze               |
 
-Bosses take reactions but resist hard crowd control: slows and stuns are weaker, and a frozen boss keeps moving. Only direct hits cause reactions, so chains always end.
+Bosses take reactions but resist hard crowd control: slows are half as strong, stuns last a quarter as long, and a frozen boss keeps moving. Only direct hits cause reactions, so chains always end.
 
 ---
 
@@ -325,7 +325,7 @@ One of the game's central mechanics is the ability to reposition Pokémon during
 Moving a Pokémon in combat costs **1 AP**, however far it goes. During preparation, moving is free. The price is flat so that the question is _who_ should move and _when_, not how to count tiles.
 
 - A moved Pokémon walks to its new tile and does not attack on the way. Its **Movement Range** stat sets how fast it walks, so heavy Pokémon take longer to arrive.
-- The order can be changed while it walks. Its target tile is reserved, and enemies can still hit it.
+- Effects of a move happen when the Pokémon arrives. The order can be changed while it walks, which counts as one longer move. Its target tile is reserved, and enemies can still hit it.
 - Walking needs a free path. Walls, trees, and the Core block it, allies do not. No two Pokémon can stand on the same tile.
 - **Water-type** and **Flying** Pokémon can cross and stand on water.
 - Some Ghost and Psychic Pokémon **teleport**: they arrive at once and need no path.
@@ -760,14 +760,14 @@ The most important design objective is to make the interaction between Pokémon 
 - **Specializations:** 3 per line, same price, each changes a rule (`src/data/branches.ts`).
 - **Items:** 24 held items (up to 3 per Pokémon), 27 relics, and 18 class upgrades (`src/data/items.ts`, `src/data/classes.ts`).
 - **Builds:** Storm, Toxic, Fortress, Blink, and Battery. `tests/builds.test.ts` keeps at least 4 lines and 3 relics behind each.
-- **Statuses and reactions:** Burn, Poison, Soaked, Chill, and Shock; Conduct, Combust, Steam, and Shatter (`src/engine/status.ts`). `src/engine/effects.ts` resolves the effects of kits, branches, relics, items, and upgrades for the simulation.
+- **Statuses and reactions:** Burn, Poison, Soaked, Chill, and Shock; Conduct, Combust, Steam, and Shatter (`src/engine/status.ts`). `src/engine/effects.ts` resolves the effects of kits, branches, relics, items, and upgrades, and `src/engine/sim/effectHooks.ts` puts them into play. `tests/sim/coverage.test.ts` checks that every one of them does something in a fight.
 - **Waves:** 15 hand-written waves in 3 acts (`src/data/waves.ts`), 4 difficulties that differ by multipliers only, and a final rush 45 seconds after the last spawn.
 - **Bosses:** Onix (wave 5), Gengar (10), and Mewtwo (15), each with its own mechanic (`src/engine/sim/bosses.ts`).
 - **Shop and rewards:** Shop in every `PREP`, restocked each wave, with paid rerolls. Three reward cards per wave, one always a relic or class upgrade.
 - **Structures (9):** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free moving in `PREP`, `70%` sell refund, ruined state, and repairs at `50%` of the cost.
 - **Combat and AP:** `8` AP at the start, `10` at most, `+3` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, and `1×`/`2×` speed.
 - **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.
-- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets three kinds of bot play it.
+- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets three kinds of bot play it. The best of them follows a build, so the report can compare the five (`--tag all`).
 
 ## Planned
 

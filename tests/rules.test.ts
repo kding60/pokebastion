@@ -41,7 +41,7 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(getEffectiveAtk('0025', [])).toBe(26);
     expect(getEffectiveAtk('0025', [], true)).toBe(Math.round(26 * 1.1));
 
-    expect(getEffectiveAttackIntervalMs('0025', [])).toBe(900);
+    expect(getEffectiveAttackIntervalMs('0025')).toBe(900);
 
     expect(
       getEffectiveStructureMaxHp('wood_wall', ['fortification_core']),
@@ -143,7 +143,7 @@ describe('Game Rules, AP Movement & Economy', () => {
     // Unknown speciesId fallbacks
     expect(getEffectiveMaxHp('9999', [])).toBe(100);
     expect(getEffectiveAtk('9999', [])).toBe(20);
-    expect(getEffectiveAttackIntervalMs('9999', [])).toBe(1000);
+    expect(getEffectiveAttackIntervalMs('9999')).toBe(1000);
   });
 
   it('enforces 10-point starter draft budget and branch/held-item modifiers', () => {
@@ -176,7 +176,7 @@ describe('Game Rules, AP Movement & Economy', () => {
   it('covers attackInterval stacking, def/range fallbacks, draft limits, and roster caps', () => {
     // Storm Conductor shortens the interval. Branches carry rules, not stats.
     expect(
-      getEffectiveAttackIntervalMs('0448', [], 'lucario_extreme_speed', [
+      getEffectiveAttackIntervalMs('0448', 'lucario_extreme_speed', [
         'storm_conductor',
       ]),
     ).toBe(Math.round(850 * 0.91));

@@ -345,13 +345,7 @@ export const BUILD_TAG_INFO: Record<BuildTag, BuildTagInfo> = {
   },
 };
 
-export const BUILD_TAGS: readonly BuildTag[] = [
-  'storm',
-  'toxic',
-  'fortress',
-  'blink',
-  'battery',
-];
+export { BUILD_TAGS } from '../engine/rules';
 
 export function isGlossaryId(id: string): id is GlossaryId {
   return Object.prototype.hasOwnProperty.call(GLOSSARY, id);

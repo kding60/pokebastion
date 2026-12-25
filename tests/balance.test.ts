@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_CATALOG } from '../src/data/maps';
+import { POKEMON_SPECIES } from '../src/data/pokemon';
 import { RUN_DIFFICULTIES } from '../src/data/waves';
 import { formatBalanceReport } from '../src/engine/balanceReport';
 import {
@@ -92,6 +93,26 @@ describe('bots on the real simulation', () => {
     expect(runs.filter((r) => r.isStuck)).toEqual([]);
   });
 
+  it('follows the build it was given', () => {
+    const run = simulateRun({
+      bot: 'tactician',
+      difficulty: 'easy',
+      seed: 3,
+      tag: 'fortress',
+    });
+    expect(run.tag).toBe('fortress');
+    const branches = run.acquired.filter((a) => a.kind === 'branch');
+    const fitting = branches.filter(({ id }) =>
+      Object.values(POKEMON_SPECIES).some((species) =>
+        species.branches.some(
+          (b) => b.id === id && b.tags?.includes('fortress'),
+        ),
+      ),
+    );
+    expect(branches.length).toBeGreaterThan(0);
+    expect(fitting.length).toBeGreaterThan(branches.length / 2);
+  });
+
   it('gets further when playing better and on easier settings', () => {
     const passive = meanWavesCleared(playAll('passive', 'normal'));
     const easy = meanWavesCleared(playAll('tactician', 'easy'));
@@ -107,6 +128,7 @@ describe('summarizeRuns', () => {
     bot: 'static',
     difficulty: 'normal',
     seed: 1,
+    tag: null,
     didWin: false,
     isStuck: false,
     wave: 2,
@@ -161,6 +183,16 @@ describe('summarizeRuns', () => {
         waveError: 0,
       },
     ]);
+  });
+
+  it('reports each build a tactician went for', () => {
+    const storm: RunRecord = { ...late, bot: 'tactician', tag: 'storm' };
+    const wonStorm: RunRecord = { ...won, bot: 'tactician', tag: 'storm' };
+    const summary = summarizeRuns([early, storm, wonStorm]);
+    expect(summary.tags).toMatchObject([
+      { tag: 'storm', runs: 2, winRate: 0.5, meanWavesCleared: 12 },
+    ]);
+    expect(formatBalanceReport(summary, 1)).toContain('BUILDS (tactician)');
   });
 
   it('formats a report with readable names', () => {

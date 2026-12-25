@@ -216,20 +216,14 @@ function applyStatModifiers(
   return acc;
 }
 
-/*
- * No relic changes plain stats: relics are effects (`effects.ts`). The
- * `artifacts` parameters below only match the calls in `combat.ts` and can go
- * together with them.
- */
+/* No relic changes plain stats: relics are effects (`effects.ts`). */
 
 export function getEffectiveMaxHp(
   speciesId: string,
   upgrades: string[],
   branchId: string | null = null,
   heldItems: string[] = [],
-  artifacts: string[] = [],
 ): number {
-  void artifacts;
   const base = POKEMON_SPECIES[speciesId]?.maxHp ?? 100;
   let initMult = 1;
   if (getEvolutionTargets(speciesId).length > 0) {
@@ -259,10 +253,8 @@ export function getEffectiveAtk(
   hasBulbasaurAura = false,
   branchId: string | null = null,
   heldItems: string[] = [],
-  artifacts: string[] = [],
 ): number {
   const sp = POKEMON_SPECIES[speciesId];
-  void artifacts;
   const base = sp?.atk ?? 20;
   let initMult = 1;
   if (hasBulbasaurAura) initMult += 0.1;
@@ -292,9 +284,7 @@ export function getEffectiveDef(
   branchId: string | null = null,
   heldItems: string[] = [],
   upgrades: string[] = [],
-  artifacts: string[] = [],
 ): number {
-  void artifacts;
   const base = POKEMON_SPECIES[speciesId]?.def ?? 0;
   let extraDef = 0;
   if (getEvolutionTargets(speciesId).length > 0) {
@@ -335,7 +325,6 @@ export function getEffectiveRange(
 
 export function getEffectiveAttackIntervalMs(
   speciesId: string,
-  _artifacts: string[],
   branchId: string | null = null,
   heldItems: string[] = [],
   upgrades: string[] = [],
@@ -678,6 +667,14 @@ export function pickShopItemIds(
   }
   return picked;
 }
+
+export const BUILD_TAGS: readonly BuildTag[] = [
+  'storm',
+  'toxic',
+  'fortress',
+  'blink',
+  'battery',
+];
 
 /** Every build tag a species' three branches can lead to, without repeats. */
 export function getSpeciesBuildTags(speciesId: string): BuildTag[] {

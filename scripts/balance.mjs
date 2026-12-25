@@ -10,14 +10,17 @@ import { build } from 'esbuild';
 
 const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
 const BOTS = ['passive', 'static', 'tactician'];
+const TAGS = ['storm', 'toxic', 'fortress', 'blink', 'battery'];
 const COLLECTIONS = ['starter', 'full'];
 const RUNS_PER_BATCH = 5;
 
 const HELP = `Usage: npm run balance -- [options]
 
-  --runs N          runs per bot and difficulty (default 300)
+  --runs N          runs per bot, difficulty and --tag (default 300)
   --difficulty D    ${DIFFICULTIES.join(', ')}; comma-separated (default all)
   --bot B           ${BOTS.join(', ')}; comma-separated (default all)
+  --tag T           build the tactician follows: ${TAGS.join(', ')},
+                    or all; comma-separated (default: it picks one per run)
   --collection C    draft from a "starter" save or the "full" roster (default starter)
   --potential N     Potential stars on every species, 0-5 (default 0)
   --seed N          first seed; the same seeds give the same report (default 1)
@@ -55,6 +58,7 @@ function readOptions() {
         runs: { type: 'string', default: '300' },
         difficulty: { type: 'string' },
         bot: { type: 'string' },
+        tag: { type: 'string' },
         collection: { type: 'string', default: 'starter' },
         potential: { type: 'string', default: '0' },
         seed: { type: 'string', default: '1' },
@@ -132,6 +136,10 @@ async function main() {
     fail(`Unknown --collection "${collection}".`);
   }
 
+  const tags =
+    options.tag === undefined
+      ? [null]
+      : readList('tag', options.tag === 'all' ? undefined : options.tag, TAGS);
   const queue = [];
   for (const difficulty of readList(
     'difficulty',
@@ -139,9 +147,11 @@ async function main() {
     DIFFICULTIES,
   )) {
     for (const bot of readList('bot', options.bot, BOTS)) {
-      for (let i = 0; i < runs; i++) {
-        const seed = firstSeed + i;
-        queue.push({ difficulty, bot, seed, collection, potential });
+      for (const tag of bot === 'tactician' ? tags : [null]) {
+        for (let i = 0; i < runs; i++) {
+          const seed = firstSeed + i;
+          queue.push({ difficulty, bot, tag, seed, collection, potential });
+        }
       }
     }
   }

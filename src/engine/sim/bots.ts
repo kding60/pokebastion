@@ -4,13 +4,16 @@ import {
   POKEMON_SPECIES,
   STRUCTURE_SPECS,
 } from '../../data/pokemon';
-import type { RewardOption, StructureKind } from '../../types';
+import type { BuildTag, RewardOption, StructureKind } from '../../types';
 import { findPath, type GridPoint } from '../pathfinding';
 import {
+  BUILD_TAGS,
   canDraftSpecies,
   getBranchCost,
   getHealCost,
+  getBranchSpec,
   getReviveCost,
+  getSpeciesBuildTags,
   isInCircularRange,
   MAX_ACTIVE_UNITS,
   MAX_HELD_ITEMS,
@@ -20,6 +23,7 @@ import { getUnlockedIds } from '../save';
 import {
   chebyshevDist,
   coreDistance,
+  keyOf,
   tileCenterX,
   tileCenterY,
 } from './geometry';
@@ -37,8 +41,9 @@ import type { SimEnemy, SimUnit } from './types';
  * - `passive` drafts a team and never does anything again except take rewards.
  * - `static` places its team sensibly and spends its gold, but never acts in
  *   combat.
- * - `tactician` is `static` plus AP: it moves units onto threats nobody covers
- *   and out of Gengar's curse.
+ * - `tactician` is `static` plus AP and a plan: it moves units onto threats
+ *   nobody covers and out of Gengar's curse, and commits to one build tag whose
+ *   specializations, relics, items, walls or moves it prefers.
  *
  * Purchases and rewards are deliberately somewhat random, so that every option
  * is tried often enough to be compared.
@@ -48,6 +53,8 @@ export type BotKind = 'passive' | 'static' | 'tactician';
 export const BOT_KINDS: readonly BotKind[] = ['passive', 'static', 'tactician'];
 
 export interface Bot {
+  /** The build it works towards, once it has seen its team. */
+  readonly tag: BuildTag | null;
   prep(sim: RunSim): void;
   /** Called before every combat step. */
   tick(sim: RunSim, dtMs: number): void;
@@ -57,6 +64,8 @@ export interface Bot {
 
 /** How far from the Core bots place units and structures. */
 const BASE_RADIUS = 6;
+/** Walls further out than this leave too much ground to close off. */
+const GATE_RADIUS = 4;
 const HEAL_BELOW_RATIO = 0.7;
 const MAX_STRUCTURES = 12;
 
@@ -66,6 +75,11 @@ const THREAT_DISTANCE = 5;
 const REORDER_MS = 3000;
 /** AP kept back on boss waves to answer a curse. */
 const CURSE_AP_RESERVE = 2;
+/** AP a Blink team keeps for threats instead of spending it on attacks. */
+const BLINK_AP_RESERVE = 3;
+/** How often a tactician takes the option that fits its build. */
+const FOLLOW_BUILD_CHANCE = 0.8;
+const MAX_FORTRESS_STRUCTURES = 18;
 
 function pickRandom<T>(rng: () => number, list: readonly T[]): T | undefined {
   return list[Math.floor(rng() * list.length)];
@@ -87,22 +101,54 @@ function maxBy<T>(
   return best;
 }
 
-/** Drafts a random legal team that spends the whole budget when it can. */
-export function draftTeam(sim: RunSim, rng: () => number): void {
+/**
+ * Drafts a random legal team that spends the whole budget when it can, from
+ * species that have a specialization for `tag` as long as there are any.
+ */
+export function draftTeam(
+  sim: RunSim,
+  rng: () => number,
+  tag: BuildTag | null = null,
+): void {
   sim.clearDraft();
   const pool = getUnlockedIds(sim.save);
   for (;;) {
-    const id = pickRandom(
-      rng,
-      pool.filter((p) => canDraftSpecies(sim.state.draftIds, p)),
-    );
+    const legal = pool.filter((p) => canDraftSpecies(sim.state.draftIds, p));
+    const fitting = tag
+      ? legal.filter((p) => getSpeciesBuildTags(p).includes(tag))
+      : [];
+    const id = pickRandom(rng, fitting.length > 0 ? fitting : legal);
     if (!id || !sim.toggleDraft(id)) return;
   }
 }
 
-export function createBot(kind: BotKind, rng: () => number): Bot {
+/** What a bot is building towards. Shared by its purchases, picks and moves. */
+interface Plan {
+  tag: BuildTag | null;
+}
+
+/** The tag most of the team can specialize in, with ties broken at random. */
+function pickTag(sim: RunSim, rng: () => number): BuildTag | null {
+  const tags = sim.state.units.flatMap((u) =>
+    getSpeciesBuildTags(u.data.speciesId),
+  );
+  return (
+    maxBy(
+      BUILD_TAGS,
+      (tag) => tags.filter((t) => t === tag).length + rng() * 1.5,
+    ) ?? null
+  );
+}
+
+/** `tag` makes a tactician follow one build instead of picking its own. */
+export function createBot(
+  kind: BotKind,
+  rng: () => number,
+  tag: BuildTag | null = null,
+): Bot {
   if (kind === 'passive') {
     return {
+      tag: null,
       prep: () => undefined,
       tick: () => undefined,
       pickReward: (sim) => {
@@ -112,9 +158,20 @@ export function createBot(kind: BotKind, rng: () => number): Bot {
       },
     };
   }
-  const prep = createPrepPlan(rng);
-  const tick = kind === 'tactician' ? createTactics() : () => undefined;
-  return { prep, tick, pickReward: (sim) => pickGoodReward(sim, rng) };
+  const plan: Plan = { tag: null };
+  const prep = createPrepPlan(rng, plan);
+  const isTactician = kind === 'tactician';
+  return {
+    get tag() {
+      return plan.tag;
+    },
+    prep: (sim) => {
+      if (isTactician) plan.tag ??= tag ?? pickTag(sim, rng);
+      prep(sim);
+    },
+    tick: isTactician ? createTactics(plan) : () => undefined,
+    pickReward: (sim) => pickGoodReward(sim, rng, plan),
+  };
 }
 
 // --- Rewards -----------------------------------------------------------------
@@ -138,10 +195,13 @@ function scoreReward(sim: RunSim, reward: RewardOption): number {
 function pickGoodReward(
   sim: RunSim,
   rng: () => number,
+  { tag }: Plan,
 ): RewardOption | undefined {
+  const fits = (r: RewardOption): boolean =>
+    tag !== null && (r.tags?.includes(tag) ?? false);
   const choice = maxBy(
     sim.state.rewardChoices,
-    (r) => scoreReward(sim, r) + rng() * 2,
+    (r) => scoreReward(sim, r) + (fits(r) ? 1 : 0) + rng() * 2,
   );
   if (choice) sim.pickReward(choice.id);
   return choice;
@@ -155,20 +215,20 @@ interface Goal {
 }
 
 /** Recovers the team, sets it up, then saves for one random goal at a time. */
-function createPrepPlan(rng: () => number): (sim: RunSim) => void {
+function createPrepPlan(rng: () => number, plan: Plan): (sim: RunSim) => void {
   return (sim) => {
     for (const { data } of sim.state.units) {
       if (!data.autoUlt) sim.toggleAutoUlt(data.uid);
     }
     for (const id of [...sim.state.reserveIds]) sim.deployReserve(id);
     recoverTeam(sim);
-    equipBag(sim, rng);
+    equipBag(sim, rng, plan);
     for (let i = 0; i < 40; i++) {
-      const goal = chooseGoal(sim, rng);
+      const goal = chooseGoal(sim, rng, plan);
       if (!goal || sim.state.gold < goal.cost || !goal.buy()) break;
     }
-    equipBag(sim, rng);
-    placeTeam(sim);
+    equipBag(sim, rng, plan);
+    placeTeam(sim, plan);
   };
 }
 
@@ -194,35 +254,57 @@ function recoverTeam(sim: RunSim): void {
   if (state.gold > 40) sim.repairAllStructures();
 }
 
-function equipBag(sim: RunSim, rng: () => number): void {
+/** Specialized for the tag. */
+function hasBranchFor(unit: SimUnit, tag: BuildTag): boolean {
+  const { speciesId, branchId } = unit.data;
+  return getBranchSpec(speciesId, branchId)?.tags?.includes(tag) ?? false;
+}
+
+function equipBag(sim: RunSim, rng: () => number, { tag }: Plan): void {
   for (const itemId of [...sim.state.heldItemInventory]) {
-    const holder = pickRandom(
-      rng,
-      sim.state.units.filter(
-        ({ data }) =>
-          data.heldItems.length < MAX_HELD_ITEMS &&
-          !data.heldItems.includes(itemId),
-      ),
+    const free = sim.state.units.filter(
+      ({ data }) =>
+        data.heldItems.length < MAX_HELD_ITEMS &&
+        !data.heldItems.includes(itemId),
     );
+    const fitting =
+      tag && HELD_ITEMS[itemId]?.tags?.includes(tag)
+        ? free.filter((unit) => hasBranchFor(unit, tag))
+        : [];
+    const holder = pickRandom(rng, fitting.length > 0 ? fitting : free);
     if (holder) sim.equipItem(holder.data.uid, itemId);
   }
 }
 
-function chooseGoal(sim: RunSim, rng: () => number): Goal | undefined {
+function chooseGoal(
+  sim: RunSim,
+  rng: () => number,
+  plan: Plan,
+): Goal | undefined {
   const makers = [specializeGoal, evolveGoal, itemGoal, structureGoal];
-  const goals = makers.flatMap((make) => make(sim, rng) ?? []);
+  if (plan.tag === 'fortress') makers.push(structureGoal);
+  const goals = makers.flatMap((make) => make(sim, rng, plan) ?? []);
   return pickRandom(rng, goals);
 }
 
-function specializeGoal(sim: RunSim, rng: () => number): Goal | null {
-  const unit = pickRandom(
-    rng,
-    sim.state.units.filter((u) => !u.data.branchId),
-  );
+function specializeGoal(
+  sim: RunSim,
+  rng: () => number,
+  { tag }: Plan,
+): Goal | null {
+  const open = sim.state.units.filter((u) => !u.data.branchId);
+  const isFollowing = tag !== null && rng() < FOLLOW_BUILD_CHANCE;
+  const fitting = isFollowing
+    ? open.filter((u) => getSpeciesBuildTags(u.data.speciesId).includes(tag))
+    : [];
+  const unit = pickRandom(rng, fitting.length > 0 ? fitting : open);
   if (!unit) return null;
   const { uid, speciesId } = unit.data;
   const { branches } = POKEMON_SPECIES[speciesId];
-  const index = Math.floor(rng() * branches.length);
+  const own = isFollowing
+    ? branches.findIndex((b) => b.tags?.includes(tag))
+    : -1;
+  const index = own >= 0 ? own : Math.floor(rng() * branches.length);
   return {
     cost: getBranchCost(speciesId, index),
     buy: () => sim.specializeUnit(uid, branches[index].id),
@@ -246,33 +328,43 @@ function evolveGoal(sim: RunSim, rng: () => number): Goal | null {
   };
 }
 
-function itemGoal(sim: RunSim, rng: () => number): Goal | null {
+function itemGoal(sim: RunSim, rng: () => number, plan: Plan): Goal | null {
   const { shopOfferItemIds, shopPurchasedItemIds, units } = sim.state;
   const hasSlot = units.some((u) => u.data.heldItems.length < MAX_HELD_ITEMS);
-  const itemId = pickRandom(
-    rng,
-    shopOfferItemIds.filter((id) => !shopPurchasedItemIds.has(id)),
-  );
+  const { tag } = plan;
+  const offers = shopOfferItemIds.filter((id) => !shopPurchasedItemIds.has(id));
+  const fitting = tag
+    ? offers.filter((id) => HELD_ITEMS[id].tags?.includes(tag))
+    : [];
+  const itemId = pickRandom(rng, fitting.length > 0 ? fitting : offers);
   if (!hasSlot || !itemId) return null;
   return {
     cost: HELD_ITEMS[itemId].cost,
     buy: () => {
       const didBuy = sim.buyHeldItem(itemId);
-      equipBag(sim, rng);
+      equipBag(sim, rng, plan);
       return didBuy;
     },
   };
 }
 
-function structureGoal(sim: RunSim, rng: () => number): Goal | null {
-  if (sim.state.structures.length >= MAX_STRUCTURES) return null;
-  const kinds = Object.keys(STRUCTURE_SPECS) as StructureKind[];
+function structureGoal(
+  sim: RunSim,
+  rng: () => number,
+  { tag }: Plan,
+): Goal | null {
+  const gate = tag === 'fortress' ? findGateTile(sim) : null;
+  const limit = tag === 'fortress' ? MAX_FORTRESS_STRUCTURES : MAX_STRUCTURES;
+  if (sim.state.structures.length >= limit) return null;
+  const kinds = (Object.keys(STRUCTURE_SPECS) as StructureKind[]).filter(
+    (k) => !gate || STRUCTURE_SPECS[k].blocksGround,
+  );
   const kind = pickRandom(rng, kinds);
   if (!kind) return null;
   return {
     cost: getBuildCost(sim, kind),
     buy: () => {
-      const tile = findStructureTile(sim, kind);
+      const tile = gate ?? findStructureTile(sim, kind);
       return tile !== null && sim.placeStructure(kind, tile.gx, tile.gy);
     },
   };
@@ -304,9 +396,10 @@ function* tilesAroundCore(): Generator<GridPoint> {
 
 /**
  * Puts each unit, strongest first, where it reaches the most of the approach
- * with the least firepower on it so far. Melee units stand in the way.
+ * with the least firepower on it so far. Melee units stand in the way. A
+ * Battery team stays close enough together to share charge.
  */
-function placeTeam(sim: RunSim): void {
+function placeTeam(sim: RunSim, { tag }: Plan): void {
   const approaches = getApproaches(sim);
   const firepower = approaches.map(() => 0);
   const team = sim.state.units
@@ -317,6 +410,7 @@ function placeTeam(sim: RunSim): void {
     })
     .sort((a, b) => b.dps - a.dps);
 
+  const placed: GridPoint[] = [];
   for (const { unit, range, dps } of team) {
     const covers = (tile: GridPoint, route: readonly GridPoint[]): number =>
       Math.min(
@@ -337,6 +431,12 @@ function placeTeam(sim: RunSim): void {
           );
         }
       });
+      if (tag === 'battery') {
+        const near = placed.filter(
+          (p) => chebyshevDist(p.gx, p.gy, tile.gx, tile.gy) <= 2,
+        ).length;
+        total *= 1 + 0.15 * near;
+      }
       const isExposed = nearest <= 1;
       return total * (isExposed && range > 2 ? 0.7 : 1);
     };
@@ -348,6 +448,7 @@ function placeTeam(sim: RunSim): void {
     );
     const best = maxBy(tiles, score);
     if (!best) continue;
+    placed.push(best);
     if (best.gx !== gx || best.gy !== gy) {
       sim.moveUnitInPrep(uid, best.gx, best.gy);
     }
@@ -355,6 +456,41 @@ function placeTeam(sim: RunSim): void {
       if (covers(best, route) > 0) firepower[i] += dps;
     });
   }
+}
+
+/**
+ * Where a Fortress team walls up next: the narrowest spot of a route that is
+ * still open. Once every route is closed, enemies have to break the walls.
+ */
+function findGateTile({ state }: RunSim): GridPoint | null {
+  const blocked = getBlockedWallKeys(state);
+  const isOpen = (gx: number, gy: number): boolean =>
+    !blocked.has(keyOf(gx, gy)) &&
+    !['water', 'tree', undefined].includes(state.tiles[gy]?.[gx]);
+  const gapWidth = (p: GridPoint, dx: number, dy: number): number => {
+    let width = 1;
+    for (const sign of [1, -1]) {
+      for (let i = sign; isOpen(p.gx + i * dx, p.gy + i * dy); i += sign) {
+        width += 1;
+      }
+    }
+    return width;
+  };
+  for (const { cells } of state.portals) {
+    const route = findPath(cells[0], state.tiles, blocked, 'ground') ?? [];
+    const spots = route.filter(
+      ({ gx, gy }) =>
+        coreDistance(gx, gy) >= 2 &&
+        coreDistance(gx, gy) <= GATE_RADIUS &&
+        isValidBuildTile(state, gx, gy),
+    );
+    const gate = maxBy(
+      spots,
+      (p) => -Math.min(gapWidth(p, 1, 0), gapWidth(p, 0, 1)),
+    );
+    if (gate) return gate;
+  }
+  return null;
 }
 
 /** Support next to the team; walls and traps on the best-covered approach. */
@@ -389,8 +525,11 @@ function canFight(unit: SimUnit): boolean {
   return !unit.data.fainted && !unit.cursedByUid && unit.movePath.length === 0;
 }
 
-/** Reacts four times a second: curses first, then threats nobody covers. */
-function createTactics(): (sim: RunSim, dtMs: number) => void {
+/**
+ * Reacts four times a second: curses first, then threats nobody covers. A
+ * Blink team spends spare AP on jumping at whatever is closest to the Core.
+ */
+function createTactics(plan: Plan): (sim: RunSim, dtMs: number) => void {
   let sincePlanMs = 0;
   const lastOrderAt = new Map<string, number>();
 
@@ -409,14 +548,20 @@ function createTactics(): (sim: RunSim, dtMs: number) => void {
 
     const reserve = gengar ? CURSE_AP_RESERVE : 0;
     if (state.ap <= reserve) return;
-    const threat = findUncoveredThreat(sim);
-    if (!threat) return;
     const now = state.waveElapsedMs;
+    const isFree = (u: SimUnit): boolean =>
+      canFight(u) &&
+      now - (lastOrderAt.get(u.data.uid) ?? -Infinity) >= REORDER_MS;
+    const uncovered = findUncoveredThreat(sim);
+    const isAttack =
+      !uncovered &&
+      plan.tag === 'blink' &&
+      state.ap > reserve + BLINK_AP_RESERVE;
+    const threat = isAttack ? findLeader(sim) : uncovered;
+    if (!threat) return;
     const helpers = state.units.filter(
       (u) =>
-        canFight(u) &&
-        now - (lastOrderAt.get(u.data.uid) ?? -Infinity) >= REORDER_MS &&
-        !hasTarget(sim, u),
+        isFree(u) && (isAttack ? hasBranchFor(u, 'blink') : !hasTarget(sim, u)),
     );
     const helper = maxBy(
       helpers,
@@ -434,6 +579,14 @@ function hasTarget(sim: RunSim, unit: SimUnit): boolean {
   return sim.state.enemies.some(
     (e) => e.hp > 0 && isInCircularRange(gx, gy, e.gx, e.gy, range),
   );
+}
+
+/** The enemy closest to the Core, once it is near enough to be worth AP. */
+function findLeader(sim: RunSim): SimEnemy | undefined {
+  const near = sim.state.enemies.filter(
+    (e) => e.hp > 0 && coreDistance(e.gx, e.gy) <= BASE_RADIUS,
+  );
+  return maxBy(near, (e) => -coreDistance(e.gx, e.gy));
 }
 
 /** The enemy closest to the Core that no unit can currently reach. */

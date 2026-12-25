@@ -1,7 +1,6 @@
 import { HELD_ITEMS, POKEMON_SPECIES } from '../data/pokemon';
 import {
   MovementType,
-  PokemonBranch,
   PokemonClass,
   PokemonSubclass,
   TARGET_PRIORITIES,
@@ -52,15 +51,8 @@ export function computeUnitMaxHp(
   heldItems: string[] = [],
   potential = 0,
   subclass?: PokemonSubclass,
-  artifacts: string[] = [],
 ): number {
-  const base = getEffectiveMaxHp(
-    speciesId,
-    upgrades,
-    branchId,
-    heldItems,
-    artifacts,
-  );
+  const base = getEffectiveMaxHp(speciesId, upgrades, branchId, heldItems);
   const bonuses = getSpeciesPotentialBonuses(speciesId, potential, subclass);
   const bastionHpMult = bonuses.subclassPassive === 'Bastion' ? 1.1 : 1;
   return Math.round(base * bonuses.hpMult * bastionHpMult);
@@ -73,7 +65,6 @@ export function computeUnitAtk(
   branchId: string | null = null,
   heldItems: string[] = [],
   potential = 0,
-  artifacts: string[] = [],
 ): number {
   const base = getEffectiveAtk(
     speciesId,
@@ -81,7 +72,6 @@ export function computeUnitAtk(
     hasBulbasaurAura,
     branchId,
     heldItems,
-    artifacts,
   );
   const bonuses = getSpeciesPotentialBonuses(speciesId, potential);
   return Math.round(base * bonuses.atkMult);
@@ -94,15 +84,8 @@ export function computeUnitDef(
   upgrades: string[] = [],
   potential = 0,
   subclass?: PokemonSubclass,
-  artifacts: string[] = [],
 ): number {
-  const base = getEffectiveDef(
-    speciesId,
-    branchId,
-    heldItems,
-    upgrades,
-    artifacts,
-  );
+  const base = getEffectiveDef(speciesId, branchId, heldItems, upgrades);
   const bonuses = getSpeciesPotentialBonuses(speciesId, potential, subclass);
   return base + (bonuses.subclassPassive === 'Bastion' ? 5 : 0);
 }
@@ -122,7 +105,6 @@ export function computeUnitRange(
 
 export function computeUnitAttackIntervalMs(
   speciesId: string,
-  artifacts: string[],
   branchId: string | null = null,
   heldItems: string[] = [],
   upgrades: string[] = [],
@@ -130,7 +112,6 @@ export function computeUnitAttackIntervalMs(
 ): number {
   const base = getEffectiveAttackIntervalMs(
     speciesId,
-    artifacts,
     branchId,
     heldItems,
     upgrades,
@@ -158,9 +139,9 @@ export function computeKillBounty(
  * ★5 subclass passives handled in pure combat math:
  * - Bastion, Sniper, Chain, Healer, Elemental AoE, Displacer, Artillery (+10% AoE dmg),
  *   Status (computeStatusDurationMs), Duelist, Interceptor, Ambusher, Rapid-Fire, Juggernaut.
- * Scene-level hooks required for: Wallguard (adjacent structure DR), Cleave (splash),
- * Buffer (aura +5% ATK/SPD), Tactician (ally ult charge aura), Hazard Setter (hazard dmg/duration),
- * and Artillery (+20% splash radius).
+ * The simulation adds Wallguard (adjacent structure DR), Cleave (splash), Buffer
+ * (aura +5% ATK/SPD), Tactician (ally ult charge aura), Hazard Setter (hazard
+ * dmg/duration) and Artillery (+20% splash radius).
  */
 export function computeUltPower(
   baseAtk: number,
@@ -216,7 +197,6 @@ export interface BasicAttackDamageInput {
   baseAtk: number;
   speciesId: string;
   hitCount: number;
-  branchSpecial?: PokemonBranch['special'];
   heldItems: readonly string[];
   targetHp: number;
   targetMaxHp: number;
@@ -227,10 +207,8 @@ export interface BasicAttackDamageInput {
   targetIsBoss?: boolean;
   targetIsLeaking?: boolean;
   isFirstAttackAfterMove?: boolean;
-  weaknessPolicyActive?: boolean;
   attackType?: PokemonElementType;
   defenderTypes?: readonly PokemonElementType[];
-  artifacts?: readonly string[];
 }
 
 export interface BasicAttackDamageResult {
@@ -241,7 +219,6 @@ export interface BasicAttackDamageResult {
   lifestealHeal: number;
   chainDamage: number;
   chainTargets: number;
-  slowFactor?: number;
   slowDurationMs?: number;
   inflictBurn?: boolean;
   recoilPct?: number;
@@ -269,13 +246,6 @@ export function computeBasicAttackDamage(
     critMult = Math.max(critMult, kit.critMult ?? 1.75);
   }
   if (
-    input.branchSpecial === 'crit_boost' &&
-    input.hitCount > 0 &&
-    input.hitCount % 5 === 0
-  ) {
-    critMult = Math.max(critMult, 1.6);
-  }
-  if (
     input.heldItems.includes('scope_lens') &&
     input.hitCount > 0 &&
     input.hitCount % 4 === 0
@@ -285,10 +255,6 @@ export function computeBasicAttackDamage(
   if (critMult > 1) {
     damage = Math.round(damage * critMult);
     isCrit = true;
-  }
-
-  if (input.weaknessPolicyActive) {
-    damage = Math.round(damage * 1.2);
   }
 
   if (kit.statusBonusDmgPct && input.targetHasStatus) {
@@ -364,37 +330,23 @@ export function computeBasicAttackDamage(
     ? 0
     : 15 * (1 + (kit.ultChargeBonusPct ?? 0)) * itemUltMult;
   const lifestealPct = Math.max(
-    input.branchSpecial === 'lifesteal' ? 0.25 : 0,
     input.heldItems.includes('shell_bell') ? 0.12 : 0,
     kit.onHitLifestealPct ?? 0,
   );
   const lifestealHeal =
     lifestealPct > 0 ? Math.max(1, Math.round(damage * lifestealPct)) : 0;
 
-  const branchChain = input.branchSpecial === 'chain_hit';
   const hasGriseous = input.heldItems.includes('griseous_core');
   const hasStorm = input.heldItems.includes('storm_conductor');
   const itemChainRatio = hasGriseous ? 0.35 : hasStorm ? 0.25 : 0;
   const itemChainTargets = hasGriseous ? 2 : hasStorm ? 1 : 0;
   const kitChain = kit.onHitChain;
-  const hasChain = branchChain || itemChainTargets > 0 || Boolean(kitChain);
-  const chainRatio = Math.max(
-    branchChain ? 0.4 : 0,
-    itemChainRatio,
-    kitChain?.dmgRatio ?? 0,
-  );
-  const baseChainDamage = hasChain
+  const hasChain = itemChainTargets > 0 || Boolean(kitChain);
+  const chainRatio = Math.max(itemChainRatio, kitChain?.dmgRatio ?? 0);
+  const chainDamage = hasChain
     ? Math.max(1, Math.round(damage * chainRatio))
     : 0;
-  const chainDamage =
-    baseChainDamage > 0 && input.artifacts?.includes('loaded_dice')
-      ? Math.max(1, Math.round(baseChainDamage * 1.3))
-      : baseChainDamage;
-  const baseTargets = Math.max(
-    branchChain ? 1 : 0,
-    itemChainTargets,
-    kitChain?.targets ?? 0,
-  );
+  const baseTargets = Math.max(itemChainTargets, kitChain?.targets ?? 0);
   const chainTargets = hasChain
     ? bonuses.subclassPassive === 'Chain'
       ? Math.max(2, baseTargets)
@@ -419,7 +371,6 @@ export function computeBasicAttackDamage(
     lifestealHeal,
     chainDamage,
     chainTargets,
-    slowFactor: kingsRockFlinch ? 0.4 : undefined,
     slowDurationMs: kingsRockFlinch ? 1500 : undefined,
     inflictBurn: hasGriseous || undefined,
     recoilPct: input.heldItems.includes('life_orb') ? 0.04 : undefined,
@@ -435,13 +386,11 @@ export interface EnemyAttackDamageInput {
   unitStationaryMs: number;
   unitHeldItems: readonly string[];
   unitAdjacentToStructure: boolean;
-  unitBranchSpecial?: PokemonBranch['special'];
   unitPotential?: number;
   unitSubclass?: PokemonSubclass;
   isMelee?: boolean;
   attackType?: PokemonElementType;
   defenderTypes?: readonly PokemonElementType[];
-  artifacts?: readonly string[];
 }
 
 export interface EnemyAttackDamageResult {
@@ -493,12 +442,7 @@ export function computeEnemyAttackDamage(
     input.unitHeldItems.includes('lustrous_aegis')
       ? 0.25
       : 0;
-  const thornsPct = Math.max(
-    input.unitBranchSpecial === 'thorns' ? 0.25 : 0,
-    kit.thornsPct ?? 0,
-    juggernautThorns,
-    itemThorns,
-  );
+  const thornsPct = Math.max(kit.thornsPct ?? 0, juggernautThorns, itemThorns);
   const reflectedThorns =
     thornsPct > 0 ? Math.max(2, Math.round(damage * thornsPct)) : 0;
 

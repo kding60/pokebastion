@@ -1,5 +1,6 @@
 import { ENEMY_SPECIES, POKEMON_SPECIES } from '../../data/pokemon';
 import { computeUltPower } from '../combat';
+import { getUnitRules } from '../effects';
 import { getSpeciesKit, type SpeciesKit } from '../kits';
 import type { GridPoint } from '../pathfinding';
 import { isInCircularRange } from '../rules';
@@ -10,12 +11,13 @@ import {
 } from '../typeChart';
 import { ULT_RADIUS } from './constants';
 import { dealDamage, healUnit } from './damage';
+import { getEffects } from './effectState';
 import { knockbackEnemy } from './enemies';
 import { tileCenterX, tileCenterY, vectorToPmdDir } from './geometry';
 import { placeHazard } from './hazards';
 import { passiveOf, potentialOf, setStatus } from './state';
 import { computeLiveStats, getUnitRange } from './stats';
-import { applyBurn, applyPoison, applySlow, applyStun } from './statuses';
+import { applySlow, applyStun } from './statuses';
 import type { SimContext, SimEnemy, SimUnit } from './types';
 import { findTargetInRange } from './units';
 
@@ -126,6 +128,7 @@ export function castUltimate(
     speciesId: data.speciesId,
     x: tileCenterX(gx),
     y: tileCenterY(gy),
+    isFree,
   });
 
   sim.hooks.onUltCast(sim, unit, { gx, gy, isFree });
@@ -286,7 +289,8 @@ function castChainStorm(sim: SimContext, cast: UltCast): void {
         Math.hypot(e.gx - primary.gx, e.gy - primary.gy) <= 3.5,
     )
     .slice(0, 4);
-  const chainDamage = Math.max(1, Math.round(damage * 0.65));
+  const { chainPct } = getUnitRules(getEffects(sim).team, data.uid);
+  const chainDamage = Math.max(1, Math.round(damage * 0.65 * (1 + chainPct)));
   for (const enemy of chained) {
     sim.emit({
       type: 'impact',
@@ -326,14 +330,6 @@ function castBlast(sim: SimContext, cast: UltCast): void {
   for (const enemy of enemiesInBlast(sim, cast)) {
     if (kit.ultStunMs) applyStun(sim, enemy, kit.ultStunMs, uid);
     if (kit.ultSlowMs) applySlow(sim, enemy, kit.ultSlowMs, uid);
-    if (kit.ultBurn) {
-      const { dps, durationMs } = kit.ultBurn;
-      applyBurn(sim, enemy, dps, durationMs, uid);
-    }
-    if (kit.ultPoison) {
-      const { dps, durationMs } = kit.ultPoison;
-      applyPoison(sim, enemy, dps, durationMs, uid);
-    }
     if (kit.ultKnockback) {
       knockbackEnemy(
         sim,

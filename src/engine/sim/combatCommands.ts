@@ -52,6 +52,11 @@ export function orderMove(
   if (path) {
     unit.movePath = path.slice(1);
     unit.moveTarget = { gx, gy };
+    unit.move = {
+      apSpent: (unit.move?.apSpent ?? 0) + MOVE_AP_COST,
+      tiles: unit.move?.tiles ?? 0,
+      from: unit.move?.from ?? { gx: from.gx, gy: from.gy },
+    };
     unit.stationaryMs = 0;
   } else {
     placeUnit(unit, gx, gy);
@@ -69,11 +74,14 @@ export function orderMove(
     toX: tileCenterX(gx),
     toY: tileCenterY(gy),
   });
-  sim.hooks.onUnitMoved(sim, unit, {
-    apSpent: MOVE_AP_COST,
-    tiles: path ? path.length - 1 : chebyshevDist(from.gx, from.gy, gx, gy),
-    from: { gx: from.gx, gy: from.gy },
-  });
+  // Walkers report their move when they arrive.
+  if (canTeleport) {
+    sim.hooks.onUnitMoved(sim, unit, {
+      apSpent: MOVE_AP_COST,
+      tiles: chebyshevDist(from.gx, from.gy, gx, gy),
+      from: { gx: from.gx, gy: from.gy },
+    });
+  }
   setStatus(
     sim,
     canTeleport

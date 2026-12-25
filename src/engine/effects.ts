@@ -14,7 +14,7 @@ import type {
   ReactionEventKind,
   TriggeredEffect,
 } from './effectTypes';
-import { isTriggered } from './effectTypes';
+import { isTriggered, rule } from './effectTypes';
 import { getSpeciesKit } from './kits';
 import {
   DEFAULT_STATUS_RULES,
@@ -112,6 +112,8 @@ export interface TeamMember {
   speciesId: string;
   branchId: string | null;
   heldItems: readonly string[];
+  /** Longer statuses from the Pokémon's own passive. */
+  statusDurationPct?: number;
 }
 
 interface BoundEffect {
@@ -138,7 +140,14 @@ export interface CompiledTeam {
   /** Rules from relics alone, for enemy ticks and structures. */
   rules: BuildRules;
   classes: Record<string, readonly PokemonClass[]>;
+  trace?: EffectTrace;
 }
+
+/**
+ * Told about every effect that did something, by the object that declares it.
+ * Rules count as soon as they are in force. For coverage tests and debugging.
+ */
+export type EffectTrace = (effect: BuildEffect) => void;
 
 export const DEFAULT_BUILD_RULES: BuildRules = {
   ...DEFAULT_STATUS_RULES,
@@ -182,6 +191,7 @@ export interface CompileTeamInput {
   members: readonly TeamMember[];
   upgrades?: readonly string[];
   artifacts?: readonly string[];
+  trace?: EffectTrace;
 }
 
 /** Call again whenever the roster, a branch, an item or a relic changes. */
@@ -214,7 +224,13 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       relicUnitMods.map((r) => r.mod),
     ),
     classes: {},
+    trace: input.trace,
   };
+  const traceRules = (mods: readonly ModEffect[]): void => {
+    if (!input.trace) return;
+    for (const mod of mods) if (mod.mod === 'rule') input.trace(mod);
+  };
+  traceRules(relicUnitMods.map((r) => r.mod));
 
   for (const member of input.members) {
     const species = POKEMON_SPECIES[member.speciesId];
@@ -262,6 +278,10 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       }
     }
 
+    if (member.statusDurationPct) {
+      mods.push(rule('statusDurationPct', member.statusDurationPct));
+    }
+    traceRules(mods);
     team.classes[member.uid] = classes;
     team.units[member.uid] = {
       uid: member.uid,
@@ -413,8 +433,12 @@ export type EffectRequest =
       application: StatusApplication;
       depth: number;
     }
-  | { type: 'slow'; enemyUid: string; ms: number }
-  | { type: 'stun'; enemyUid: string; ms: number }
+  | {
+      type: 'slow' | 'stun';
+      enemyUid: string;
+      ms: number;
+      sourceUid: string | null;
+    }
   /** Positive tiles: away from (gx, gy). Negative: towards it. */
   | {
       type: 'push';
@@ -715,7 +739,12 @@ function runAction(
     case 'slow':
     case 'stun':
       for (const enemy of pickEnemies(action.to, owner, scene)) {
-        out.push({ type: action.do, enemyUid: enemy.uid, ms: action.ms });
+        out.push({
+          type: action.do,
+          enemyUid: enemy.uid,
+          ms: action.ms,
+          sourceUid,
+        });
       }
       return;
     case 'push': {
@@ -958,13 +987,19 @@ function runAction(
   }
 }
 
-function fire(bound: BoundEffect, owner: UnitView | null, scene: Scene): void {
+function fire(
+  bound: BoundEffect,
+  owner: UnitView | null,
+  scene: Scene,
+  isInReach = false,
+): void {
   const { effect } = bound;
   const { ledger } = scene;
 
   if (effect.reaction && effect.reaction !== scene.reaction) return;
   if (effect.status && effect.status !== scene.status) return;
   if (
+    !isInReach &&
     effect.within !== undefined &&
     (!owner || tiles(owner, scene) > effect.within)
   ) {
@@ -998,7 +1033,9 @@ function fire(bound: BoundEffect, owner: UnitView | null, scene: Scene): void {
   if (effect.perWave !== undefined) {
     ledger.waveUses[slot] = (ledger.waveUses[slot] ?? 0) + 1;
   }
+  const before = scene.out.length;
   for (const action of effect.do) runAction(action, bound.key, owner, scene);
+  if (scene.out.length > before) scene.team.trace?.(effect);
 }
 
 function dispatch(trigger: EffectTrigger, scene: Scene): void {
@@ -1195,11 +1232,7 @@ function dispatchUlt(scene: Scene): void {
       ) {
         continue;
       }
-      fire(
-        { key: b.key, effect: { ...b.effect, within: undefined } },
-        unit,
-        scene,
-      );
+      fire(b, unit, scene, true);
     }
   }
   const classes = team.classes[caster.uid];
@@ -1239,6 +1272,8 @@ export interface HitInput {
   element: PokemonElementType;
   kind: 'basic' | 'ult';
   isCrit?: boolean;
+  /** Above 0 for hits of an Ult that an effect cast for free. */
+  depth?: number;
   /**
    * Pass one set per attack or Ult cast. An enemy is arced to at most once per
    * set, so an area Ult on a Soaked crowd does not arc from every victim.
@@ -1303,6 +1338,7 @@ export function getDamageMult(
     );
     if (!ok) continue;
     const total = mod.pct * countFor(mod, owner, hit.target, board);
+    if (total !== 0) team.trace?.(mod);
     bonus += mod.max !== undefined ? Math.min(mod.max, total) : total;
   }
   return 1 + bonus;
@@ -1335,6 +1371,7 @@ export function resolveHit(
   mult *= getDamageMult(team, hit, board, isEmpowered);
   let damage = Math.max(1, Math.round(hit.damage * mult));
 
+  const depth = hit.depth ?? 0;
   const events: Array<{ reaction: ReactionEventKind; targets: number }> = [];
   const reaction = reactToHit(
     hit.target.statuses,
@@ -1372,7 +1409,7 @@ export function resolveHit(
         element: 'Electric',
         sourceUid: hit.unitUid,
         kind: 'reaction',
-        depth: 1,
+        depth: depth + 1,
       });
       if (conduct.shock > 0) {
         requests.push({
@@ -1385,7 +1422,7 @@ export function resolveHit(
             owner?.atk ?? 0,
             rules,
           ),
-          depth: 1,
+          depth: depth + 1,
         });
       }
     }
@@ -1406,7 +1443,7 @@ export function resolveHit(
         element: 'Fire',
         sourceUid: hit.unitUid,
         kind: 'reaction',
-        depth: 1,
+        depth: depth + 1,
       });
     }
     events.push({ reaction: 'combust', targets });
@@ -1417,7 +1454,7 @@ export function resolveHit(
       team,
       board,
       ledger,
-      depth: 0,
+      depth,
       gx: hit.target.gx,
       gy: hit.target.gy,
       actor: owner,
@@ -1446,6 +1483,7 @@ export function resolveHit(
           enemy: hit.target,
           reaction: event.reaction,
           targets: event.targets,
+          depth,
         },
         board,
         ledger,
@@ -1555,6 +1593,7 @@ export function getStatMods(
         mod.max !== undefined ? Math.min(mod.max, value) : value;
       const pct = mod.pct ? cap(mod.pct * times) : 0;
       const flat = mod.flat ? cap(mod.flat * times) : 0;
+      if (pct !== 0 || flat !== 0) team.trace?.(mod);
       if (mod.stat === 'atk') mods.atkPct += pct;
       else if (mod.stat === 'speed') mods.speedPct += pct;
       else if (mod.stat === 'range') mods.rangeFlat += flat;
@@ -1602,6 +1641,7 @@ function applyGuards(
     ) {
       return;
     }
+    team.trace?.(mod);
     if (mod.redirect && owner) {
       if (mod.pct > redirectPct) {
         redirectPct = mod.pct;
@@ -1685,6 +1725,7 @@ export function resolveStructureDamage(
     for (const mod of team.units[unit.uid]?.mods ?? []) {
       if (mod.mod !== 'thorns') continue;
       if (tiles(unit, structure) > (mod.radius ?? 0)) continue;
+      team.trace?.(mod);
       thorns += mod.pct;
       if (mod.pct > best) {
         best = mod.pct;
@@ -1693,7 +1734,9 @@ export function resolveStructureDamage(
     }
   }
   for (const mod of team.relicMods) {
-    if (mod.mod === 'thorns') thorns += mod.pct;
+    if (mod.mod !== 'thorns') continue;
+    team.trace?.(mod);
+    thorns += mod.pct;
   }
   return {
     damage,

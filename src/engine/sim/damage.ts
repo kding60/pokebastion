@@ -52,6 +52,7 @@ export function dealDamage(
     kind: hit.kind,
     element: hit.element,
     isCrit: hit.isCrit ?? false,
+    isEmpowered: hit.outcome?.empowered ?? false,
     tier: hit.tier,
   });
   hooks.onHit(sim, enemy, hit, dealt, source);
@@ -219,8 +220,11 @@ export function hurtUnit(
   const { data } = unit;
   if (data.fainted || unit.invulnTimerMs > 0) return;
 
+  const { shield } = unit;
+  const absorbed = Math.min(shield.hp, Math.max(0, amount));
+  shield.hp -= absorbed;
   const prevHp = data.hp;
-  data.hp = Math.max(0, data.hp - Math.max(0, amount));
+  data.hp = Math.max(0, data.hp - Math.max(0, amount - absorbed));
   if (
     data.hp <= 0 &&
     !unit.focusSashUsedThisWave &&
@@ -241,15 +245,17 @@ export function hurtUnit(
     unitUid: data.uid,
     x: unit.x,
     y: unit.y,
-    amount,
+    amount: amount - absorbed,
+    absorbed,
     tier,
   });
 
-  const taken = Math.max(0, prevHp - data.hp);
-  if (taken > 0) {
-    data.damageTaken = (data.damageTaken ?? 0) + Math.round(taken);
+  const lost = Math.max(0, prevHp - data.hp);
+  data.damageTaken = (data.damageTaken ?? 0) + Math.round(lost);
+  // A hit the shield stopped is still a hit.
+  if (lost + absorbed > 0) {
     if (data.hp > 0) reactToDamage(sim, unit);
-    sim.hooks.onUnitDamaged(sim, unit, taken, attacker);
+    sim.hooks.onUnitDamaged(sim, unit, lost + absorbed, attacker);
   }
   if (data.hp <= 0) faintUnit(sim, unit);
 }

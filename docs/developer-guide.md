@@ -67,13 +67,13 @@ flowchart LR
 - [`src/engine/typeChart.ts`](../src/engine/typeChart.ts) — 18-type Pokémon elemental effectiveness chart (`POKEMON_ELEMENT_TYPES`).
 - [`src/engine/progression.ts`](../src/engine/progression.ts) — Meta-progression constants & helpers: `UNLOCK_SHARD_COST`, `POTENTIAL_UPGRADE_COSTS` (★0–★5), `EGG_HATCH_RATES`, `EGG_DUPLICATE_SHARDS`, `FIRST_CLEAR_EGGS`, `REPEAT_WIN_EGG_DROP_CHANCE`, `PITY_WIN_THRESHOLD`, and `ACHIEVEMENTS`.
 - [`src/engine/save.ts`](../src/engine/save.ts) — `localStorage` save/load (`PlayerSave`), shard & universal shard accounting, egg hatching (`hatchEggFromSave`), and the pay for won and lost runs (`applyRunVictoryRewards`, `applyRunDefeatRewards`).
-- `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. See the [architecture overview](architecture.md#the-simulation-srcenginesim).
+- `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. The `effect*.ts` files connect it to the effect engine. See the [architecture overview](architecture.md#the-simulation-srcenginesim).
 - [`src/engine/balanceSim.ts`](../src/engine/balanceSim.ts) — Plays bot runs on `RunSim` for `npm run balance`.
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
 - [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`; registers animations and generates procedural fallback textures if assets are missing.
-- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Draws the run and takes input through its phases (`HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). `MAP_SELECT` passes by unseen, because there is one map. Steps the simulation, handles pointer input, and emits snapshots.
+- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Draws the run and takes input through its phases (`HOME` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). There is one map, so nobody picks one. Steps the simulation, handles pointer input, and emits snapshots.
 - `src/scenes/battle/` — Views for units, enemies and structures, boss telegraphs, path previews, camera, and `SimEventPresenter`, which turns simulation events into VFX, sounds and floating text.
 - [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Tilemap and environmental prop rendering helpers extracted from `BattleScene`.
 - [`src/audio/sfx.ts`](../src/audio/sfx.ts) — Web Audio / procedural SFX synthesizer.
@@ -97,9 +97,9 @@ flowchart LR
 
 ## 4. Adding Content
 
-Cards describe themselves. Write effects with the builders in `src/engine/effectTypes.ts`; the card text, the simulation, and the balance bots all read that data. If the effect language cannot say what you need, extend `effectTypes.ts`, `effects.ts`, and `effectText.ts` together, with a test in `tests/effects.test.ts`.
+Cards describe themselves. Write effects with the builders in `src/engine/effectTypes.ts`; the card text, the simulation, and the balance bots all read that data. If the effect language cannot say what you need, extend `effectTypes.ts`, `effects.ts`, and `effectText.ts` together, with a test in `tests/effects.test.ts`. A new kind of request also needs a case in `src/engine/sim/effectRequests.ts` and a test in `tests/sim/effects.test.ts`.
 
-After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report.
+After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report. `npm run balance -- --bot tactician --tag all` compares the five builds. `tests/sim/coverage.test.ts` fails if a new effect never does anything in a fight.
 
 ### Add a specialization (branch)
 

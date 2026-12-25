@@ -8,6 +8,7 @@ import type {
   ChoiceKind,
   GroupSummary,
   RewardKindCounts,
+  TagSummary,
 } from './balanceSim';
 
 /** Plain-text tables for `npm run balance`. */
@@ -117,6 +118,23 @@ function formatResults(groups: readonly GroupSummary[]): string {
   );
 }
 
+function formatTags(tags: readonly TagSummary[]): string {
+  return formatTable(
+    [
+      ['Difficulty', 'Build', 'Runs', 'Won', 'Waves cleared', '+/-'],
+      ...tags.map((t) => [
+        t.difficulty,
+        t.tag,
+        String(t.runs),
+        percent(t.winRate),
+        t.meanWavesCleared.toFixed(1),
+        t.waveError.toFixed(1),
+      ]),
+    ],
+    2,
+  );
+}
+
 function formatDeaths(groups: readonly GroupSummary[]): string {
   const waveCount = Math.max(...groups.map((g) => g.deathsByWave.length));
   const waves = Array.from({ length: waveCount }, (_, i) => i);
@@ -174,16 +192,24 @@ function formatImpacts(impacts: readonly ChoiceImpact[]): string {
 
 /** `minRuns` hides choices seen in fewer runs than that. */
 export function formatBalanceReport(
-  { groups, impacts }: BalanceSummary,
+  { groups, tags, impacts }: BalanceSummary,
   minRuns = 10,
 ): string {
-  const ordered = [...groups].sort(
-    (a, b) =>
-      DIFFICULTY_ORDER.indexOf(a.difficulty) -
-      DIFFICULTY_ORDER.indexOf(b.difficulty),
+  const byDifficulty = (
+    a: { difficulty: string },
+    b: { difficulty: string },
+  ): number =>
+    DIFFICULTY_ORDER.indexOf(a.difficulty) -
+    DIFFICULTY_ORDER.indexOf(b.difficulty);
+  const ordered = [...groups].sort(byDifficulty);
+  const orderedTags = [...tags].sort(
+    (a, b) => byDifficulty(a, b) || b.meanWavesCleared - a.meanWavesCleared,
   );
   const sections = [
     `RESULTS\n${formatResults(ordered)}`,
+    ...(tags.length > 0
+      ? [`BUILDS (tactician)\n${formatTags(orderedTags)}`]
+      : []),
     `RUNS LOST ON EACH WAVE (% of runs)\n${formatDeaths(ordered)}`,
     `REWARDS PICKED / OFFERED\n${formatRewards(ordered)}`,
     [

@@ -8,8 +8,8 @@ import { movementTypeOf } from './enemies';
 import { chebyshevDist } from './geometry';
 import { findUnit, nextUid, passiveOf } from './state';
 import { computeLiveStats, getUnitRange } from './stats';
-import { applyPoison, applySlow } from './statuses';
-import type { SimContext, SimEnemy, SimUnit } from './types';
+import { applySlow, inflictStatus } from './statuses';
+import type { RunState, SimContext, SimEnemy } from './types';
 
 const HAZARD_ELEMENTS: Record<HazardKind, PokemonElementType> = {
   stealth_rock: 'Rock',
@@ -27,7 +27,7 @@ export function placeHazard(
   kind: HazardKind,
   gx: number,
   gy: number,
-  ownerUid: string,
+  ownerUid: string | null,
   casterAtk: number,
 ): void {
   if (gx < 0 || gx >= GRID_COLS || gy < 0 || gy >= GRID_ROWS) return;
@@ -77,8 +77,12 @@ export function triggerHazardsAt(sim: SimContext, enemy: SimEnemy): void {
     }
 
     applySlow(sim, enemy, spec.slowMs, hazard.ownerUid);
-    if (spec.poisonDps > 0) {
-      applyPoison(sim, enemy, spec.poisonDps, spec.poisonMs, hazard.ownerUid);
+    if (spec.poisonStacks > 0) {
+      const { ownerUid, casterAtk } = hazard;
+      const { poisonStacks } = spec;
+      inflictStatus(sim, enemy, 'poison', poisonStacks, ownerUid, {
+        atk: casterAtk,
+      });
     }
     const base = computeHazardDamage(
       hazard.kind,
@@ -114,7 +118,11 @@ export function stepHazards(sim: SimContext, dtMs: number): void {
   for (const unit of state.units) {
     const kind = getSpeciesKit(unit.data.speciesId).passiveHazardKind;
     if (unit.data.fainted || !kind) continue;
-    const tile = findPassiveHazardTile(sim, unit);
+    const tile = findFreePathTile(
+      state,
+      unit.data,
+      getUnitRange(sim, unit) + 1,
+    );
     if (!tile) continue;
     placeHazard(
       sim,
@@ -127,25 +135,22 @@ export function stepHazards(sim: SimContext, dtMs: number): void {
   }
 }
 
-/** Nearest free tile in reach, preferring the dirt paths enemies walk on. */
-function findPassiveHazardTile(
-  sim: SimContext,
-  unit: SimUnit,
+/** Nearest tile of the enemies' dirt paths without a hazard on it. */
+export function findFreePathTile(
+  state: RunState,
+  from: GridPoint,
+  radius: number,
 ): GridPoint | null {
-  const { state } = sim;
-  const range = getUnitRange(sim, unit) + 1;
   let best: GridPoint | null = null;
   let bestDist = Infinity;
   for (let gy = 0; gy < GRID_ROWS; gy++) {
     for (let gx = 0; gx < GRID_COLS; gx++) {
-      const tile = state.tiles[gy][gx];
-      if (tile !== 'dirt' && tile !== 'grass') continue;
-      const dist = chebyshevDist(unit.data.gx, unit.data.gy, gx, gy);
-      const weighted = dist + (tile === 'grass' ? 10 : 0);
-      if (dist > range || weighted >= bestDist) continue;
+      if (state.tiles[gy][gx] !== 'dirt') continue;
+      const dist = chebyshevDist(from.gx, from.gy, gx, gy);
+      if (dist > radius || dist >= bestDist) continue;
       if (state.hazards.some((h) => h.gx === gx && h.gy === gy)) continue;
       best = { gx, gy };
-      bestDist = weighted;
+      bestDist = dist;
     }
   }
   return best;

@@ -16,17 +16,10 @@ export type * from './types';
 export { shatterBarrier } from './bosses';
 export { addUlt, dealDamage, gainAp, healUnit, hurtUnit } from './damage';
 export { getUltBlocker } from './combatCommands';
+export { EFFECT_HOOKS } from './effectHooks';
 export { knockbackEnemy } from './enemies';
 export { placeHazard } from './hazards';
-export {
-  applyBurn,
-  applyPoison,
-  applySlow,
-  applyStun,
-  getMoveFactor,
-  hasAnyStatus,
-  isDisabled,
-} from './statuses';
+export { applySlow, applyStun, inflictStatus } from './statuses';
 export { breakStructure, damageStructure } from './structures';
 export { computeLiveStats, getUnitRange } from './stats';
 export {
