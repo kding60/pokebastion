@@ -1,13 +1,19 @@
 import { ENEMY_SPECIES, POKEMON_SPECIES } from '../data/pokemon';
 import { ACTIVE_SPECIES_IDS } from '../data/roster';
 import { getWavesForRun } from '../data/waves';
-import type { PokemonRarity, RewardOption, RunDifficulty } from '../types';
+import type {
+  BuildTag,
+  PokemonRarity,
+  RewardOption,
+  RunDifficulty,
+} from '../types';
 import {
   computeUnitAtk,
   computeUnitAttackIntervalMs,
   computeUnitDef,
   computeUnitMaxHp,
 } from './combat';
+import type { EffectTrace } from './effects';
 import { getEnemySpawnStats, getWaveTotals } from './rules';
 import { createDefaultSave, type PlayerSave } from './save';
 import { createSeededRng, RunSim, SIM_STEP_MS, type SimHooks } from './sim';
@@ -101,10 +107,14 @@ export interface RunOptions {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
+  /** The build a tactician follows. It picks one itself when this is left out. */
+  tag?: BuildTag | null;
   collection?: Collection;
   /** Potential stars on every unlocked species. */
   potential?: number;
   hooks?: Partial<SimHooks>;
+  /** Told about every build effect that does something. */
+  trace?: EffectTrace;
 }
 
 export type ChoiceKind = 'species' | 'branch' | 'relic' | 'upgrade' | 'item';
@@ -122,6 +132,8 @@ export interface RunRecord {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
+  /** The build the bot went for. */
+  tag: BuildTag | null;
   didWin: boolean;
   /** Set when a wave never finished. */
   isStuck: boolean;
@@ -178,6 +190,7 @@ export function simulateRun(options: RunOptions): RunRecord {
     bot: options.bot,
     difficulty,
     seed,
+    tag: null,
     didWin: false,
     isStuck: false,
     wave: 1,
@@ -196,6 +209,7 @@ export function simulateRun(options: RunOptions): RunRecord {
     rng: createSeededRng(seed),
     save: createSave(options),
     hooks: options.hooks,
+    trace: options.trace,
     onEvent: (event) => {
       if (event.type === 'unit-moved') record.apSpent += event.apSpent;
       if (event.type === 'wave-cleared') record.wavesCleared += 1;
@@ -203,10 +217,11 @@ export function simulateRun(options: RunOptions): RunRecord {
   });
   sim.openDifficultySelect();
   sim.selectDifficulty(difficulty);
-  draftTeam(sim, botRng);
+  const tag = options.bot === 'tactician' ? (options.tag ?? null) : null;
+  draftTeam(sim, botRng, tag);
   sim.confirmDraft();
 
-  const bot = createBot(options.bot, botRng);
+  const bot = createBot(options.bot, botRng, tag);
   // Re-read on every use: commands and steps change it behind TypeScript's back.
   const phase = (): string => sim.state.phase;
   while (phase() === 'PREP') {
@@ -231,6 +246,7 @@ export function simulateRun(options: RunOptions): RunRecord {
   }
 
   const { state } = sim;
+  record.tag = bot.tag;
   record.didWin = phase() === 'VICTORY';
   record.isStuck = phase() !== 'VICTORY' && phase() !== 'DEFEAT';
   record.wave = state.wave;
@@ -274,7 +290,19 @@ export interface GroupSummary {
   picked: RewardKindCounts;
 }
 
+/** How runs that went for one build did. */
+export interface TagSummary {
+  difficulty: RunDifficulty;
+  tag: BuildTag;
+  runs: number;
+  winRate: number;
+  meanWavesCleared: number;
+  /** Standard error of `meanWavesCleared`. */
+  waveError: number;
+}
+
 export interface BalanceSummary {
+  tags: TagSummary[];
   groups: GroupSummary[];
   impacts: ChoiceImpact[];
 }
@@ -289,10 +317,13 @@ function median(values: readonly number[]): number {
   return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 }
 
-function groupRuns(runs: readonly RunRecord[]): RunRecord[][] {
+function groupRuns(
+  runs: readonly RunRecord[],
+  keyOf: (run: RunRecord) => string,
+): RunRecord[][] {
   const groups = new Map<string, RunRecord[]>();
   for (const run of runs) {
-    const key = `${run.difficulty}:${run.bot}`;
+    const key = keyOf(run);
     const group = groups.get(key);
     if (group) group.push(run);
     else groups.set(key, [run]);
@@ -333,6 +364,31 @@ function summarizeGroup(runs: readonly RunRecord[]): GroupSummary {
   };
 }
 
+function standardError(values: readonly number[]): number {
+  const average = mean(values);
+  const variance = mean(values.map((v) => (v - average) ** 2));
+  return Math.sqrt(variance / Math.max(1, values.length));
+}
+
+function summarizeTags(runs: readonly RunRecord[]): TagSummary[] {
+  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.tag}`);
+  return groups.flatMap((group) => {
+    const [{ difficulty, tag }] = group;
+    if (!tag) return [];
+    const waves = group.map((r) => r.wavesCleared);
+    return [
+      {
+        difficulty,
+        tag,
+        runs: group.length,
+        winRate: mean(group.map((r) => Number(r.didWin))),
+        meanWavesCleared: mean(waves),
+        waveError: standardError(waves),
+      },
+    ];
+  });
+}
+
 /**
  * Compares each run with the average run of its group that was still alive at
  * the wave the thing was gained. Without that, everything found late would
@@ -369,26 +425,25 @@ function computeImpacts(groups: readonly RunRecord[][]): ChoiceImpact[] {
   }
   return [...samples.values()]
     .map(({ kind, id, wins, waves }) => {
-      const waveDelta = mean(waves);
-      const variance = mean(waves.map((w) => (w - waveDelta) ** 2));
       return {
         kind,
         id,
         runs: waves.length,
         winDelta: mean(wins) * 100,
-        waveDelta,
-        waveError: Math.sqrt(variance / waves.length),
+        waveDelta: mean(waves),
+        waveError: standardError(waves),
       };
     })
     .sort((a, b) => b.waveDelta - a.waveDelta);
 }
 
 export function summarizeRuns(runs: readonly RunRecord[]): BalanceSummary {
-  const groups = groupRuns(runs);
+  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.bot}`);
   // The passive bot loses whatever it owns, so it says nothing about choices.
   const players = groups.filter(([first]) => first.bot !== 'passive');
   return {
     groups: groups.map(summarizeGroup),
+    tags: summarizeTags(runs),
     impacts: computeImpacts(players),
   };
 }

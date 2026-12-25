@@ -73,7 +73,7 @@ function modifyDamage(sim: SimContext, enemy: SimEnemy, hit: EnemyHit): number {
               : [],
           )
         : [];
-    reportReaction(sim, enemy, reaction, arcs);
+    reportReaction(sim, enemy, reaction, arcs, hit.sourceUid);
   }
   return outcome.damage;
 }

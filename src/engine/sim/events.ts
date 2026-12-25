@@ -69,6 +69,8 @@ export type SimEvent =
       enemyUid: string;
       x: number;
       y: number;
+      /** Tiles around the enemy that Combust or Steam covers. */
+      radius: number;
       /** Where Conduct arcs to. */
       arcs: Array<{ x: number; y: number }>;
     }

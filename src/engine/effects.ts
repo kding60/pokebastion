@@ -140,7 +140,14 @@ export interface CompiledTeam {
   /** Rules from relics alone, for enemy ticks and structures. */
   rules: BuildRules;
   classes: Record<string, readonly PokemonClass[]>;
+  trace?: EffectTrace;
 }
+
+/**
+ * Told about every effect that did something, by the object that declares it.
+ * Rules count as soon as they are in force. For coverage tests and debugging.
+ */
+export type EffectTrace = (effect: BuildEffect) => void;
 
 export const DEFAULT_BUILD_RULES: BuildRules = {
   ...DEFAULT_STATUS_RULES,
@@ -184,6 +191,7 @@ export interface CompileTeamInput {
   members: readonly TeamMember[];
   upgrades?: readonly string[];
   artifacts?: readonly string[];
+  trace?: EffectTrace;
 }
 
 /** Call again whenever the roster, a branch, an item or a relic changes. */
@@ -216,7 +224,13 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       relicUnitMods.map((r) => r.mod),
     ),
     classes: {},
+    trace: input.trace,
   };
+  const traceRules = (mods: readonly ModEffect[]): void => {
+    if (!input.trace) return;
+    for (const mod of mods) if (mod.mod === 'rule') input.trace(mod);
+  };
+  traceRules(relicUnitMods.map((r) => r.mod));
 
   for (const member of input.members) {
     const species = POKEMON_SPECIES[member.speciesId];
@@ -267,6 +281,7 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
     if (member.statusDurationPct) {
       mods.push(rule('statusDurationPct', member.statusDurationPct));
     }
+    traceRules(mods);
     team.classes[member.uid] = classes;
     team.units[member.uid] = {
       uid: member.uid,
@@ -972,13 +987,19 @@ function runAction(
   }
 }
 
-function fire(bound: BoundEffect, owner: UnitView | null, scene: Scene): void {
+function fire(
+  bound: BoundEffect,
+  owner: UnitView | null,
+  scene: Scene,
+  isInReach = false,
+): void {
   const { effect } = bound;
   const { ledger } = scene;
 
   if (effect.reaction && effect.reaction !== scene.reaction) return;
   if (effect.status && effect.status !== scene.status) return;
   if (
+    !isInReach &&
     effect.within !== undefined &&
     (!owner || tiles(owner, scene) > effect.within)
   ) {
@@ -1012,7 +1033,9 @@ function fire(bound: BoundEffect, owner: UnitView | null, scene: Scene): void {
   if (effect.perWave !== undefined) {
     ledger.waveUses[slot] = (ledger.waveUses[slot] ?? 0) + 1;
   }
+  const before = scene.out.length;
   for (const action of effect.do) runAction(action, bound.key, owner, scene);
+  if (scene.out.length > before) scene.team.trace?.(effect);
 }
 
 function dispatch(trigger: EffectTrigger, scene: Scene): void {
@@ -1209,11 +1232,7 @@ function dispatchUlt(scene: Scene): void {
       ) {
         continue;
       }
-      fire(
-        { key: b.key, effect: { ...b.effect, within: undefined } },
-        unit,
-        scene,
-      );
+      fire(b, unit, scene, true);
     }
   }
   const classes = team.classes[caster.uid];
@@ -1319,6 +1338,7 @@ export function getDamageMult(
     );
     if (!ok) continue;
     const total = mod.pct * countFor(mod, owner, hit.target, board);
+    if (total !== 0) team.trace?.(mod);
     bonus += mod.max !== undefined ? Math.min(mod.max, total) : total;
   }
   return 1 + bonus;
@@ -1573,6 +1593,7 @@ export function getStatMods(
         mod.max !== undefined ? Math.min(mod.max, value) : value;
       const pct = mod.pct ? cap(mod.pct * times) : 0;
       const flat = mod.flat ? cap(mod.flat * times) : 0;
+      if (pct !== 0 || flat !== 0) team.trace?.(mod);
       if (mod.stat === 'atk') mods.atkPct += pct;
       else if (mod.stat === 'speed') mods.speedPct += pct;
       else if (mod.stat === 'range') mods.rangeFlat += flat;
@@ -1620,6 +1641,7 @@ function applyGuards(
     ) {
       return;
     }
+    team.trace?.(mod);
     if (mod.redirect && owner) {
       if (mod.pct > redirectPct) {
         redirectPct = mod.pct;
@@ -1703,6 +1725,7 @@ export function resolveStructureDamage(
     for (const mod of team.units[unit.uid]?.mods ?? []) {
       if (mod.mod !== 'thorns') continue;
       if (tiles(unit, structure) > (mod.radius ?? 0)) continue;
+      team.trace?.(mod);
       thorns += mod.pct;
       if (mod.pct > best) {
         best = mod.pct;
@@ -1711,7 +1734,9 @@ export function resolveStructureDamage(
     }
   }
   for (const mod of team.relicMods) {
-    if (mod.mod === 'thorns') thorns += mod.pct;
+    if (mod.mod !== 'thorns') continue;
+    team.trace?.(mod);
+    thorns += mod.pct;
   }
   return {
     damage,

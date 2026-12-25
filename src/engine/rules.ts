@@ -668,6 +668,14 @@ export function pickShopItemIds(
   return picked;
 }
 
+export const BUILD_TAGS: readonly BuildTag[] = [
+  'storm',
+  'toxic',
+  'fortress',
+  'blink',
+  'battery',
+];
+
 /** Every build tag a species' three branches can lead to, without repeats. */
 export function getSpeciesBuildTags(speciesId: string): BuildTag[] {
   const branches = POKEMON_SPECIES[speciesId]?.branches ?? [];

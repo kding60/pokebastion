@@ -1,5 +1,6 @@
 import type { WaveDefinition } from '../../data/waves';
 import type { RunDifficulty, StructureKind, TargetPriority } from '../../types';
+import type { EffectTrace } from '../effects';
 import { createDefaultSave, type PlayerSave } from '../save';
 import * as combat from './combatCommands';
 import { SIM_STEP_MS } from './constants';
@@ -33,6 +34,8 @@ export interface RunSimOptions {
   /** Replaces single hooks. The rest keep running the effect engine. */
   hooks?: Partial<SimHooks>;
   onEvent?: (event: SimEvent) => void;
+  /** Told about every build effect that does something. */
+  trace?: EffectTrace;
 }
 
 /**
@@ -48,6 +51,7 @@ export class RunSim implements SimContext {
   save: PlayerSave;
   readonly rng: () => number;
   readonly hooks: SimHooks;
+  readonly trace: EffectTrace | undefined;
   onEvent: ((event: SimEvent) => void) | undefined;
   private readonly waves: WaveDefinition[] | undefined;
 
@@ -55,6 +59,7 @@ export class RunSim implements SimContext {
     this.rng = options.rng;
     this.save = options.save ?? createDefaultSave();
     this.hooks = { ...EFFECT_HOOKS, ...options.hooks };
+    this.trace = options.trace;
     this.onEvent = options.onEvent;
     this.waves = options.waves;
     this.state = createRunState(

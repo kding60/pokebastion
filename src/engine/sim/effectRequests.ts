@@ -1,10 +1,11 @@
 import {
   applyStatusRequest,
+  getUnitRules,
   type EffectRequest,
   type ReactionEventKind,
 } from '../effects';
 import { TILE_SIZE } from '../../types';
-import type { StatusApplication } from '../status';
+import { REACTION_TUNING, type StatusApplication } from '../status';
 import { shatterBarrier } from './bosses';
 import { KNOCKBACK_PX } from './constants';
 import { addUlt, dealDamage, gainAp, healUnit } from './damage';
@@ -225,6 +226,7 @@ export function reportReaction(
   enemy: SimEnemy,
   reaction: ReactionEventKind,
   arcedUids: readonly string[] = [],
+  sourceUid: string | null = null,
 ): void {
   sim.emit({
     type: 'reaction',
@@ -232,6 +234,10 @@ export function reportReaction(
     enemyUid: enemy.uid,
     x: enemy.x,
     y: enemy.y,
+    radius:
+      reaction === 'combust'
+        ? getUnitRules(getEffects(sim).team, sourceUid ?? '').combustRadius
+        : REACTION_TUNING.steamRadius,
     arcs: arcedUids.flatMap((uid) => {
       const other = sim.state.enemies.find((e) => e.uid === uid);
       return other ? [{ x: other.x, y: other.y }] : [];

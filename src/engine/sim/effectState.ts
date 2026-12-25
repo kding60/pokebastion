@@ -90,6 +90,7 @@ export function getEffects(sim: SimContext): EffectRuntime {
   };
   effects.team = compileTeam({
     ...effects.source,
+    trace: sim.trace,
     members: effects.source.members.map((member) => ({
       ...member,
       statusDurationPct: getStatusPassivePct(sim, member.speciesId),

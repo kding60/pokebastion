@@ -5,7 +5,6 @@ import {
 } from '../../audio/sfx';
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import type { HealSource, SimEvent } from '../../engine/sim';
-import { REACTION_TUNING } from '../../engine/status';
 import { TILE_SIZE } from '../../types';
 import { GLOSSARY } from '../../ui/glossary';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../../engine/sim/geometry';
@@ -231,14 +230,16 @@ export class SimEventPresenter {
     });
   }
 
-  private presentReaction({ reaction, x, y, arcs }: ReactionEvent): void {
+  private presentReaction(event: ReactionEvent): void {
     const { fx, sfx } = this;
+    const { reaction, x, y, arcs, radius } = event;
+    // Areas reach to the far edge of their last tile.
+    const reachPx = (radius + 0.5) * TILE_SIZE;
     if (reaction === 'freeze') {
       fx.ring(x, y, 20, 0xa8e6ff);
       fx.callout(x, y - 34, 'FROZEN', GLOSSARY.frozen.color);
       return;
     }
-    const tiles = (radius: number): number => (radius + 0.5) * TILE_SIZE;
     switch (reaction) {
       case 'conduct':
         for (const to of arcs) {
@@ -247,13 +248,13 @@ export class SimEventPresenter {
         }
         break;
       case 'combust':
-        fx.ring(x, y, tiles(REACTION_TUNING.combustRadius), 0xf97316);
-        fx.ring(x, y, tiles(REACTION_TUNING.combustRadius) * 0.6, 0xa855f7);
+        fx.ring(x, y, reachPx, 0xf97316);
+        fx.ring(x, y, reachPx * 0.6, 0xa855f7);
         fx.playVfx('explosions/small-explosion', x, y, 1.1);
         sfx.play('crumble', 160);
         break;
       case 'steam':
-        fx.cloud(x, y, tiles(REACTION_TUNING.steamRadius));
+        fx.cloud(x, y, reachPx);
         break;
       case 'shatter':
         fx.shards(x, y);

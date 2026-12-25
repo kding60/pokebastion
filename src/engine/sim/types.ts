@@ -9,7 +9,11 @@ import type {
   RunMetaReward,
   TileKind,
 } from '../../types';
-import type { DamageKind as EffectDamageKind, HitResult } from '../effects';
+import type {
+  DamageKind as EffectDamageKind,
+  EffectTrace,
+  HitResult,
+} from '../effects';
 import type { GridPoint, SpawnPortal } from '../pathfinding';
 import type { PlayerSave } from '../save';
 import type { StatusState } from '../status';
@@ -208,5 +212,6 @@ export interface SimContext {
   readonly save: PlayerSave;
   readonly rng: () => number;
   readonly hooks: SimHooks;
+  readonly trace?: EffectTrace;
   emit(event: SimEvent): void;
 }

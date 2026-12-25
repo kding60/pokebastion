@@ -1,5 +1,6 @@
 import { POKEMON_SPECIES } from '../../src/data/pokemon';
 import type { WaveDefinition } from '../../src/data/waves';
+import type { EffectTrace } from '../../src/engine/effects';
 import { createDefaultSave } from '../../src/engine/save';
 import {
   createSeededRng,
@@ -47,6 +48,7 @@ export interface TestSimOptions {
   hooks?: Partial<SimHooks>;
   /** Potential stars on every species. */
   potential?: number;
+  trace?: EffectTrace;
 }
 
 /** A run in its first PREP with an empty team. */
@@ -61,6 +63,7 @@ export function createPrepSim(options: TestSimOptions = {}): TestSim {
     save,
     waves: options.waves,
     hooks: options.hooks,
+    trace: options.trace,
     onEvent: (event) => events.push(event),
   });
   sim.openDifficultySelect();
