@@ -25,7 +25,7 @@ const HELP = `Usage: npm run balance -- [options]
   --potential N     Potential stars on every species, 0-5 (default 0)
   --seed N          first seed; the same seeds give the same report (default 1)
   --min-runs N      hide choices seen in fewer runs (default 10)
-  --jobs N          worker processes (default: CPU cores minus one)
+  --jobs N          worker processes (default: half the CPU cores)
   --json FILE       also write the summary and every run as JSON`;
 
 const self = fileURLToPath(import.meta.url);
@@ -112,6 +112,8 @@ function playAll(bundlePath, queue, jobs) {
 }
 
 async function runAsWorker(bundlePath) {
+  // Give way to whatever else the computer is doing.
+  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   const { simulateRun } = await import(pathToFileURL(bundlePath).href);
   process.on('message', ({ index, batch }) => {
     process.send({ index, records: batch.map((run) => simulateRun(run)) });
@@ -130,7 +132,7 @@ async function main() {
   const minRuns = readInt('min-runs', options['min-runs'], 1);
   const jobs = options.jobs
     ? readInt('jobs', options.jobs, 1)
-    : Math.max(1, os.availableParallelism() - 1);
+    : Math.max(1, Math.floor(os.availableParallelism() / 2));
   const { collection } = options;
   if (!COLLECTIONS.includes(collection)) {
     fail(`Unknown --collection "${collection}".`);

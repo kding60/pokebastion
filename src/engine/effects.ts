@@ -140,6 +140,8 @@ export interface CompiledTeam {
   /** Rules from relics alone, for enemy ticks and structures. */
   rules: BuildRules;
   classes: Record<string, readonly PokemonClass[]>;
+  /** Whether any effect changes range. Few do, and range is asked for often. */
+  hasRangeMods: boolean;
   trace?: EffectTrace;
 }
 
@@ -224,6 +226,7 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       relicUnitMods.map((r) => r.mod),
     ),
     classes: {},
+    hasRangeMods: false,
     trace: input.trace,
   };
   const traceRules = (mods: readonly ModEffect[]): void => {
@@ -282,6 +285,9 @@ export function compileTeam(input: CompileTeamInput): CompiledTeam {
       mods.push(rule('statusDurationPct', member.statusDurationPct));
     }
     traceRules(mods);
+    if (mods.some((m) => m.mod === 'stat' && m.stat === 'range')) {
+      team.hasRangeMods = true;
+    }
     team.classes[member.uid] = classes;
     team.units[member.uid] = {
       uid: member.uid,
@@ -1547,6 +1553,10 @@ export interface StatMods {
   rangeFlat: number;
 }
 
+function createStatMods(): StatMods {
+  return { atkPct: 0, defPct: 0, defFlat: 0, speedPct: 0, rangeFlat: 0 };
+}
+
 /** Conditional stats and temporary buffs, on top of `rules.ts` base stats. */
 export function getStatMods(
   team: CompiledTeam,
@@ -1554,20 +1564,45 @@ export function getStatMods(
   board: BoardView,
   ledger: EffectLedger,
 ): StatMods {
-  const mods: StatMods = {
-    atkPct: 0,
-    defPct: 0,
-    defFlat: 0,
-    speedPct: 0,
-    rangeFlat: 0,
-  };
+  const mods = createStatMods();
   const unit = findUnit(board, uid);
   if (!unit) return mods;
+  addStatMods(mods, team, unit, board);
 
+  for (const buff of ledger.buffs[uid] ?? []) {
+    if (buff.untilMs <= ledger.nowMs) continue;
+    const pct = buff.pct * buff.stacks;
+    if (buff.stat === 'atk') mods.atkPct += pct;
+    else if (buff.stat === 'speed') mods.speedPct += pct;
+    else mods.defPct += pct;
+  }
+  return mods;
+}
+
+/** The range part of `getStatMods`, for the many checks that need only that. */
+export function getRangeBonus(
+  team: CompiledTeam,
+  uid: string,
+  board: BoardView,
+): number {
+  const mods = createStatMods();
+  const unit = findUnit(board, uid);
+  if (unit) addStatMods(mods, team, unit, board, 'range');
+  return mods.rangeFlat;
+}
+
+function addStatMods(
+  mods: StatMods,
+  team: CompiledTeam,
+  unit: UnitView,
+  board: BoardView,
+  only?: 'range',
+): void {
+  const { uid } = unit;
   for (const owner of board.units) {
     if (owner.hp <= 0) continue;
     for (const mod of team.units[owner.uid]?.mods ?? []) {
-      if (mod.mod !== 'stat') continue;
+      if (mod.mod !== 'stat' || (only && mod.stat !== only)) continue;
       const to = mod.to ?? { pick: 'self' };
       if (to.pick === 'self') {
         if (owner.uid !== uid) continue;
@@ -1603,15 +1638,6 @@ export function getStatMods(
       }
     }
   }
-
-  for (const buff of ledger.buffs[uid] ?? []) {
-    if (buff.untilMs <= ledger.nowMs) continue;
-    const pct = buff.pct * buff.stacks;
-    if (buff.stat === 'atk') mods.atkPct += pct;
-    else if (buff.stat === 'speed') mods.speedPct += pct;
-    else mods.defPct += pct;
-  }
-  return mods;
 }
 
 export interface GuardResult {
