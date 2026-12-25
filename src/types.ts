@@ -357,6 +357,8 @@ export interface GameSnapshot {
   shopRerollCost?: number;
   /** Meta rewards granted by the run that just ended (VICTORY or DEFEAT). */
   lastRunReward?: RunMetaReward | null;
+  /** Enemies of the running wave that have not spawned yet, by species. */
+  pendingSpawns?: Array<{ speciesId: string; count: number }>;
   structures: GridStructure[];
   artifacts: string[];
   upgrades: string[];
