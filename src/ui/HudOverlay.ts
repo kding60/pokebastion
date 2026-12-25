@@ -32,6 +32,11 @@ import {
 } from './hudSidePanel';
 import { HudTooltip } from './hudTooltip';
 import { formatTimerMs, renderTopBarHtml } from './hudTopBar';
+import {
+  askAbandonRun,
+  askReleaseReserve,
+  askReleaseUnit,
+} from './modals/confirm';
 import { GUIDE_TABS, type GuideTab } from './modals/guide';
 import type { PokedexFilter } from './modals/pokedex';
 import { addToTally } from './runTally';
@@ -60,6 +65,8 @@ const CONFIRM_ACTIONS = new Set([
   'home-play',
   'retry-run',
 ]);
+const LOOK_AROUND_MS = 1200;
+
 /** The scene plays its own sound for these, or none fits. */
 const SILENT_ACTIONS = new Set([
   'toggle-speed',
@@ -80,6 +87,7 @@ export class HudOverlay {
   private readonly bottomBar = document.getElementById('bottom-bar')!;
   private readonly popover = document.getElementById('map-popover')!;
   private readonly modalRoot = document.getElementById('modal-root')!;
+  private readonly hoverReadout = document.getElementById('hover-readout')!;
   private readonly notices: HudNotices;
   private readonly tooltip: HudTooltip;
   private readonly camera: BoardCamera;
@@ -88,8 +96,12 @@ export class HudOverlay {
   private snap: GameSnapshot | null = null;
   private popoverTarget: ContextInspectTarget | null = null;
   private menuOpen = false;
-  /** Set while a dialog of ours holds the fight. */
+  /** Whether something of ours covers the board. */
+  private isCovered = false;
+  /** Whether it was us who paused the fight, so we may resume it. */
   private pausedByHud = false;
+  /** Whether the player moves the focus by keyboard right now. */
+  private isTabbing = false;
   /** True while several scene calls run back to back. */
   private suspended = false;
 
@@ -103,6 +115,7 @@ export class HudOverlay {
     overlay: null,
     guideTab: 'basics',
     showHatchRates: false,
+    confirm: null,
     hatchResult: null,
     hatchSeq: 0,
     pokedexFilter: 'all',
@@ -116,7 +129,9 @@ export class HudOverlay {
   };
 
   private modalKind = '';
-  private previousFocus: HTMLElement | null = null;
+  /** The control last used in each view, to put the focus back on return. */
+  private readonly focusByView = new Map<string, string>();
+  private lastControl = '';
 
   constructor(private readonly game: Phaser.Game) {
     this.notices = new HudNotices(document.getElementById('hud-notices')!);
@@ -128,6 +143,7 @@ export class HudOverlay {
     game.events.on('context-inspect', this.onContextInspect);
     game.events.on('enemy-introduced', this.onEnemyIntroduced);
     game.events.on('run-reset', this.onRunReset);
+    game.events.on('hover-readout', this.onHoverReadout);
 
     document.addEventListener('click', this.onClick);
     document.addEventListener('change', this.onChange);
@@ -136,6 +152,7 @@ export class HudOverlay {
     document.addEventListener('contextmenu', this.onContextMenu);
     this.bottomBar.addEventListener('dblclick', this.onRosterDblClick);
     window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
   }
 
   public destroy(): void {
@@ -144,6 +161,7 @@ export class HudOverlay {
     this.game.events.off('context-inspect', this.onContextInspect);
     this.game.events.off('enemy-introduced', this.onEnemyIntroduced);
     this.game.events.off('run-reset', this.onRunReset);
+    this.game.events.off('hover-readout', this.onHoverReadout);
     document.removeEventListener('click', this.onClick);
     document.removeEventListener('change', this.onChange);
     document.removeEventListener('pointerover', this.onPointerOver);
@@ -151,6 +169,7 @@ export class HudOverlay {
     document.removeEventListener('contextmenu', this.onContextMenu);
     this.bottomBar.removeEventListener('dblclick', this.onRosterDblClick);
     window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
     this.notices.destroy();
     this.tooltip.destroy();
     this.camera.destroy();
@@ -185,8 +204,24 @@ export class HudOverlay {
     this.notices.reset();
     this.modal.runTally = new Map();
     this.modal.expandedUnitUid = null;
+    this.modal.confirm = null;
     this.popoverTarget = null;
+    this.isCovered = false;
     this.pausedByHud = false;
+    this.focusByView.clear();
+  };
+
+  private readonly onHoverReadout = (label: string): void => {
+    this.hoverReadout.textContent = label;
+    this.hoverReadout.hidden = label === '';
+  };
+
+  /** A reload loses the run, because only the collection is saved. */
+  private readonly onBeforeUnload = (ev: BeforeUnloadEvent): void => {
+    const phase = this.snap?.phase;
+    if (phase === 'PREP' || phase === 'COMBAT' || phase === 'REWARD') {
+      ev.preventDefault();
+    }
   };
 
   // --- Actions --------------------------------------------------------------
@@ -202,9 +237,15 @@ export class HudOverlay {
     },
     'back-difficulty-select': (_id, _el, scene) =>
       scene.backToDifficultySelect(),
-    'back-home': (_id, _el, scene) => {
+    'back-home': (_id, _el, scene) => scene.returnToHome(),
+    'ask-abandon': () => {
       this.menuOpen = false;
-      scene.returnToHome();
+      this.modal.confirm = askAbandonRun(this.snap?.wave ?? 1);
+    },
+    'confirm-yes': (_id, _el, scene) => {
+      const { confirm } = this.modal;
+      this.modal.confirm = null;
+      confirm?.run(scene);
     },
     'restart-run': (_id, _el, scene) => scene.restartRun(),
     'retry-run': () => this.startOver(true),
@@ -251,13 +292,12 @@ export class HudOverlay {
     'confirm-draft': (_id, _el, scene) => scene.confirmDraft(),
 
     // Run controls
-    'toggle-pause': (_id, _el, scene) => scene.togglePause(),
+    'toggle-pause': () => this.togglePause(),
     'toggle-speed': (_id, _el, scene) => scene.toggleSpeed(),
     'toggle-mute': (_id, _el, scene) => scene.toggleMute(),
     'toggle-shake': (_id, _el, scene) => scene.toggleScreenShake(),
     'toggle-menu': () => {
       this.menuOpen = !this.menuOpen;
-      this.syncHudPause();
     },
     'start-wave': (_id, _el, scene) => scene.startWave(),
     'pick-reward': (id, _el, scene) => scene.pickReward(id),
@@ -291,7 +331,8 @@ export class HudOverlay {
     'close-popover': () => this.closePopover(),
 
     // Units
-    'select-unit': (id, _el, scene) => scene.selectUnit(id),
+    'select-unit': (id, _el, scene) =>
+      scene.selectUnit(this.snap?.selectedUnitUid === id ? null : id),
     'expand-unit': (id) => this.expandUnit(id),
     'close-expanded-unit': () => {
       this.modal.expandedUnitUid = null;
@@ -309,11 +350,11 @@ export class HudOverlay {
       const uid = this.snap?.selectedUnitUid;
       if (uid) scene.swapReserve(uid, id);
     },
-    'release-reserve': (id, _el, scene) => scene.releaseReserve(id),
-    'release-unit': (id, _el, scene) => {
-      scene.releaseUnit(id);
-      this.modal.expandedUnitUid = null;
-      this.closePopover();
+    'release-reserve': (id) => {
+      if (this.snap) this.modal.confirm = askReleaseReserve(this.snap, id);
+    },
+    'release-unit': (id) => {
+      if (this.snap) this.modal.confirm = askReleaseUnit(this.snap, id);
     },
 
     // Shop and items
@@ -355,7 +396,8 @@ export class HudOverlay {
     if (!target) return;
     const el = target.closest<HTMLElement>('[data-action]');
     if (!el) {
-      this.onPlainClick(target);
+      // The second half of a double-click must not close what the first opened.
+      if (ev.detail < 2) this.onPlainClick(target);
       return;
     }
     // Checkboxes and selects report through `change`.
@@ -375,6 +417,7 @@ export class HudOverlay {
             : 'ui_click',
       );
     }
+    this.lastControl = getControlSelector(el);
     handler(el.dataset.id ?? '', el, scene);
     this.rerender();
   };
@@ -391,7 +434,6 @@ export class HudOverlay {
       this.rerender();
     } else if (this.menuOpen) {
       this.menuOpen = false;
-      this.syncHudPause();
       this.rerender();
     }
   }
@@ -423,6 +465,7 @@ export class HudOverlay {
   };
 
   private readonly onPointerDown = (ev: PointerEvent): void => {
+    this.isTabbing = false;
     if (!this.popoverTarget || ev.button === 2) return;
     if (ev.target instanceof Node && this.popover.contains(ev.target)) return;
     this.closePopover();
@@ -459,19 +502,35 @@ export class HudOverlay {
   // --- Keyboard -------------------------------------------------------------
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
-    if (ev.key === 'Tab') this.trapFocus(ev);
-    else if (ev.key === ' ') this.onSpace(ev);
+    if (ev.key === 'Tab') {
+      this.isTabbing = true;
+      this.trapFocus(ev);
+    } else if (ev.key === ' ') this.onSpace(ev);
     else if (ev.key === 'Escape') this.onEscape();
   };
 
   private onSpace(ev: KeyboardEvent): void {
-    if (this.snap?.phase !== 'COMBAT' || this.modalKind !== '') return;
-    const el = ev.target as HTMLElement | null;
-    // Leave Space to a control the player reached with the keyboard.
-    const isControl = el?.matches('input, select, textarea, button, a');
-    if (isControl && el?.matches(':focus-visible')) return;
+    if (this.snap?.phase !== 'COMBAT') return;
+    // The unit card leaves the board in reach, other dialogs do not.
+    if (this.modalKind !== '' && !this.modalKind.startsWith('unit:')) return;
+    const el = ev.target;
+    if (
+      el instanceof HTMLElement &&
+      el.matches('input, select, textarea, button, a')
+    ) {
+      // Leave Space to a control the player reached with the keyboard. After
+      // a click the focus only stayed behind, and Space means pause.
+      if (this.isTabbing) return;
+      el.blur();
+    }
     ev.preventDefault();
-    if (!ev.repeat) this.scene()?.togglePause();
+    if (!ev.repeat) this.togglePause();
+  }
+
+  /** The player's own choice, which closing a dialog must not undo. */
+  private togglePause(): void {
+    this.pausedByHud = false;
+    this.scene()?.togglePause();
   }
 
   private onEscape(): void {
@@ -484,7 +543,9 @@ export class HudOverlay {
 
   /** Closes the frontmost thing the player opened; false if there is none. */
   private closeTopLayer(): boolean {
-    if (this.modal.hatchResult) {
+    if (this.modal.confirm) {
+      this.modal.confirm = null;
+    } else if (this.modal.hatchResult) {
       this.modal.hatchResult = null;
     } else if (this.modal.overlay) {
       this.modal.overlay = null;
@@ -492,6 +553,8 @@ export class HudOverlay {
       this.modal.expandedUnitUid = null;
     } else if (this.menuOpen) {
       this.menuOpen = false;
+      this.lastControl = '[data-action="toggle-menu"]';
+      this.focusControl(this.lastControl);
     } else if (this.side.drawer) {
       this.side.drawer = null;
     } else if (this.popoverTarget) {
@@ -499,7 +562,6 @@ export class HudOverlay {
     } else {
       return false;
     }
-    this.syncHudPause();
     return true;
   }
 
@@ -577,7 +639,6 @@ export class HudOverlay {
   private openOverlay(id: OverlayId): void {
     this.menuOpen = false;
     this.modal.overlay = this.modal.overlay === id ? null : id;
-    this.syncHudPause();
   }
 
   private expandUnit(uid: string): void {
@@ -596,22 +657,26 @@ export class HudOverlay {
     this.renderPopover();
   }
 
-  /** The fight waits while a dialog or the menu covers it. */
+  /** The fight waits while a dialog, a unit card or the menu covers it. */
   private syncHudPause(): void {
-    const covered = this.menuOpen || this.modal.overlay !== null;
-    const inCombat = this.snap?.phase === 'COMBAT';
-    if (covered && inCombat && !this.snap?.paused && !this.pausedByHud) {
-      this.pausedByHud = true;
-      this.scene()?.togglePause();
-    } else if (!covered && this.pausedByHud) {
-      this.pausedByHud = false;
-      if (inCombat && this.snap?.paused) this.scene()?.togglePause();
-    }
+    const isCovered =
+      this.menuOpen ||
+      this.modal.overlay !== null ||
+      this.modal.confirm !== null ||
+      this.modal.expandedUnitUid !== null;
+    if (isCovered === this.isCovered) return;
+    this.isCovered = isCovered;
+    if (this.snap?.phase !== 'COMBAT') return;
+    const { paused } = this.snap;
+    const shouldToggle = isCovered ? !paused : paused && this.pausedByHud;
+    this.pausedByHud = isCovered && !paused;
+    if (shouldToggle) this.scene()?.togglePause();
   }
 
   // --- Rendering ------------------------------------------------------------
 
   private rerender(): void {
+    this.syncHudPause();
     if (this.snap) this.render(this.snap);
   }
 
@@ -620,6 +685,10 @@ export class HudOverlay {
     this.snap = snap;
     const inGame = !isMenuPhase(snap);
     if (prev?.phase !== snap.phase) this.onPhaseChange(prev, snap);
+    const { expandedUnitUid } = this.modal;
+    if (!snap.activeUnits.some((u) => u.uid === expandedUnitUid)) {
+      this.modal.expandedUnitUid = null;
+    }
     if (inGame) {
       this.modal.runTally = addToTally(this.modal.runTally, prev, snap);
     }
@@ -644,14 +713,30 @@ export class HudOverlay {
     this.side.drawer = null;
     this.menuOpen = false;
     if (next.phase !== 'PREP') this.side.equipItemId = null;
-    if (next.phase !== 'COMBAT') this.pausedByHud = false;
-    if (next.phase !== 'PREP' && next.phase !== 'COMBAT') {
-      this.modal.expandedUnitUid = null;
-    }
+    this.modal.expandedUnitUid = null;
+    this.modal.confirm = null;
+    this.isCovered = false;
+    this.pausedByHud = false;
+    // A control from the last phase would catch the next Space or Enter.
+    if (!isMenuPhase(next)) this.focusByView.clear();
     if (next.phase === 'VICTORY' || next.phase === 'DEFEAT') {
       this.notices.reset();
     }
-    if (isMenuPhase(prev) !== isMenuPhase(next)) this.camera.refit();
+    if (isMenuPhase(prev) !== isMenuPhase(next)) {
+      this.camera.refit();
+      if (!isMenuPhase(next)) this.hintToLookAround();
+    }
+  }
+
+  /** Only where the board does not fit, which the camera knows a bit later. */
+  private hintToLookAround(): void {
+    setTimeout(() => {
+      if (this.snap?.phase !== 'PREP' || !this.camera.isBoardCutOff()) return;
+      this.notices.toast({
+        text: 'Drag the board to look around',
+        tone: 'info',
+      });
+    }, LOOK_AROUND_MS);
   }
 
   /** Previews on the difficulty screen use the difficulty being looked at. */
@@ -715,16 +800,22 @@ export class HudOverlay {
     const view = renderModalView(this.snap, this.modal);
     const kind = view?.kind ?? '';
     const changed = kind !== this.modalKind;
-    if (changed && this.modalKind === '') {
-      this.previousFocus = document.activeElement as HTMLElement | null;
+    if (changed) {
+      const active = document.activeElement?.closest<HTMLElement>('button');
+      this.focusByView.set(
+        this.modalKind,
+        active?.dataset.action ? getControlSelector(active) : this.lastControl,
+      );
     }
     this.modalKind = kind;
     this.modalRoot.dataset.layout = view?.layout ?? '';
     patchHtml(this.modalRoot, view?.html ?? '');
     if (!changed) return;
     this.tooltip.hide();
+    const back = this.focusByView.get(kind);
+    this.focusByView.delete(kind);
+    if (back && this.focusControl(back)) return;
     if (view) this.focusModal();
-    else this.restoreFocus();
   }
 
   private getModalFocusables(): HTMLElement[] {
@@ -739,11 +830,20 @@ export class HudOverlay {
     start?.focus({ preventScroll: true });
   }
 
-  private restoreFocus(): void {
-    const prev = this.previousFocus;
-    this.previousFocus = null;
-    if (prev?.isConnected && prev.offsetParent !== null) {
-      prev.focus({ preventScroll: true });
-    }
+  /** Returns false if the control is gone or hidden. */
+  private focusControl(selector: string): boolean {
+    const el = [...document.querySelectorAll<HTMLElement>(selector)].find(
+      (e) => e.offsetParent !== null && !e.matches(':disabled'),
+    );
+    el?.focus({ preventScroll: true });
+    return el !== undefined;
   }
+}
+
+/** Finds the same control again after a render replaced its element. */
+function getControlSelector({ dataset: { action, id } }: HTMLElement): string {
+  return (
+    `[data-action="${CSS.escape(action ?? '')}"]` +
+    (id ? `[data-id="${CSS.escape(id)}"]` : '')
+  );
 }

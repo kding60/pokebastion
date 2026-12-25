@@ -21,7 +21,7 @@ interface SceneProbe {
     waveElapsedMs?: number;
     selectedUnitUid: string | null;
     draftIds: string[];
-    reserveIds: string[];
+    reserve: Array<{ uid: string; speciesId: string }>;
     activeUnits: Array<{
       uid: string;
       speciesId: string;

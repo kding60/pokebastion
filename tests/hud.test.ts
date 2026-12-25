@@ -3,7 +3,7 @@ import { BOSS_SPECS } from '../src/data/bosses';
 import { STARTER_UNLOCKED_IDS } from '../src/data/pokemon';
 import { ACTIVE_SPECIES_IDS } from '../src/data/roster';
 import { RUN_DIFFICULTIES } from '../src/data/waves';
-import { DRAFT_BUDGET, getDraftCost } from '../src/engine/rules';
+import { DRAFT_BUDGET, getDraftCost, getSellRefund } from '../src/engine/rules';
 import type { ActiveUnit, GameSnapshot, RewardOption } from '../src/types';
 import {
   getDraftCoverage,
@@ -11,6 +11,9 @@ import {
   suggestTeam,
 } from '../src/ui/draftPlan';
 import { splitRuleText } from '../src/ui/glossary';
+import { renderModeBarHtml } from '../src/ui/hudModeBar';
+import { renderTopBarHtml } from '../src/ui/hudTopBar';
+import { askReleaseReserve, askReleaseUnit } from '../src/ui/modals/confirm';
 import { classifyStatus, deriveAlerts } from '../src/ui/notices';
 import { describeReward, getItemBeneficiaries } from '../src/ui/rewardInsight';
 import { addToTally } from '../src/ui/runTally';
@@ -105,6 +108,16 @@ describe('reward insight', () => {
       describeReward(full, reward({ kind: 'recruit', speciesId: '0004' }))
         .recruit!.destination,
     ).toBe('Goes to your reserve');
+  });
+
+  it('suggests the Pokémon that gains the most damage, not the weakest', () => {
+    const [best] = getItemBeneficiaries(
+      snapshot({ activeUnits: [unit('weak', '0011'), unit('strong', '0006')] }),
+      'life_orb',
+    );
+    expect(best.uid).toBe('strong');
+    const atk = best.deltas.find((d) => d.key === 'atk')!;
+    expect(atk.after).toBeGreaterThan(atk.before);
   });
 
   it('skips team members that hold the item or have no free slot', () => {
@@ -243,6 +256,125 @@ describe('notices', () => {
       'Squirtle fainted',
     ]);
     expect(deriveAlerts(after, after)).toEqual([]);
+  });
+});
+
+describe('portal alerts', () => {
+  const portal = (side: 'north' | 'east' | 'west') => ({
+    id: `p-${side}`,
+    side,
+    closing: false,
+  });
+  const reward = snapshot({
+    phase: 'REWARD',
+    portals: [portal('north'), portal('east')],
+  });
+
+  it('says which side opened and which one closed', () => {
+    const prep = snapshot({
+      phase: 'PREP',
+      portals: [portal('east'), portal('west')],
+    });
+    expect(deriveAlerts(reward, prep)).toEqual([
+      { text: 'New portal: west. Closed: north', tone: 'info' },
+    ]);
+  });
+
+  it('stays quiet while the portals stay', () => {
+    expect(deriveAlerts(reward, { ...reward, phase: 'PREP' })).toEqual([]);
+  });
+});
+
+describe('mode bar', () => {
+  const wall = {
+    uid: 's1',
+    kind: 'stone_wall' as const,
+    gx: 0,
+    gy: 0,
+    hp: 100,
+    maxHp: 100,
+    ruined: false,
+  };
+  const moving = (over = {}): string =>
+    renderModeBarHtml(
+      snapshot({
+        phase: 'PREP',
+        gold: 99,
+        selectedTool: null,
+        aimingUltUnitUid: null,
+        movingStructureUid: 's1',
+        structures: [{ ...wall, ...over }] as GameSnapshot['structures'],
+      }),
+    );
+
+  it('quotes the price the structure really sells for', () => {
+    for (const [over, ratio] of [
+      [{}, 1],
+      [{ hp: 50 }, 0.5],
+      [{ hp: 0, ruined: true }, 0],
+    ] as const) {
+      expect(moving(over)).toContain(
+        `Sell for ₽${getSellRefund('stone_wall', [], ratio)}<`,
+      );
+    }
+  });
+
+  it('explains the structure being placed, for players without a pointer', () => {
+    const html = renderModeBarHtml(
+      snapshot({
+        phase: 'PREP',
+        selectedTool: 'honey_trap',
+        aimingUltUnitUid: null,
+      }),
+    );
+    expect(html).toContain('pick a free tile');
+    expect(html).toContain('Slows non-flying enemies');
+  });
+});
+
+describe('top bar', () => {
+  it('shows slow motion on the speed button', () => {
+    const bar = (slowMo: boolean): string =>
+      renderTopBarHtml(
+        snapshot({
+          wave: 1,
+          maxWaves: 15,
+          selectedMapId: 'viridian_outpost',
+          selectedDifficulty: 'normal',
+          speedMult: 2,
+          slowMo,
+        }),
+        false,
+      );
+    expect(bar(true)).toContain('>Slow</button>');
+    expect(bar(false)).toContain('>2×</button>');
+  });
+});
+
+describe('release questions', () => {
+  const snap = snapshot({
+    activeUnits: [unit('a', '0007', { heldItems: ['leftovers'] })],
+    reserve: [
+      {
+        uid: 'r',
+        speciesId: '0025',
+        branchId: null,
+        hpRatio: 1,
+        fainted: false,
+      },
+    ],
+  });
+
+  it('name the Pokémon, the refund and where the items go', () => {
+    const active = askReleaseUnit(snap, 'a')!;
+    expect(active.title).toBe('Release Squirtle?');
+    expect(active.text).toContain('items go to your bag');
+    expect(askReleaseReserve(snap, 'r')!.text).toContain('₽');
+  });
+
+  it('are not asked about a Pokémon that is gone', () => {
+    expect(askReleaseUnit(snap, 'r')).toBeNull();
+    expect(askReleaseReserve(snap, 'a')).toBeNull();
   });
 });
 

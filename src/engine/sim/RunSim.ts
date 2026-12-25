@@ -21,7 +21,13 @@ import * as structureCommands from './structureCommands';
 import { stepLightningRods, stepSupportStructures } from './structures';
 import type { RunState, SimContext } from './types';
 import { stepUnits } from './units';
-import { completeWave, isWaveCleared, loseRun, startWave } from './wave';
+import {
+  abandonRun,
+  completeWave,
+  isWaveCleared,
+  loseRun,
+  startWave,
+} from './wave';
 
 export interface RunSimOptions {
   /** Every random roll in the run comes from here. */
@@ -178,6 +184,7 @@ export class RunSim implements SimContext {
     shop.unequipItem(this, uid, index);
 
   startWave = (): boolean => startWave(this);
+  abandonRun = (): boolean => abandonRun(this);
 
   // --- COMBAT --------------------------------------------------------------
 

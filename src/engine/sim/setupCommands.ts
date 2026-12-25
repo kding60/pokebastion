@@ -1,7 +1,12 @@
 import { MAP_BY_ID } from '../../data/maps';
 import type { WaveDefinition } from '../../data/waves';
 import type { RunDifficulty } from '../../types';
-import { canDraftSpecies, DRAFT_BUDGET, getDraftCost } from '../rules';
+import {
+  canDraftSpecies,
+  DRAFT_BUDGET,
+  getDraftCost,
+  MAX_ACTIVE_UNITS,
+} from '../rules';
 import { isPokemonUnlocked } from '../save';
 import { PREP_INITIAL_POSITIONS } from './constants';
 import { applyDifficulty, difficultyOf, setStatus, speciesName } from './state';
@@ -68,10 +73,12 @@ export function toggleDraft(sim: SimContext, speciesId: string): boolean {
     return false;
   }
   if (!canDraftSpecies(state.draftIds, speciesId, DRAFT_BUDGET)) {
-    setStatus(
-      sim,
-      `Cannot draft ${speciesName(speciesId)}: ${DRAFT_BUDGET}-point budget or 6-unit cap reached.`,
-    );
+    const left = DRAFT_BUDGET - getDraftCost(state.draftIds);
+    const why =
+      state.draftIds.length >= MAX_ACTIVE_UNITS
+        ? `the team is full (${MAX_ACTIVE_UNITS})`
+        : `it costs ${getDraftCost([speciesId])} and you have ${left} left`;
+    setStatus(sim, `Cannot draft ${speciesName(speciesId)}: ${why}.`);
     return false;
   }
   state.draftIds.push(speciesId);

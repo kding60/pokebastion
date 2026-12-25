@@ -1,4 +1,5 @@
 import type { BuildEffect } from './engine/effectTypes';
+import type { PortalSide } from './engine/pathfinding';
 
 export const GRID_COLS = 28;
 export const GRID_ROWS = 18;
@@ -354,6 +355,8 @@ export interface GameSnapshot {
   kills: number;
   speedMult: 1 | 2;
   paused: boolean;
+  /** Combat runs slowly while the player gives an order. */
+  slowMo: boolean;
   muted: boolean;
   screenShakeEnabled: boolean;
   selectedTool: StructureKind | null;
@@ -377,6 +380,8 @@ export interface GameSnapshot {
   lastRunReward?: RunMetaReward | null;
   /** Enemies of the running wave that have not spawned yet, by species. */
   pendingSpawns?: Array<{ speciesId: string; count: number }>;
+  /** Where enemies come in; `closing` ones are gone after this wave. */
+  portals: Array<{ id: string; side: PortalSide; closing: boolean }>;
   structures: GridStructure[];
   artifacts: string[];
   upgrades: string[];

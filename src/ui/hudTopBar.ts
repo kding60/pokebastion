@@ -116,7 +116,7 @@ export function renderTopBarHtml(
       </div>
       <div class="controls">
         <button type="button" class="btn btn-icon" data-action="toggle-pause" aria-pressed="${snap.paused}" aria-label="${snap.paused ? 'Resume' : 'Pause'}" title="${snap.paused ? 'Resume (Space)' : 'Pause (Space)'}" ${snap.phase === 'COMBAT' ? '' : 'disabled'}>${snap.paused ? SVG_PLAY : SVG_PAUSE}</button>
-        <button type="button" class="btn btn-speed" data-action="toggle-speed" aria-pressed="${snap.speedMult > 1}" title="Game speed">${snap.speedMult}×</button>
+        <button type="button" class="btn btn-speed ${snap.slowMo ? 'is-slow' : ''}" data-action="toggle-speed" aria-pressed="${snap.speedMult > 1}" title="${snap.slowMo ? `Slow while you give an order. Click for ${snap.speedMult}×.` : 'Game speed'}">${snap.slowMo ? 'Slow' : `${snap.speedMult}×`}</button>
         <button type="button" class="btn btn-guide" data-action="open-guide" title="Statuses, builds and type chart">${SVG_BOOK}<span>Guide</span></button>
         <div class="menu-wrap">
           <button type="button" class="btn btn-icon" data-action="toggle-menu" aria-expanded="${menuOpen}" aria-label="Menu" title="Menu">${SVG_MENU}</button>
@@ -127,7 +127,7 @@ export function renderTopBarHtml(
               <button type="button" data-action="toggle-mute" aria-pressed="${snap.muted}">${snap.muted ? SVG_SOUND_OFF : SVG_SOUND_ON}Sound <b>${snap.muted ? 'Off' : 'On'}</b></button>
               <button type="button" data-action="toggle-shake" aria-pressed="${!snap.screenShakeEnabled}">${snap.screenShakeEnabled ? SVG_SHAKE_ON : SVG_SHAKE_OFF}Screen shake <b>${snap.screenShakeEnabled ? 'On' : 'Off'}</b></button>
               <button type="button" data-action="toggle-credits">Credits</button>
-              <button type="button" class="is-danger" data-action="back-home">Abandon run</button>
+              <button type="button" class="is-danger" data-action="ask-abandon">Abandon run</button>
             </div>`
               : ''
           }

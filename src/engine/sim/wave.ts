@@ -140,7 +140,10 @@ function winRun(sim: SimContext): void {
   );
 }
 
-export function loseRun(sim: SimContext): void {
+export function loseRun(
+  sim: SimContext,
+  message = 'Defeat! The Bastion Core was destroyed.',
+): void {
   const { state } = sim;
   settleField(sim);
   state.phase = 'DEFEAT';
@@ -152,7 +155,17 @@ export function loseRun(sim: SimContext): void {
   });
   sim.emit({ type: 'save-changed' });
   sim.emit({ type: 'defeat', wave: state.wave });
-  setStatus(sim, 'Defeat! The Bastion Core was destroyed.');
+  setStatus(sim, message);
+}
+
+/** The player gives up. Pays the same as losing on this wave. */
+export function abandonRun(sim: SimContext): boolean {
+  const { phase, wave } = sim.state;
+  if (phase !== 'PREP' && phase !== 'COMBAT' && phase !== 'REWARD') {
+    return false;
+  }
+  loseRun(sim, `Run abandoned on wave ${wave}.`);
+  return true;
 }
 
 /** Opens PREP for the current wave: fresh portals and a restocked shop. */

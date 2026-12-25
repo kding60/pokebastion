@@ -66,13 +66,16 @@ Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×1
 | :-------------------------------- | :----------------------------------------------------- |
 | Click                             | Select a Pokémon, then a tile to move it; place or aim |
 | Right-click a Pokémon / structure | Open its actions                                       |
+| Double-click or `i` on a portrait | Open its details; combat waits while they are open     |
 | Right-click elsewhere             | Cancel placing, selecting, or aiming                   |
 | `Space`                           | Pause or resume combat                                 |
 | `Esc`                             | Close the top window, or cancel placing or aiming      |
 | Drag, `WASD`, or arrow keys       | Move the view                                          |
 | Mouse wheel                       | Zoom                                                   |
 
-The top bar switches between `1×` and `2×` speed.
+The top bar switches between `1×` and `2×` speed. It shows `Slow` while you give an order in combat: aiming an Ultimate stays slow, a selected Pokémon only for a few seconds.
+
+Runs are not saved: the game asks before you reload or abandon one. Abandoning pays the same as losing on that wave.
 
 ---
 

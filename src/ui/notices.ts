@@ -28,7 +28,11 @@ export function deriveAlerts(
   prev: GameSnapshot | null,
   next: GameSnapshot,
 ): Notice[] {
-  if (!prev || prev.phase !== 'COMBAT' || next.phase !== 'COMBAT') return [];
+  if (!prev) return [];
+  if (prev.phase === 'REWARD' && next.phase === 'PREP') {
+    return derivePortalAlerts(prev, next);
+  }
+  if (prev.phase !== 'COMBAT' || next.phase !== 'COMBAT') return [];
   const alerts: Notice[] = [];
 
   const before = prev.coreHp / Math.max(1, prev.coreMaxHp);
@@ -52,4 +56,21 @@ export function deriveAlerts(
     }
   }
   return alerts;
+}
+
+/** Enemies coming from a new side must not surprise the player. */
+function derivePortalAlerts(prev: GameSnapshot, next: GameSnapshot): Notice[] {
+  const before = new Set(prev.portals.map((p) => p.id));
+  const after = new Set(next.portals.map((p) => p.id));
+  const opened = next.portals.filter((p) => !before.has(p.id));
+  const closed = prev.portals.filter((p) => !after.has(p.id));
+  const parts = [
+    opened.length > 0 ? `New portal: ${listSides(opened)}` : '',
+    closed.length > 0 ? `Closed: ${listSides(closed)}` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? [{ text: parts.join('. '), tone: 'info' }] : [];
+}
+
+export function listSides(portals: GameSnapshot['portals']): string {
+  return [...new Set(portals.map((p) => p.side))].join(', ');
 }
