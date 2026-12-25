@@ -386,7 +386,6 @@ function renderRail(snap: GameSnapshot, state: SidePanelState): string {
   return `
     <div class="rail">
       ${snap.phase === 'PREP' ? `<button type="button" class="btn btn-primary" data-action="start-wave" aria-label="Start wave ${snap.wave}">Start</button>` : ''}
-      ${snap.phase === 'SHOP' ? '<button type="button" class="btn btn-primary" data-action="close-shop">Go on</button>' : ''}
       ${ids
         .map(
           (id) =>
@@ -409,13 +408,11 @@ export function renderSidePanelHtml(
     );
   } else if (snap.phase === 'REWARD') {
     parts.push(renderStatsCard(snap, state.combatStatTab));
-  } else if (snap.phase === 'PREP' || snap.phase === 'SHOP') {
+  } else if (snap.phase === 'PREP') {
     const isShop = state.prepTab === 'shop';
     const bag = snap.heldItemInventory.length;
     parts.push(
-      snap.phase === 'PREP'
-        ? `<button type="button" class="btn btn-primary btn-wave" data-action="start-wave">Start wave ${snap.wave}</button>`
-        : `<button type="button" class="btn btn-primary btn-wave" data-action="close-shop">On to wave ${snap.wave + 1}</button>`,
+      `<button type="button" class="btn btn-primary btn-wave" data-action="start-wave">Start wave ${snap.wave}</button>`,
       renderWaveCard(snap),
       `
         <section class="card sec-prep">

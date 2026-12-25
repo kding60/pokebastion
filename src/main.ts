@@ -21,8 +21,10 @@ const host = document.getElementById('phaser-host');
 let resizeObserver: ResizeObserver | null = null;
 if (host && typeof ResizeObserver !== 'undefined') {
   resizeObserver = new ResizeObserver(() => {
+    // Resizing alone would leave Phaser with the old size of the parent.
     if (host.clientWidth > 0 && host.clientHeight > 0) {
-      game.scale.resize(host.clientWidth, host.clientHeight);
+      game.scale.getParentBounds();
+      game.scale.refresh();
     }
   });
   resizeObserver.observe(host);

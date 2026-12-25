@@ -37,10 +37,7 @@ import { GUIDE_TABS, type GuideTab } from './modals/guide';
 import type { PokedexFilter } from './modals/pokedex';
 import { addToTally } from './runTally';
 
-/** `rerollShop` arrives with the simulation stream. */
-type SceneApi = BattleScene & { rerollShop?: () => void };
-
-type ActionHandler = (id: string, el: HTMLElement, scene: SceneApi) => void;
+type ActionHandler = (id: string, el: HTMLElement, scene: BattleScene) => void;
 
 const COMPACT_QUERY = '(max-width: 900px), (max-height: 520px)';
 const FOCUSABLE =
@@ -160,8 +157,8 @@ export class HudOverlay {
     this.camera.destroy();
   }
 
-  private scene(): SceneApi | undefined {
-    return this.game.scene.getScene('BattleScene') as SceneApi | undefined;
+  private scene(): BattleScene | undefined {
+    return this.game.scene.getScene('BattleScene') as BattleScene | undefined;
   }
 
   // --- Scene events ---------------------------------------------------------
@@ -264,7 +261,6 @@ export class HudOverlay {
       this.syncHudPause();
     },
     'start-wave': (_id, _el, scene) => scene.startWave(),
-    'close-shop': (_id, _el, scene) => scene.closeShop(),
     'pick-reward': (id, _el, scene) => scene.pickReward(id),
     'reroll-rewards': (_id, _el, scene) => scene.rerollRewards(),
     'cancel-action': (_id, _el, scene) => scene.cancelAction(),
@@ -339,7 +335,7 @@ export class HudOverlay {
     'buy-rare-candy': (id, el, scene) => {
       if (el.dataset.unit) scene.buyRareCandy(el.dataset.unit, id);
     },
-    'reroll-shop': (_id, _el, scene) => scene.rerollShop?.(),
+    'reroll-shop': (_id, _el, scene) => scene.rerollShop(),
     'pick-bag-item': (id) => {
       this.side.equipItemId = this.side.equipItemId === id ? null : id;
     },
@@ -527,7 +523,7 @@ export class HudOverlay {
   // --- Flows ----------------------------------------------------------------
 
   /** Runs several scene calls as one step, then renders the result. */
-  private batch(run: (scene: SceneApi) => void): void {
+  private batch(run: (scene: BattleScene) => void): void {
     const scene = this.scene();
     if (!scene) return;
     this.suspended = true;
@@ -539,7 +535,7 @@ export class HudOverlay {
     this.render(scene.getSnapshot());
   }
 
-  private goToDifficulty(scene: SceneApi): void {
+  private goToDifficulty(scene: BattleScene): void {
     scene.startPlayFromHome();
     // There is one map, so the map step has nothing to ask.
     if (scene.getSnapshot().phase === 'MAP_SELECT') {
@@ -570,7 +566,7 @@ export class HudOverlay {
     });
   }
 
-  private draftRandomTeam(scene: SceneApi): void {
+  private draftRandomTeam(scene: BattleScene): void {
     const snap = this.snap;
     if (!snap) return;
     const owned = snap.unlockedIds.filter((id) => ACTIVE_SPECIES_IDS.has(id));

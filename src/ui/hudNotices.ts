@@ -26,7 +26,7 @@ export class HudNotices {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private introQueue: string[] = [];
   private introActive: string | null = null;
-  private lastMessage = '';
+  private lastStatus = '';
 
   constructor(private readonly root: HTMLElement) {
     this.modeBar.className = 'mode-bar-slot';
@@ -55,8 +55,10 @@ export class HudNotices {
   public update(prev: GameSnapshot | null, next: GameSnapshot): void {
     patchHtml(this.modeBar, renderModeBarHtml(next));
     for (const alert of deriveAlerts(prev, next)) this.toast(alert);
-    if (next.statusMessage === this.lastMessage) return;
-    this.lastMessage = next.statusMessage;
+    // The count tells a repeated message from an unchanged one.
+    const status = `${next.statusSeq ?? 0}:${next.statusMessage}`;
+    if (status === this.lastStatus) return;
+    this.lastStatus = status;
     const tone = classifyStatus(next.statusMessage);
     // The reward and end screens already say how the wave went.
     const announced =

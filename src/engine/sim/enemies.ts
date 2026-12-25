@@ -1,0 +1,434 @@
+import { POKEMON_SPECIES } from '../../data/pokemon';
+import { TILE_SIZE, type MovementType } from '../../types';
+import { selectEnemyTarget, type EnemyTargetUnit } from '../combat';
+import {
+  CORE_CELLS,
+  findEnemyPathToTarget,
+  findNearestBlockingWall,
+  findPath,
+  findPathToWall,
+  findWallbreakerPath,
+  type GridPoint,
+} from '../pathfinding';
+import { isFlyingSpecies } from '../rules';
+import { stepBoss } from './bosses';
+import { ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
+import { attackUnit } from './damage';
+import {
+  clamp,
+  keyOf,
+  manhattanDist,
+  tileCenterX,
+  tileCenterY,
+  vectorToPmdDir,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  worldToGrid,
+} from './geometry';
+import { triggerHazardsAt } from './hazards';
+import { launchProjectile } from './projectiles';
+import {
+  enemySpec,
+  findStructure,
+  findUnit,
+  getBlockedWallKeys,
+  getFlyingUnitKeys,
+  getStructureAt,
+  isStanding,
+} from './state';
+import { applySlow, getMoveFactor, isDisabled, stepStatuses } from './statuses';
+import { enemyHitsStructure, explodeBarrel } from './structures';
+import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
+
+/** How the enemy gets around. Onix walks like any other when not tunnelling. */
+export function movementTypeOf(enemy: SimEnemy): MovementType {
+  return enemy.boss?.id === 'onix_tunneler'
+    ? 'ground'
+    : enemySpec(enemy).movementType;
+}
+
+/** A tunnelling boss is committed to its route: nothing may redirect it. */
+function isTunnelling({ boss }: SimEnemy): boolean {
+  return boss?.id === 'onix_tunneler' && boss.stage === 'tunnel';
+}
+
+function ignoresUnits(state: RunState, enemy: SimEnemy): boolean {
+  return state.isFinalRush || (enemySpec(enemy).ignoresUnits ?? false);
+}
+
+export function stepEnemies(sim: SimContext, dtMs: number): void {
+  const { state } = sim;
+  const livingUnits: EnemyTargetUnit[] = [];
+  for (const { data } of state.units) {
+    if (data.fainted || data.hp <= 0) continue;
+    livingUnits.push({
+      uid: data.uid,
+      gx: data.gx,
+      gy: data.gy,
+      hp: data.hp,
+      isFlying: isFlyingSpecies(
+        data.speciesId,
+        POKEMON_SPECIES[data.speciesId],
+      ),
+    });
+  }
+  const flyBlocked = getFlyingUnitKeys(state);
+
+  for (const enemy of [...state.enemies]) {
+    if (enemy.hp > 0) stepEnemy(sim, enemy, dtMs, livingUnits, flyBlocked);
+  }
+}
+
+function stepEnemy(
+  sim: SimContext,
+  enemy: SimEnemy,
+  dtMs: number,
+  livingUnits: readonly EnemyTargetUnit[],
+  flyBlocked: Set<string>,
+): void {
+  const { state } = sim;
+  const spec = enemySpec(enemy);
+  const movementType = movementTypeOf(enemy);
+  enemy.attackCooldownMs = Math.max(0, enemy.attackCooldownMs - dtMs);
+  enemy.repathTimerMs -= dtMs;
+
+  stepStatuses(sim, enemy, dtMs);
+  if (enemy.hp <= 0 || isDisabled(enemy)) return;
+
+  if (stepBoss(sim, enemy, dtMs)) return;
+
+  triggerHazardsAt(sim, enemy);
+  if (enemy.hp <= 0) return;
+
+  if (movementType !== 'fly') {
+    const struct = getStructureAt(state, enemy.gx, enemy.gy);
+    if (struct && !struct.data.ruined) {
+      if (struct.data.kind === 'barrel') {
+        explodeBarrel(sim, struct);
+        if (enemy.hp <= 0) return;
+      } else if (struct.data.kind === 'honey_trap') {
+        applySlow(sim, enemy, 2500, struct.data.uid);
+      }
+    }
+  }
+
+  // Units in range -> aggro nearby units -> Core in range -> blocking wall
+  const decision = selectEnemyTarget({
+    gx: enemy.gx,
+    gy: enemy.gy,
+    range: spec.range ?? 1,
+    aggroRadius: 1,
+    ignoresUnits: ignoresUnits(state, enemy),
+    movementType,
+    units: livingUnits,
+    coreCells: CORE_CELLS,
+  });
+
+  const victim = findUnit(state, decision.attackUnitUid);
+  if (victim) {
+    swingAtUnit(sim, enemy, victim);
+    return;
+  }
+
+  const aggroUnit = findUnit(state, decision.aggroUnitUid);
+  if (aggroUnit) {
+    if (
+      enemy.aggroUnitUid !== aggroUnit.data.uid ||
+      enemy.path.length === 0 ||
+      enemy.repathTimerMs <= 0
+    ) {
+      computeEnemyPath(sim, enemy, aggroUnit, flyBlocked);
+    }
+    if (tryAttackBlockingWall(sim, enemy)) return;
+    moveEnemyAlongPath(sim, enemy, dtMs, flyBlocked);
+    return;
+  }
+
+  if (enemy.aggroUnitUid !== null) {
+    enemy.aggroUnitUid = null;
+    enemy.repathTimerMs = 0;
+  }
+
+  if (decision.attackCoreCell) {
+    attackCore(sim, enemy, decision.attackCoreCell);
+    return;
+  }
+
+  if (tryAttackBlockingWall(sim, enemy)) return;
+  if (enemy.path.length === 0 || enemy.repathTimerMs <= 0) {
+    computeEnemyPath(sim, enemy, undefined, flyBlocked);
+  }
+  moveEnemyAlongPath(sim, enemy, dtMs, flyBlocked);
+}
+
+// --- Movement ----------------------------------------------------------------
+
+export function resetEnemyPath(enemy: SimEnemy): void {
+  enemy.path = [];
+  enemy.targetWallUid = null;
+  enemy.aggroUnitUid = null;
+  enemy.repathTimerMs = 0;
+}
+
+export function invalidateEnemyPaths(state: RunState): void {
+  for (const enemy of state.enemies) {
+    if (isTunnelling(enemy)) continue;
+    enemy.path = [];
+    enemy.targetWallUid = null;
+    enemy.repathTimerMs = 0;
+  }
+}
+
+export function computeEnemyPath(
+  sim: SimContext,
+  enemy: SimEnemy,
+  aggroUnit?: SimUnit,
+  flyBlocked?: Set<string>,
+): void {
+  const { state } = sim;
+  const spec = enemySpec(enemy);
+  const movementType = movementTypeOf(enemy);
+  const start: GridPoint = { gx: enemy.gx, gy: enemy.gy };
+
+  enemy.repathTimerMs = ENEMY_REPATH_MS;
+  enemy.targetWallUid = null;
+  enemy.aggroUnitUid = aggroUnit ? aggroUnit.data.uid : null;
+
+  let path: GridPoint[] | null;
+  if (!aggroUnit && movementType === 'ground') {
+    const route = findWallbreakerPath(
+      start,
+      state.tiles,
+      state.structures.map((s) => s.data),
+      spec.wallDmgMult >= 2,
+    );
+    path = route?.path ?? null;
+    enemy.targetWallUid = route?.targetWall?.uid ?? null;
+  } else {
+    const blockedWalls = getBlockedWallKeys(state);
+    const blockedFlyers =
+      movementType === 'fly' && !ignoresUnits(state, enemy)
+        ? (flyBlocked ?? getFlyingUnitKeys(state))
+        : undefined;
+    path = aggroUnit
+      ? findEnemyPathToTarget(
+          start,
+          { gx: aggroUnit.data.gx, gy: aggroUnit.data.gy },
+          state.tiles,
+          blockedWalls,
+          movementType,
+          blockedFlyers,
+        )
+      : findPath(start, state.tiles, blockedWalls, movementType, blockedFlyers);
+  }
+
+  if (path && path.length > 0) {
+    enemy.path = path;
+  } else {
+    enemy.path = [start];
+    const wall =
+      movementType === 'ground'
+        ? findNearestBlockingWall(
+            start,
+            state.tiles,
+            state.structures.map((s) => s.data),
+          )
+        : null;
+    if (wall) {
+      enemy.targetWallUid = wall.uid;
+      enemy.path = findPathToWall(
+        start,
+        wall,
+        state.tiles,
+        getBlockedWallKeys(state),
+      );
+    }
+  }
+  skipPassedWaypoint(enemy);
+}
+
+/** Drops the start tile if the enemy is already on or past its centre. */
+function skipPassedWaypoint(enemy: SimEnemy): void {
+  if (enemy.path.length <= 1) return;
+  const [p0, p1] = enemy.path;
+  const ex = enemy.x - tileCenterX(p0.gx);
+  const ey = enemy.y - tileCenterY(p0.gy);
+  const dx = tileCenterX(p1.gx) - tileCenterX(p0.gx);
+  const dy = tileCenterY(p1.gy) - tileCenterY(p0.gy);
+  if (Math.hypot(ex, ey) < 4 || ex * dx + ey * dy > 0) enemy.path.shift();
+}
+
+/** Pixels per second with slows applied. */
+export function getEnemyMoveSpeed(enemy: SimEnemy): number {
+  return enemy.speed * TILE_SIZE * getMoveFactor(enemy);
+}
+
+export function moveEnemyAlongPath(
+  sim: SimContext,
+  enemy: SimEnemy,
+  dtMs: number,
+  flyBlocked?: Set<string>,
+  speedMult = 1,
+): void {
+  if (enemy.path.length === 0) return;
+
+  while (enemy.path.length > 1) {
+    const wx = tileCenterX(enemy.path[0].gx);
+    const wy = tileCenterY(enemy.path[0].gy);
+    if (Math.hypot(wx - enemy.x, wy - enemy.y) >= 3) break;
+    enemy.path.shift();
+  }
+
+  const next = enemy.path[0];
+  if (
+    flyBlocked &&
+    movementTypeOf(enemy) === 'fly' &&
+    !ignoresUnits(sim.state, enemy) &&
+    (next.gx !== enemy.gx || next.gy !== enemy.gy) &&
+    flyBlocked.has(keyOf(next.gx, next.gy))
+  ) {
+    enemy.repathTimerMs = 0;
+    return;
+  }
+
+  const dx = tileCenterX(next.gx) - enemy.x;
+  const dy = tileCenterY(next.gy) - enemy.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) {
+    if (enemy.path.length > 1) enemy.path.shift();
+    return;
+  }
+
+  const step = (getEnemyMoveSpeed(enemy) * speedMult * dtMs) / 1000;
+  const ratio = Math.min(1, step / dist);
+  enemy.facingDir = vectorToPmdDir(dx, dy, enemy.facingDir);
+  placeEnemy(sim, enemy, enemy.x + dx * ratio, enemy.y + dy * ratio);
+}
+
+/** Moves an enemy to a world position and reports tile changes to the hooks. */
+function placeEnemy(
+  sim: SimContext,
+  enemy: SimEnemy,
+  x: number,
+  y: number,
+): void {
+  const from = { gx: enemy.gx, gy: enemy.gy };
+  const to = worldToGrid(x, y);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.gx = to.gx;
+  enemy.gy = to.gy;
+  if (from.gx !== to.gx || from.gy !== to.gy) {
+    sim.hooks.onEnemyMovedTile(sim, enemy, from);
+  }
+}
+
+/** Pushes an enemy away from a point, unless water or trees are in the way. */
+export function knockbackEnemy(
+  sim: SimContext,
+  enemy: SimEnemy,
+  fromX: number,
+  fromY: number,
+  strength = 1,
+): void {
+  if (isTunnelling(enemy)) return;
+  const dx = enemy.x - fromX;
+  const dy = enemy.y - fromY;
+  const dist = Math.hypot(dx, dy) || 1;
+  const push = KNOCKBACK_PX * strength;
+  const nx = clamp(enemy.x + (dx / dist) * push, 12, WORLD_WIDTH - 12);
+  const ny = clamp(enemy.y + (dy / dist) * push, 12, WORLD_HEIGHT - 12);
+  const grid = worldToGrid(nx, ny);
+  const tile = sim.state.tiles[grid.gy][grid.gx];
+  if (
+    movementTypeOf(enemy) !== 'fly' &&
+    (tile === 'water' || tile === 'tree')
+  ) {
+    return;
+  }
+  enemy.path = [];
+  placeEnemy(sim, enemy, nx, ny);
+}
+
+// --- Attacks -----------------------------------------------------------------
+
+/** Turns to the target and starts the swing. False while on cooldown. */
+function beginAttack(
+  sim: SimContext,
+  enemy: SimEnemy,
+  tx: number,
+  ty: number,
+  target: 'unit' | 'structure' | 'core',
+): boolean {
+  enemy.facingDir = vectorToPmdDir(tx - enemy.x, ty - enemy.y, enemy.facingDir);
+  if (enemy.attackCooldownMs > 0) return false;
+  enemy.attackCooldownMs = enemySpec(enemy).attackIntervalMs ?? 1000;
+  sim.emit({ type: 'enemy-attacked', enemyUid: enemy.uid, target });
+  return true;
+}
+
+/** Ranged enemies fire a projectile; melee ones land the hit at once. */
+function deliverAttack(
+  sim: SimContext,
+  enemy: SimEnemy,
+  tx: number,
+  ty: number,
+  scale: number,
+  onHit: () => void,
+): void {
+  const spec = enemySpec(enemy);
+  if ((spec.range ?? 1) > 1 && spec.projectileVfx) {
+    launchProjectile(sim, {
+      vfxKey: spec.projectileVfx,
+      impactKey: spec.hitVfx,
+      fromX: enemy.x,
+      fromY: enemy.y,
+      toX: tx,
+      toY: ty,
+      onArrive: onHit,
+    });
+    return;
+  }
+  sim.emit({ type: 'impact', vfxKey: spec.hitVfx, x: tx, y: ty, scale });
+  onHit();
+}
+
+function swingAtUnit(sim: SimContext, enemy: SimEnemy, unit: SimUnit): void {
+  if (!beginAttack(sim, enemy, unit.x, unit.y, 'unit')) return;
+  deliverAttack(sim, enemy, unit.x, unit.y, 0.85, () =>
+    attackUnit(sim, unit, enemy),
+  );
+}
+
+function attackCore(sim: SimContext, enemy: SimEnemy, cell: GridPoint): void {
+  const tx = tileCenterX(cell.gx);
+  const ty = tileCenterY(cell.gy);
+  if (!beginAttack(sim, enemy, tx, ty, 'core')) return;
+  deliverAttack(sim, enemy, tx, ty, 0.9, () => {
+    sim.state.coreHp = Math.max(0, sim.state.coreHp - enemy.atk);
+    sim.emit({ type: 'core-hit', amount: enemy.atk, coreHp: sim.state.coreHp });
+  });
+}
+
+/** Hits the wall in the way once next to it. True if the enemy is busy with it. */
+function tryAttackBlockingWall(sim: SimContext, enemy: SimEnemy): boolean {
+  if (movementTypeOf(enemy) !== 'ground' || !enemy.targetWallUid) return false;
+  const wall = findStructure(sim.state, enemy.targetWallUid);
+  if (!wall || !isStanding(wall)) return false;
+  const { gx, gy } = wall.data;
+  if (manhattanDist(enemy.gx, enemy.gy, gx, gy) > 1) return false;
+
+  const tx = tileCenterX(gx);
+  const ty = tileCenterY(gy);
+  if (beginAttack(sim, enemy, tx, ty, 'structure')) {
+    sim.emit({
+      type: 'impact',
+      vfxKey: enemySpec(enemy).hitVfx,
+      x: tx,
+      y: ty,
+      scale: 0.85,
+    });
+    enemyHitsStructure(sim, enemy, wall);
+  }
+  return true;
+}

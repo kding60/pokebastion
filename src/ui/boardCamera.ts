@@ -26,7 +26,7 @@ interface View {
 export class BoardCamera {
   private lastFit: View | null = null;
   private pending: number | null = null;
-  private forced = false;
+  private shouldFit = false;
 
   constructor(
     private readonly game: Phaser.Game,
@@ -42,11 +42,16 @@ export class BoardCamera {
 
   /** Fits the board again after the layout has settled. */
   public refit(): void {
-    this.forced = true;
+    this.shouldFit = true;
     this.schedule();
   }
 
-  private readonly onResize = (): void => this.schedule();
+  private readonly onResize = (): void => {
+    // Ask now: the next frame may clamp the scroll to the new canvas size,
+    // which would look like the player had panned.
+    if (this.isUntouched()) this.shouldFit = true;
+    this.schedule();
+  };
 
   private schedule(): void {
     if (this.pending !== null) return;
@@ -62,32 +67,23 @@ export class BoardCamera {
     return this.game.scene.getScene('BattleScene')?.cameras?.main;
   }
 
-  /**
-   * Phaser's RESIZE mode can keep the parent size from before the side panel
-   * docked, which leaves the canvas running under the panel.
-   */
-  private syncCanvasSize(): void {
-    const { scale } = this.game;
-    scale.getParentBounds();
-    const { width, height } = scale.parentSize;
-    if (width > 0 && height > 0) {
-      if (scale.width !== width || scale.height !== height) scale.refresh();
-    }
-  }
-
-  private apply(): void {
-    this.syncCanvasSize();
+  private isUntouched(): boolean {
     const cam = this.getCamera();
-    if (!cam) return;
     const fit = this.lastFit;
-    const untouched =
+    return (
+      !cam ||
       !fit ||
       (Math.abs(cam.zoom - fit.zoom) < 0.001 &&
         Math.abs(cam.scrollX - fit.scrollX) < 1 &&
-        Math.abs(cam.scrollY - fit.scrollY) < 1);
-    const shouldFit = this.forced || untouched;
-    this.forced = false;
-    if (!shouldFit) return;
+        Math.abs(cam.scrollY - fit.scrollY) < 1)
+    );
+  }
+
+  private apply(): void {
+    const cam = this.getCamera();
+    if (!cam) return;
+    if (!this.shouldFit) return;
+    this.shouldFit = false;
 
     const { top, right, bottom } = this.getInsets();
     const freeW = Math.max(1, cam.width - right);

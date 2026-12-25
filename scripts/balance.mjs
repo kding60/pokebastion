@@ -1,0 +1,192 @@
+// Plays many bot runs on the real simulation and prints a balance report.
+// Usage: npm run balance -- --runs 200 --difficulty normal --bot tactician
+import { fork } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { build } from 'esbuild';
+
+const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
+const BOTS = ['passive', 'static', 'tactician'];
+const COLLECTIONS = ['starter', 'full'];
+const RUNS_PER_BATCH = 5;
+
+const HELP = `Usage: npm run balance -- [options]
+
+  --runs N          runs per bot and difficulty (default 300)
+  --difficulty D    ${DIFFICULTIES.join(', ')}; comma-separated (default all)
+  --bot B           ${BOTS.join(', ')}; comma-separated (default all)
+  --collection C    draft from a "starter" save or the "full" roster (default starter)
+  --potential N     Potential stars on every species, 0-5 (default 0)
+  --seed N          first seed; the same seeds give the same report (default 1)
+  --min-runs N      hide choices seen in fewer runs (default 10)
+  --jobs N          worker processes (default: CPU cores minus one)
+  --json FILE       also write the summary and every run as JSON`;
+
+const self = fileURLToPath(import.meta.url);
+
+function fail(message) {
+  console.error(`${message}\n\n${HELP}`);
+  process.exit(1);
+}
+
+function readInt(name, value, min) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < min) {
+    fail(`--${name} must be a whole number of at least ${min}.`);
+  }
+  return number;
+}
+
+function readList(name, value, allowed) {
+  if (value === undefined) return allowed;
+  const list = value.split(',');
+  const unknown = list.find((item) => !allowed.includes(item));
+  if (unknown !== undefined) fail(`Unknown --${name} "${unknown}".`);
+  return list;
+}
+
+function readOptions() {
+  try {
+    return parseArgs({
+      options: {
+        runs: { type: 'string', default: '300' },
+        difficulty: { type: 'string' },
+        bot: { type: 'string' },
+        collection: { type: 'string', default: 'starter' },
+        potential: { type: 'string', default: '0' },
+        seed: { type: 'string', default: '1' },
+        'min-runs': { type: 'string', default: '10' },
+        jobs: { type: 'string' },
+        json: { type: 'string' },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    }).values;
+  } catch (error) {
+    return fail(error.message);
+  }
+}
+
+/** Hands batches to worker processes until every run has been played. */
+function playAll(bundlePath, queue, jobs) {
+  const batches = [];
+  for (let i = 0; i < queue.length; i += RUNS_PER_BATCH) {
+    batches.push(queue.slice(i, i + RUNS_PER_BATCH));
+  }
+  const results = [];
+  let nextBatch = 0;
+  const runWorker = () =>
+    new Promise((resolve, reject) => {
+      const worker = fork(self, ['--worker', bundlePath]);
+      let isDone = false;
+      const sendNext = () => {
+        if (nextBatch < batches.length) {
+          const index = nextBatch++;
+          worker.send({ index, batch: batches[index] });
+        } else {
+          isDone = true;
+          worker.disconnect();
+        }
+      };
+      worker.on('message', ({ index, records }) => {
+        results[index] = records;
+        sendNext();
+      });
+      worker.on('error', reject);
+      worker.on('exit', (code) => {
+        if (isDone && code === 0) resolve();
+        else reject(new Error(`A worker stopped early (exit code ${code}).`));
+      });
+      sendNext();
+    });
+  const count = Math.min(jobs, batches.length);
+  return Promise.all(Array.from({ length: count }, runWorker)).then(() =>
+    results.flat(),
+  );
+}
+
+async function runAsWorker(bundlePath) {
+  const { simulateRun } = await import(pathToFileURL(bundlePath).href);
+  process.on('message', ({ index, batch }) => {
+    process.send({ index, records: batch.map((run) => simulateRun(run)) });
+  });
+}
+
+async function main() {
+  const options = readOptions();
+  if (options.help) {
+    console.log(HELP);
+    return;
+  }
+  const runs = readInt('runs', options.runs, 1);
+  const firstSeed = readInt('seed', options.seed, 0);
+  const potential = readInt('potential', options.potential, 0);
+  const minRuns = readInt('min-runs', options['min-runs'], 1);
+  const jobs = options.jobs
+    ? readInt('jobs', options.jobs, 1)
+    : Math.max(1, os.availableParallelism() - 1);
+  const { collection } = options;
+  if (!COLLECTIONS.includes(collection)) {
+    fail(`Unknown --collection "${collection}".`);
+  }
+
+  const queue = [];
+  for (const difficulty of readList(
+    'difficulty',
+    options.difficulty,
+    DIFFICULTIES,
+  )) {
+    for (const bot of readList('bot', options.bot, BOTS)) {
+      for (let i = 0; i < runs; i++) {
+        const seed = firstSeed + i;
+        queue.push({ difficulty, bot, seed, collection, potential });
+      }
+    }
+  }
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balance-'));
+  try {
+    const bundlePath = path.join(tempDir, 'balance.mjs');
+    await build({
+      stdin: {
+        contents:
+          "export * from './src/engine/balanceSim'; export * from './src/engine/balanceReport';",
+        resolveDir: path.resolve(path.dirname(self), '..'),
+      },
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      outfile: bundlePath,
+      logLevel: 'error',
+    });
+    const startedAt = Date.now();
+    const records = await playAll(bundlePath, queue, jobs);
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+
+    const { summarizeRuns, formatBalanceReport } = await import(
+      pathToFileURL(bundlePath).href
+    );
+    const summary = summarizeRuns(records);
+    console.log(formatBalanceReport(summary, minRuns));
+    console.log(
+      `\n${records.length} runs in ${seconds} s. Seeds ${firstSeed}-${firstSeed + runs - 1}, ${collection} collection, potential ${potential}.`,
+    );
+    if (options.json) {
+      fs.writeFileSync(
+        options.json,
+        JSON.stringify({ summary, records }, null, 2),
+      );
+      console.log(`Wrote ${options.json}`);
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[2] === '--worker') {
+  await runAsWorker(process.argv[3]);
+} else {
+  await main();
+}

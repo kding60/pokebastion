@@ -21,14 +21,14 @@ The most important rule in this repository is the **three-layer split**:
 ```mermaid
 flowchart LR
   Data["src/data/\nStatic catalogs (species, items, maps, waves, classes)"] --> Engine["src/engine/\nPure TypeScript rules (NO Phaser imports)"]
-  Engine <-->|called by| Scene["src/scenes/BattleScene.ts\nPhaser loop, rendering, input, timers, VFX"]
+  Engine <-->|RunSim: commands in, events out| Scene["src/scenes/BattleScene.ts\nPhaser loop, rendering, input, VFX"]
   Scene -->|emits 'snapshot' GameSnapshot| HUD["src/ui/HudOverlay.ts\nDOM/CSS rendering & modals"]
   HUD -->|calls public methods on BattleScene| Scene
 ```
 
 1. **`src/data/`** holds static definitions and balance tables.
-2. **`src/engine/`** holds **framework-free** pure TypeScript functions (A* pathfinding, damage/stat formulas, economy, meta-progression, save serialization). Because there are zero Phaser imports here, all core logic is fast to unit-test in Vitest.
-3. **`src/scenes/BattleScene.ts`** owns the live game loop, grid rendering, pointer input, enemy spawning, combat ticks, audio triggers, and VFX. Whenever UI-visible state changes, it emits a `GameSnapshot` event.
+2. **`src/engine/`** holds **framework-free** pure TypeScript functions (A* pathfinding, damage/stat formulas, economy, meta-progression, save serialization). Because there are zero Phaser imports here, all core logic is fast to unit-test in Vitest. `src/engine/sim/` is the running game itself (`RunSim`): state, player commands, and combat in fixed 25 ms steps.
+3. **`src/scenes/BattleScene.ts`** draws a `RunSim` and forwards pointer input to it: grid rendering, sprites, audio triggers, and VFX (in `src/scenes/battle/`). Whenever UI-visible state changes, it emits a `GameSnapshot` event.
 4. **`src/ui/HudOverlay.ts`** (with `hudSidePanel.ts`, `hudModals.ts`, and `hudShared.ts`) subscribes to `snapshot` events, renders the HUD/modals in DOM, and forwards user actions back to public methods on `BattleScene`.
 
 ---
@@ -60,11 +60,14 @@ flowchart LR
 - [`src/engine/typeChart.ts`](../src/engine/typeChart.ts) — 18-type Pokémon elemental effectiveness chart (`POKEMON_ELEMENT_TYPES`).
 - [`src/engine/progression.ts`](../src/engine/progression.ts) — Meta-progression constants & helpers: `UNLOCK_SHARD_COST`, `POTENTIAL_UPGRADE_COSTS` (★0–★5), `EGG_HATCH_RATES`, `EGG_DUPLICATE_SHARDS`, `FIRST_CLEAR_EGGS`, `REPEAT_WIN_EGG_DROP_CHANCE`, `PITY_WIN_THRESHOLD`, and `ACHIEVEMENTS`.
 - [`src/engine/save.ts`](../src/engine/save.ts) — `localStorage` save/load (`PlayerSave`), shard & universal shard accounting, egg hatching (`hatchEggFromSave`), and run victory reward application (`applyRunVictoryRewards`).
+- `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. See the architecture overview.
+- [`src/engine/balanceSim.ts`](../src/engine/balanceSim.ts) — Plays bot runs on `RunSim` for `npm run balance`.
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
 - [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`; registers animations and generates procedural fallback textures if assets are missing.
-- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Main gameplay orchestrator (`HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `SHOP` → `VICTORY`/`DEFEAT`). Handles pointer input, live A* path previews, wave spawning, unit/enemy combat, and snapshot emission.
+- [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Main gameplay orchestrator (`HOME` → `MAP_SELECT` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). Steps the simulation, handles pointer input, and emits snapshots.
+- `src/scenes/battle/` — Views for units, enemies and structures, boss telegraphs, path previews, camera, and `SimEventPresenter`, which turns simulation events into VFX, sounds and floating text.
 - [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Tilemap and environmental prop rendering helpers extracted from `BattleScene`.
 - [`src/audio/sfx.ts`](../src/audio/sfx.ts) — Web Audio / procedural SFX synthesizer.
 
@@ -90,7 +93,7 @@ flowchart LR
 - **Two-tier progression:**
   - _In-run:_ Draft team → place structures & held items in `PREP` → fight waves in `COMBAT` → pick upgrades/artifacts/recruits/evolutions in `REWARD`.
   - _Meta (between runs):_ Earn species shards (`RECRUIT_SHARDS`, `VICTORY_SQUAD_SHARDS`) and Eggs (`FIRST_CLEAR_EGGS`, repeat win drops/pity, `ACHIEVEMENTS`) saved via `save.ts` to unlock species and upgrade Potential (★0–★5).
-- **Keep `BattleScene.ts` from growing blindly:** Put new formulas, stat modifiers, and pathing rules in `src/engine/` with unit tests first, then call them from `BattleScene.ts`.
+- **Keep `BattleScene.ts` a renderer:** Put new formulas in `src/engine/` and new behaviour in `src/engine/sim/`, with tests, then draw the events.
 
 ---
 
@@ -102,6 +105,7 @@ npm run dev          # Start Vite dev server (http://localhost:5173)
 npm test             # Run all Vitest unit & data-integrity tests
 npm run test:e2e     # Run Playwright E2E tests
 npm run build        # Type-check (tsc) and build production bundle
+npm run balance      # Play bot runs and print a balance report
 npm run lint         # Run ESLint
 npm run format:check # Check Prettier formatting
 ```

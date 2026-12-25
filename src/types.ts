@@ -372,6 +372,8 @@ export interface GameSnapshot {
   rewardChoices: RewardOption[];
   rewardRerollsUsed: number;
   statusMessage: string;
+  /** Grows with every status message, so a repeated one can be told apart. */
+  statusSeq?: number;
   pokemonProgress: Record<string, PokemonProgress>;
   universalShards: number;
   eggs: Record<EggTier, number>;
