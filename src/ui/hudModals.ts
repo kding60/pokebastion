@@ -1054,7 +1054,7 @@ function renderDifficultySelectModal(
           <button type="button" class="btn btd6-back-btn" data-action="back-map-select" aria-label="Back to Map Select" title="Back to Map Select">← Maps</button>
           <div class="diff-heading-wrap">
             <div class="modal-title btd6-map-heading" id="modal-title-difficulty">Select Mode &amp; Difficulty</div>
-            <div class="card-hint">${escapeHtml(mapSpec?.name ?? snap.selectedMapId)} · ${escapeHtml(mapSpec?.waveTheme.label ?? 'Standard')} · ${activeDiff.maxWaves} Waves</div>
+            <div class="card-hint">${escapeHtml(mapSpec?.name ?? snap.selectedMapId)} · ${activeDiff.maxWaves} Waves</div>
           </div>
           <button type="button" class="btn btn-primary diff-confirm-cta" data-action="confirm-difficulty" data-id="${activeDiff.id}">Draft (${escapeHtml(activeDiff.name)}) →</button>
         </div>

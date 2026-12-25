@@ -8,8 +8,8 @@ import {
 import { GRID_COLS, GRID_ROWS } from '../src/types';
 
 describe('Map Catalog & Pathfinding Validity', () => {
-  it('defines 4 maps with valid 28x18 grids and walkable paths from both flanks', () => {
-    expect(MAP_CATALOG).toHaveLength(4);
+  it('only offers Viridian Outpost, with a valid 28x18 grid and paths from both flanks', () => {
+    expect(MAP_CATALOG.map((m) => m.id)).toEqual(['viridian_outpost']);
 
     const ids = new Set<string>();
     for (const map of MAP_CATALOG) {

@@ -69,10 +69,15 @@ export interface RunMetaReward {
   newAchievements: string[];
   firstClear: boolean;
   pityTriggered: boolean;
+  /** Points this run added towards the next guaranteed Common Egg. */
+  eggProgressGained?: number;
+  /** Points held after this run, out of `EGG_PROGRESS_PER_EGG`. */
+  eggProgress?: number;
 }
 
 export interface MinorUpgradeSpec {
   id: string;
+  tags?: readonly BuildTag[];
   title: string;
   desc: string;
   targetClass: PokemonClass;
@@ -364,6 +369,9 @@ export interface GameSnapshot {
   pityWins: number;
   achievements: string[];
   clearedMaps: string[];
+  clearedDifficulties?: RunDifficulty[];
+  /** Points towards the next guaranteed Common Egg, out of `EGG_PROGRESS_PER_EGG`. */
+  eggProgress?: number;
 }
 
 export interface ContextInspectTarget {

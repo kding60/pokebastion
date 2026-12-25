@@ -104,41 +104,42 @@ describe('combat damage & effect math', () => {
     expect(res.reflectedThorns).toBe(0);
   });
 
-  it('applies Potential ★1-★4 stat, attack speed, kill gold, and starting ult bonuses', () => {
+  it('applies Potential ★1-★5 stat, kill gold, starting ult, and attack speed bonuses', () => {
     const baseHp = computeUnitMaxHp('0025', []);
     const baseAtk = computeUnitAtk('0025', []);
     const baseInterval = computeUnitAttackIntervalMs('0025', []);
 
     expect(computeUnitMaxHp('0025', [], null, [], 1)).toBe(
-      Math.round(baseHp * 1.12),
+      Math.round(baseHp * 1.04),
     );
     expect(computeUnitAtk('0025', [], false, null, [], 1)).toBe(
-      Math.round(baseAtk * 1.12),
+      Math.round(baseAtk * 1.04),
     );
 
-    // ★2 adds +15% attack speed (interval * 1 / 1.15)
-    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 1)).toBe(
+    // ★2 adds +10% kill gold
+    expect(computeKillBounty(20, false, 1)).toBe(20);
+    expect(computeKillBounty(20, false, 2)).toBe(22);
+    expect(computeKillBounty(20, true, 2)).toBe(Math.round(20 * 1.35 * 1.1));
+
+    // ★4 adds +5% attack speed (interval * 1 / 1.05)
+    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 3)).toBe(
       baseInterval,
     );
-    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 2)).toBe(
-      Math.round(baseInterval / 1.15),
+    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 4)).toBe(
+      Math.round(baseInterval / 1.05),
     );
 
-    // ★3 adds +15% kill gold
-    expect(computeKillBounty(20, false, 2)).toBe(20);
-    expect(computeKillBounty(20, false, 3)).toBe(23);
-    expect(computeKillBounty(20, true, 3)).toBe(Math.round(20 * 1.35 * 1.15));
-
-    // ★4 starts combat with 40% ult
-    expect(computeStartingUlt(100, 3)).toBe(0);
-    expect(computeStartingUlt(100, 4)).toBe(40);
+    // ★3 starts waves with 25% ult, ★5 with 50%
+    expect(computeStartingUlt(100, 2)).toBe(0);
+    expect(computeStartingUlt(100, 3)).toBe(25);
+    expect(computeStartingUlt(100, 5)).toBe(50);
   });
 
   it('applies Potential ★5 subclass passives cleanly', () => {
     const bastion = POKEMON_SPECIES['0007'];
     const sniper = POKEMON_SPECIES['0025'];
 
-    // Bastion ★5: +5 DEF & +10% HP (on top of ★1 +12% HP)
+    // Bastion ★5: +5 DEF & +10% HP (on top of ★1 +4% HP)
     expect(computeUnitDef(bastion.id, null, [], [], 4, 'Bastion')).toBe(
       bastion.def,
     );
@@ -146,7 +147,7 @@ describe('combat damage & effect math', () => {
       bastion.def + 5,
     );
     expect(computeUnitMaxHp(bastion.id, [], null, [], 5, 'Bastion')).toBe(
-      Math.round(bastion.maxHp * 1.12 * 1.1),
+      Math.round(bastion.maxHp * 1.04 * 1.1),
     );
 
     // Sniper ★5: +1 range & +20% damage vs flying

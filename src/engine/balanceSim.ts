@@ -1062,16 +1062,14 @@ export function simulateRun(options: BalanceSimOptions = {}): BalanceSimResult {
         ? [{ uid: u.uid, speciesId: u.speciesId, targetSpeciesId: targets[0] }]
         : [];
     });
-    const choices = generateRewardChoices(
-      new Set(units.map((u) => u.speciesId)),
+    const choices = generateRewardChoices({
+      ownedSpeciesIds: new Set(units.map((u) => u.speciesId)),
       ownedUpgrades,
       ownedArtifacts,
       rng,
-      [],
-      true,
-      units.length < 8,
+      canRecruit: units.length < 8,
       evolvableUnits,
-    );
+    });
     const chosen =
       choices.find((c) => c.kind === 'evolve') ??
       choices.find((c) => c.kind === 'recruit') ??

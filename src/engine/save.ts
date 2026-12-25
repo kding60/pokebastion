@@ -1,25 +1,35 @@
+import { getBaseFamilyId } from '../data/evolutions';
 import { POKEMON_SPECIES, STARTER_UNLOCKED_IDS } from '../data/pokemon';
+import { ACTIVE_SPECIES_IDS, isActiveSpecies } from '../data/roster';
+import { RUN_DIFFICULTY_BY_ID } from '../data/waves';
 import type {
   EggHatchResult,
   EggTier,
-  MapDifficulty,
   PokemonProgress,
+  RunDifficulty,
   RunMetaReward,
 } from '../types';
 import {
   ACHIEVEMENTS,
+  type AchievementSpec,
+  DEFEAT_SQUAD_SHARDS_MAX,
+  DEFEAT_UNIVERSAL_SHARDS_PER_ACT,
   EGG_DUPLICATE_SHARDS,
+  EGG_PROGRESS_PER_EGG,
   FIRST_CLEAR_EGGS,
   MAX_POTENTIAL,
   PITY_WIN_THRESHOLD,
+  REPEAT_WIN_BONUS_EGG,
   REPEAT_WIN_EGG_DROP_CHANCE,
   VICTORY_SQUAD_SHARDS,
+  VICTORY_UNIVERSAL_SHARDS,
   getPotentialUpgradeCost,
   getSpeciesRarity,
   getUnlockShardCost,
   pickSpeciesForEgg,
   rollEggRarity,
 } from './progression';
+import { countTeamBuildTags } from './rules';
 
 export const SAVE_STORAGE_KEY = 'pokebastion:save_v1';
 
@@ -36,18 +46,32 @@ export interface PlayerSave {
   universalShards?: number;
   eggs?: Record<EggTier, number>;
   pityWins?: number;
+  /** Points towards the next guaranteed Common Egg. */
+  eggProgress?: number;
   clearedMaps?: string[];
+  clearedDifficulties?: RunDifficulty[];
   achievements?: string[];
   wins?: number;
 }
 
 export interface RunVictoryParams {
   mapId: string;
-  difficulty: MapDifficulty;
+  difficulty: RunDifficulty;
+  /** Everyone who took part: draft, final team and reserve. */
   squadSpeciesIds: string[];
+  /** The final team with its specializations, for build achievements. */
+  units: readonly { speciesId: string; branchId: string | null }[];
   coreHp: number;
   coreMaxHp: number;
   rng?: () => number;
+}
+
+export interface RunDefeatParams {
+  /** The wave the run ended on, starting at 1. */
+  waveReached: number;
+  maxWaves: number;
+  difficulty: RunDifficulty;
+  squadSpeciesIds: string[];
 }
 
 function emptyEggs(): Record<EggTier, number> {
@@ -86,7 +110,9 @@ export function createDefaultSave(
     universalShards: 0,
     eggs: emptyEggs(),
     pityWins: 0,
+    eggProgress: 0,
     clearedMaps: [],
+    clearedDifficulties: [],
     achievements: [],
     wins: 0,
   };
@@ -99,9 +125,10 @@ export function isPokemonUnlocked(
   return Boolean(save.pokemon[speciesId]?.unlocked);
 }
 
+/** Unlocked species that are playable now. Dormant unlocks stay in the save. */
 export function getUnlockedIds(save: PlayerSave): string[] {
   return Object.entries(save.pokemon)
-    .filter(([, entry]) => entry.unlocked)
+    .filter(([id, entry]) => entry.unlocked && isActiveSpecies(id))
     .map(([id]) => id);
 }
 
@@ -116,11 +143,7 @@ export function buildPokemonProgressMap(
   save: PlayerSave,
 ): Record<string, PokemonProgress> {
   const out: Record<string, PokemonProgress> = {};
-  const ids = new Set([
-    ...Object.keys(POKEMON_SPECIES),
-    ...Object.keys(save.pokemon),
-  ]);
-  for (const id of ids) {
+  for (const id of ACTIVE_SPECIES_IDS) {
     const entry = save.pokemon[id];
     out[id] = {
       unlocked: Boolean(entry?.unlocked),
@@ -160,6 +183,7 @@ export function unlockSpeciesWithShards(
   speciesId: string,
   useUniversal = true,
 ): boolean {
+  if (!isActiveSpecies(speciesId)) return false;
   if (isPokemonUnlocked(save, speciesId)) return false;
   const cost = getUnlockShardCost(speciesId);
   const entry = save.pokemon[speciesId] ?? { unlocked: false };
@@ -185,6 +209,7 @@ export function upgradeSpeciesPotential(
   speciesId: string,
   useUniversal = true,
 ): boolean {
+  if (!isActiveSpecies(speciesId)) return false;
   if (!isPokemonUnlocked(save, speciesId)) return false;
   const entry = save.pokemon[speciesId];
   const currentPotential = entry.mastery ?? 0;
@@ -224,8 +249,8 @@ export function hatchEggFromSave(
   if (count <= 0) return null;
 
   eggs[tier] = count - 1;
-  const rarity = rollEggRarity(tier, rng);
-  const speciesId = pickSpeciesForEgg(rarity, save, rng);
+  const speciesId = pickSpeciesForEgg(rollEggRarity(tier, rng), save, rng);
+  const rarity = getSpeciesRarity(speciesId);
   const wasNewUnlock = !isPokemonUnlocked(save, speciesId);
 
   if (wasNewUnlock) {
@@ -257,12 +282,21 @@ export function hatchEggFromSave(
 }
 
 function isAchievementEarned(
-  achievementId: string,
+  { id, build }: AchievementSpec,
   save: PlayerSave,
   params: RunVictoryParams,
   uniqueSpecies: string[],
 ): boolean {
-  switch (achievementId) {
+  if (build) {
+    const counts = countTeamBuildTags({
+      units: params.units.map(({ speciesId, branchId }) => ({
+        speciesId,
+        branchId,
+      })),
+    });
+    return (counts[build.tag] ?? 0) >= build.units;
+  }
+  switch (id) {
     case 'first_victory':
       return (save.wins ?? 0) >= 1;
     case 'perfect_core':
@@ -282,15 +316,41 @@ function isAchievementEarned(
           spec?.pokeClass === 'Defender' || spec?.secondaryClass === 'Defender'
         );
       });
-      return defenders.length >= 3;
+      // A unit that evolved mid-run is listed twice but counts once.
+      return new Set(defenders.map(getBaseFamilyId)).size >= 3;
     }
     case 'veteran_5':
       return (save.wins ?? 0) >= 5;
     case 'expert_clear':
-      return params.difficulty === 'Expert';
+      return params.difficulty === 'expert';
     default:
       return false;
   }
+}
+
+/** Pays `amount` shards to each distinct playable squad member. */
+function awardSquadShards(
+  save: PlayerSave,
+  speciesIds: readonly string[],
+  amount: number,
+): Pick<RunMetaReward, 'shardsBySpecies' | 'universalShardsAwarded'> {
+  const shardsBySpecies: Record<string, number> = {};
+  let universalShardsAwarded = 0;
+  for (const id of new Set(speciesIds.filter(isActiveSpecies))) {
+    const added = addShardsToSpecies(save, id, amount);
+    if (added.speciesShardsAdded > 0) {
+      shardsBySpecies[id] = added.speciesShardsAdded;
+    }
+    universalShardsAwarded += added.universalShardsAdded;
+  }
+  return { shardsBySpecies, universalShardsAwarded };
+}
+
+/** Adds run progress to the egg bar and returns how many Common Eggs it paid. */
+function advanceEggProgress(save: PlayerSave, points: number): number {
+  const total = (save.eggProgress ?? 0) + points;
+  save.eggProgress = total % EGG_PROGRESS_PER_EGG;
+  return Math.floor(total / EGG_PROGRESS_PER_EGG);
 }
 
 export function applyRunVictoryRewards(
@@ -298,75 +358,103 @@ export function applyRunVictoryRewards(
   params: RunVictoryParams,
 ): RunMetaReward {
   const rng = params.rng ?? Math.random;
-  const eggs = ensureEggs(save);
-  save.clearedMaps = save.clearedMaps ?? [];
-  save.achievements = save.achievements ?? [];
+  const { difficulty } = params;
+  const clearedMaps = (save.clearedMaps ??= []);
+  const clearedDifficulties = (save.clearedDifficulties ??= []);
+  const achievements = (save.achievements ??= []);
   save.wins = (save.wins ?? 0) + 1;
+  if (!clearedMaps.includes(params.mapId)) clearedMaps.push(params.mapId);
 
   const uniqueSpecies = Array.from(new Set(params.squadSpeciesIds));
-  const shardsBySpecies: Record<string, number> = {};
-  let universalShardsAwarded = 0;
-
-  for (const speciesId of uniqueSpecies) {
-    const { speciesShardsAdded, universalShardsAdded } = addShardsToSpecies(
-      save,
-      speciesId,
-      VICTORY_SQUAD_SHARDS,
-    );
-    if (speciesShardsAdded > 0) {
-      shardsBySpecies[speciesId] =
-        (shardsBySpecies[speciesId] ?? 0) + speciesShardsAdded;
-    }
-    universalShardsAwarded += universalShardsAdded;
-  }
+  const squad = awardSquadShards(save, uniqueSpecies, VICTORY_SQUAD_SHARDS);
+  const universalBonus = VICTORY_UNIVERSAL_SHARDS[difficulty];
+  save.universalShards = (save.universalShards ?? 0) + universalBonus;
 
   const eggsEarned = emptyEggs();
-  const firstClear = !save.clearedMaps.includes(params.mapId);
-  let pityTriggered = false;
+  addEggs(eggsEarned, {
+    common: advanceEggProgress(save, EGG_PROGRESS_PER_EGG),
+  });
 
+  const firstClear = !clearedDifficulties.includes(difficulty);
+  let pityTriggered = false;
   if (firstClear) {
-    save.clearedMaps.push(params.mapId);
-    const firstClearReward = FIRST_CLEAR_EGGS[params.difficulty];
-    addEggs(eggs, firstClearReward);
-    addEggs(eggsEarned, firstClearReward);
+    clearedDifficulties.push(difficulty);
+    addEggs(eggsEarned, FIRST_CLEAR_EGGS[difficulty]);
   } else {
-    const isHighTier =
-      params.difficulty === 'Advanced' || params.difficulty === 'Expert';
-    if (rng() < REPEAT_WIN_EGG_DROP_CHANCE) {
-      const dropTier: EggTier = isHighTier ? 'rare' : 'common';
-      addEggs(eggs, { [dropTier]: 1 });
-      addEggs(eggsEarned, { [dropTier]: 1 });
+    const isDrop = rng() < REPEAT_WIN_EGG_DROP_CHANCE;
+    const missedWins = (save.pityWins ?? 0) + 1;
+    pityTriggered = !isDrop && missedWins >= PITY_WIN_THRESHOLD;
+    if (isDrop || pityTriggered) {
+      addEggs(eggsEarned, { [REPEAT_WIN_BONUS_EGG[difficulty]]: 1 });
       save.pityWins = 0;
     } else {
-      save.pityWins = (save.pityWins ?? 0) + 1;
-      if (save.pityWins >= PITY_WIN_THRESHOLD) {
-        const pityTier: EggTier = isHighTier ? 'master' : 'rare';
-        addEggs(eggs, { [pityTier]: 1 });
-        addEggs(eggsEarned, { [pityTier]: 1 });
-        save.pityWins = 0;
-        pityTriggered = true;
-      }
+      save.pityWins = missedWins;
     }
   }
 
   const newAchievements: string[] = [];
   for (const ach of ACHIEVEMENTS) {
-    if (save.achievements.includes(ach.id)) continue;
-    if (isAchievementEarned(ach.id, save, params, uniqueSpecies)) {
-      save.achievements.push(ach.id);
+    if (achievements.includes(ach.id)) continue;
+    if (isAchievementEarned(ach, save, params, uniqueSpecies)) {
+      achievements.push(ach.id);
       newAchievements.push(ach.id);
-      addEggs(eggs, ach.rewardEggs);
       addEggs(eggsEarned, ach.rewardEggs);
     }
   }
+  addEggs(ensureEggs(save), eggsEarned);
 
   return {
-    shardsBySpecies,
-    universalShardsAwarded,
+    shardsBySpecies: squad.shardsBySpecies,
+    universalShardsAwarded: squad.universalShardsAwarded + universalBonus,
     eggsEarned,
     newAchievements,
     firstClear,
     pityTriggered,
+    eggProgressGained: EGG_PROGRESS_PER_EGG,
+    eggProgress: save.eggProgress ?? 0,
+  };
+}
+
+/**
+ * Consolation rewards for a lost run, scaled by how far it got. The egg bar
+ * guarantees a new hatch every few losses, and a single defeat always pays less
+ * than winning on any difficulty.
+ */
+export function applyRunDefeatRewards(
+  save: PlayerSave,
+  params: RunDefeatParams,
+): RunMetaReward {
+  const maxWaves = Math.max(1, params.maxWaves);
+  const waveReached = Math.max(
+    1,
+    Math.min(maxWaves, Math.floor(params.waveReached)),
+  );
+  const cleared = waveReached - 1;
+  const progress = cleared / maxWaves;
+
+  const squad = awardSquadShards(
+    save,
+    params.squadSpeciesIds,
+    Math.ceil(progress * DEFEAT_SQUAD_SHARDS_MAX),
+  );
+  const universalBonus =
+    Math.floor(progress * 3) *
+    DEFEAT_UNIVERSAL_SHARDS_PER_ACT[params.difficulty];
+  save.universalShards = (save.universalShards ?? 0) + universalBonus;
+
+  const eggsEarned = emptyEggs();
+  addEggs(eggsEarned, { common: advanceEggProgress(save, waveReached) });
+  addEggs(ensureEggs(save), eggsEarned);
+
+  return {
+    shardsBySpecies: squad.shardsBySpecies,
+    universalShardsAwarded: squad.universalShardsAwarded + universalBonus,
+    eggsEarned,
+    newAchievements: [],
+    firstClear: false,
+    pityTriggered: false,
+    eggProgressGained: waveReached,
+    eggProgress: save.eggProgress ?? 0,
   };
 }
 
@@ -422,8 +510,12 @@ export function loadPlayerSave(
     }
     save.universalShards = parseNonNegInt(parsed.universalShards);
     save.pityWins = parseNonNegInt(parsed.pityWins);
+    save.eggProgress = parseNonNegInt(parsed.eggProgress);
     save.wins = parseNonNegInt(parsed.wins);
     save.clearedMaps = parseStringArray(parsed.clearedMaps);
+    save.clearedDifficulties = parseStringArray(
+      parsed.clearedDifficulties,
+    ).filter((d): d is RunDifficulty => d in RUN_DIFFICULTY_BY_ID);
     save.achievements = parseStringArray(parsed.achievements);
     if (parsed.eggs && typeof parsed.eggs === 'object') {
       save.eggs = {
