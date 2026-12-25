@@ -194,7 +194,10 @@
   color: color-mix(in srgb, var(--c) 70%, #fff);
 }
 
-.class-badge,
+.class-badge {
+  background: #2d3641;
+}
+
 .move-type-pill {
   display: inline-flex;
   align-items: center;
