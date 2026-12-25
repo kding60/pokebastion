@@ -25,7 +25,6 @@ const PHASE_LABELS: Partial<Record<GamePhase, string>> = {
   PREP: 'Prep',
   COMBAT: 'Combat',
   REWARD: 'Reward',
-  SHOP: 'Shop',
 };
 
 const SVG_BOOK =

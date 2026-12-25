@@ -17,7 +17,6 @@ import {
 import {
   BuildTag,
   EnemySpecies,
-  GamePhase,
   MinorUpgradeSpec,
   PokemonBranch,
   PokemonRarity,
@@ -125,15 +124,6 @@ export function canUnitEnterWater(
   return isWaterSpecies(speciesId, spec) || isFlyingSpecies(speciesId, spec);
 }
 
-/**
- * Whether the old SHOP phase follows `wave`.
- * @deprecated The shop is open in every PREP. Delete once BattleScene and
- * hudSidePanel stop importing this.
- */
-export function isShopAfterWave(wave: number, maxWaves: number): boolean {
-  return wave > 0 && wave < maxWaves && wave % 5 === 0;
-}
-
 export function getDraftCost(speciesIds: string[]): number {
   return speciesIds.reduce(
     (sum, id) => sum + (POKEMON_SPECIES[id]?.draftCost ?? 0),
@@ -162,15 +152,6 @@ export function getBranchSpec(
   return POKEMON_SPECIES[speciesId]?.branches.find((b) => b.id === branchId);
 }
 
-export function chebyshevDist(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  return Math.max(Math.abs(ax - bx), Math.abs(ay - by));
-}
-
 export function doesMinorUpgradeMatchSpecies(
   upgrade: MinorUpgradeSpec,
   species: Pick<PokemonSpecies, 'pokeClass' | 'secondaryClass' | 'subclass'>,
@@ -183,17 +164,6 @@ export function doesMinorUpgradeMatchSpecies(
     return false;
   }
   return true;
-}
-
-export function getEligibleMinorUpgrades(
-  species: Pick<PokemonSpecies, 'pokeClass' | 'secondaryClass' | 'subclass'>,
-  ownedUpgradeIds: readonly string[] | ReadonlySet<string> = [],
-): MinorUpgradeSpec[] {
-  const owned =
-    ownedUpgradeIds instanceof Set ? ownedUpgradeIds : new Set(ownedUpgradeIds);
-  return CLASS_MINOR_UPGRADES.filter(
-    (u) => !owned.has(u.id) && doesMinorUpgradeMatchSpecies(u, species),
-  );
 }
 
 export function getMatchingMinorUpgrades(
@@ -210,24 +180,6 @@ export function getMatchingMinorUpgrades(
     }
   }
   return matched;
-}
-
-/**
- * Returns the AP cost to move from (fromX, fromY) to (toX, toY), or null if same tile.
- * During PREP phase, any reachable tile costs 0 AP;
- * during COMBAT, moving to any valid tile costs 1 AP.
- */
-export function getMovementCost(
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-  _moveRange: number,
-  phase: GamePhase,
-): number | null {
-  if (fromX === toX && fromY === toY) return null;
-  if (phase === 'PREP') return 0;
-  return 1;
 }
 
 type StatModifiers = {
@@ -264,6 +216,12 @@ function applyStatModifiers(
   return acc;
 }
 
+/*
+ * No relic changes plain stats: relics are effects (`effects.ts`). The
+ * `artifacts` parameters below only match the calls in `combat.ts` and can go
+ * together with them.
+ */
+
 export function getEffectiveMaxHp(
   speciesId: string,
   upgrades: string[],
@@ -271,18 +229,9 @@ export function getEffectiveMaxHp(
   heldItems: string[] = [],
   artifacts: string[] = [],
 ): number {
-  const sp = POKEMON_SPECIES[speciesId];
-  const base = sp?.maxHp ?? 100;
+  void artifacts;
+  const base = POKEMON_SPECIES[speciesId]?.maxHp ?? 100;
   let initMult = 1;
-  if (artifacts.includes('safety_goggles') && sp?.pokeClass === 'Blaster') {
-    initMult *= 1.1;
-  }
-  if (artifacts.includes('protective_pads') && sp?.pokeClass === 'Defender') {
-    initMult *= 1.2;
-  }
-  if (branchId && artifacts.includes('mega_bracelet')) {
-    initMult *= 1.2;
-  }
   if (getEvolutionTargets(speciesId).length > 0) {
     for (const itemId of heldItems) {
       if (HELD_ITEMS[itemId]?.special === 'eviolite_unevolved') {
@@ -313,24 +262,10 @@ export function getEffectiveAtk(
   artifacts: string[] = [],
 ): number {
   const sp = POKEMON_SPECIES[speciesId];
+  void artifacts;
   const base = sp?.atk ?? 20;
   let initMult = 1;
   if (hasBulbasaurAura) initMult += 0.1;
-  if (
-    artifacts.includes('macho_brace') &&
-    (sp?.pokeClass === 'Brawler' || sp?.pokeClass === 'Defender')
-  ) {
-    initMult *= 1.1;
-  }
-  if (artifacts.includes('wide_lens') && sp?.pokeClass === 'Marksman') {
-    initMult *= 1.1;
-  }
-  if (artifacts.includes('safety_goggles') && sp?.pokeClass === 'Blaster') {
-    initMult *= 1.15;
-  }
-  if (branchId && artifacts.includes('mega_bracelet')) {
-    initMult *= 1.2;
-  }
   if (sp?.isMelee) {
     for (const itemId of heldItems) {
       if (HELD_ITEMS[itemId]?.special === 'melee_atk_bonus') {
@@ -359,12 +294,9 @@ export function getEffectiveDef(
   upgrades: string[] = [],
   artifacts: string[] = [],
 ): number {
-  const sp = POKEMON_SPECIES[speciesId];
-  const base = sp?.def ?? 0;
+  void artifacts;
+  const base = POKEMON_SPECIES[speciesId]?.def ?? 0;
   let extraDef = 0;
-  if (artifacts.includes('protective_pads') && sp?.pokeClass === 'Defender') {
-    extraDef += 10;
-  }
   if (getEvolutionTargets(speciesId).length > 0) {
     for (const itemId of heldItems) {
       if (HELD_ITEMS[itemId]?.special === 'eviolite_unevolved') {
@@ -403,16 +335,12 @@ export function getEffectiveRange(
 
 export function getEffectiveAttackIntervalMs(
   speciesId: string,
-  artifacts: string[],
+  _artifacts: string[],
   branchId: string | null = null,
   heldItems: string[] = [],
   upgrades: string[] = [],
 ): number {
   const base = POKEMON_SPECIES[speciesId]?.attackIntervalMs ?? 1000;
-  let initMult = artifacts.includes('arcane_conduit') ? 0.83 : 1;
-  if (branchId && artifacts.includes('mega_bracelet')) {
-    initMult *= 1 / 1.15;
-  }
   return Math.round(
     base *
       applyStatModifiers(
@@ -420,7 +348,7 @@ export function getEffectiveAttackIntervalMs(
         branchId,
         heldItems,
         upgrades,
-        initMult,
+        1,
         'mult',
         (m) => m.attackIntervalMult,
       ),
@@ -432,9 +360,7 @@ export function getEffectiveStructureMaxHp(
   artifacts: string[],
 ): number {
   const base = STRUCTURE_SPECS[kind].maxHp;
-  let mult = 1;
-  if (artifacts.includes('light_clay')) mult *= 1.2;
-  if (artifacts.includes('fortification_core')) mult *= 1.4;
+  const mult = artifacts.includes('fortification_core') ? 1.4 : 1;
   return Math.round(base * mult);
 }
 
@@ -460,12 +386,6 @@ export function getUltChargeMult(
   }
   if (artifacts.includes('exp_share')) {
     mult *= 1.2;
-  }
-  if (
-    artifacts.includes('terrain_extender') &&
-    POKEMON_SPECIES[speciesId]?.pokeClass === 'Specialist'
-  ) {
-    mult *= 1.15;
   }
   return mult;
 }
@@ -514,12 +434,6 @@ export function getApKillThreshold(artifacts: string[]): number {
   return artifacts.includes('temporal_gear')
     ? TEMPORAL_GEAR_KILL_THRESHOLD
     : BASE_AP_KILL_THRESHOLD;
-}
-
-export function getBountyGold(baseBounty: number, artifacts: string[]): number {
-  return artifacts.includes('commanders_insignia')
-    ? Math.round(baseBounty * 1.35)
-    : baseBounty;
 }
 
 /**
@@ -1035,26 +949,4 @@ export function isSpecialEnemy(
     spec.movementType !== 'ground' ||
     spec.wallDmgMult >= 2
   );
-}
-
-/**
- * Returns a concise 1-line tactical threat callout for an enemy species.
- */
-export function getEnemyThreatSummary(spec: EnemySpecies): string {
-  if (spec.ignoresUnits) {
-    return 'Ignores Pokémon — rushes Core';
-  }
-  if ((spec.range ?? 1) > 1) {
-    return `Ranged attacker (${spec.range} tiles)`;
-  }
-  if (spec.movementType === 'fly') {
-    return 'Flying — bypasses walls & ground traps';
-  }
-  if (spec.movementType === 'burrow') {
-    return 'Burrower — tunnels under walls';
-  }
-  if (spec.wallDmgMult >= 2) {
-    return `Structure Breaker (${spec.wallDmgMult}× wall dmg)`;
-  }
-  return spec.roleLabel;
 }

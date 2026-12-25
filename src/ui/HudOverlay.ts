@@ -652,9 +652,7 @@ export class HudOverlay {
   private onPhaseChange(prev: GameSnapshot | null, next: GameSnapshot): void {
     this.side.drawer = null;
     this.menuOpen = false;
-    if (next.phase !== 'PREP' && next.phase !== 'SHOP') {
-      this.side.equipItemId = null;
-    }
+    if (next.phase !== 'PREP') this.side.equipItemId = null;
     if (next.phase !== 'COMBAT') this.pausedByHud = false;
     if (next.phase !== 'PREP' && next.phase !== 'COMBAT') {
       this.modal.expandedUnitUid = null;

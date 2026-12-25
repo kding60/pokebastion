@@ -18,7 +18,7 @@ import {
 import { renderStatGrid } from '../hudPopover';
 
 function renderHeldItems(snap: GameSnapshot, unit: ActiveUnit): string {
-  const canEdit = snap.phase === 'PREP' || snap.phase === 'SHOP';
+  const canEdit = snap.phase === 'PREP';
   const held = Array.from({ length: MAX_HELD_ITEMS }, (_, idx) => {
     const item = HELD_ITEMS[unit.heldItems[idx] ?? ''];
     if (!item) return '<li class="held-slot is-empty">Empty slot</li>';

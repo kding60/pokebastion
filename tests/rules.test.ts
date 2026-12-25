@@ -8,10 +8,8 @@ import {
   TEMPORAL_GEAR_KILL_THRESHOLD,
   canDraftSpecies,
   canUnitEnterWater,
-  chebyshevDist,
   computeProjectileLaunch,
   getApKillThreshold,
-  getBountyGold,
   getBountyWaveMult,
   getBranchCost,
   getDraftCost,
@@ -21,9 +19,7 @@ import {
   getEffectiveMaxHp,
   getEffectiveRange,
   getEffectiveStructureMaxHp,
-  getEnemyThreatSummary,
   getHealCost,
-  getMovementCost,
   getPokemonReleaseRefund,
   getRepairCost,
   getReviveCost,
@@ -39,17 +35,6 @@ import {
 import type { EnemySpecies } from '../src/types';
 
 describe('Game Rules, AP Movement & Economy', () => {
-  it('computes 1 AP map-wide movement during COMBAT and 0 AP during PREP', () => {
-    expect(chebyshevDist(2, 3, 4, 5)).toBe(2);
-    // Same tile is invalid (null)
-    expect(getMovementCost(2, 3, 2, 3, 2, 'COMBAT')).toBeNull();
-    // Prep is free
-    expect(getMovementCost(0, 0, 10, 8, 2, 'PREP')).toBe(0);
-    // Any other tile during COMBAT costs 1 AP regardless of distance
-    expect(getMovementCost(5, 5, 7, 6, 2, 'COMBAT')).toBe(1);
-    expect(getMovementCost(5, 5, 25, 15, 1, 'COMBAT')).toBe(1);
-  });
-
   it('applies upgrades and artifacts to unit & structure stats', () => {
     expect(getEffectiveMaxHp('0025', [])).toBe(140);
 
@@ -57,95 +42,24 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(getEffectiveAtk('0025', [], true)).toBe(Math.round(26 * 1.1));
 
     expect(getEffectiveAttackIntervalMs('0025', [])).toBe(900);
-    expect(getEffectiveAttackIntervalMs('0025', ['arcane_conduit'])).toBe(
-      Math.round(900 * 0.83),
-    );
 
     expect(
       getEffectiveStructureMaxHp('wood_wall', ['fortification_core']),
     ).toBe(168);
-    expect(getEffectiveStructureMaxHp('wood_wall', ['light_clay'])).toBe(144);
     expect(
       getEffectiveStructureMaxHp('berry_bush', ['fortification_core']),
     ).toBe(210);
   });
 
-  it('applies all class, branch, economy, and reward artifacts', () => {
-    const marksman = Object.values(POKEMON_SPECIES).find(
-      (s) => s.pokeClass === 'Marksman',
-    )!;
-
-    // Macho Brace: +10% ATK for Brawlers (0068) & Defenders (0007), not Support (0001)
-    expect(getEffectiveAtk('0068', [], false, null, [], ['macho_brace'])).toBe(
-      Math.round(POKEMON_SPECIES['0068'].atk * 1.1),
-    );
-    expect(getEffectiveAtk('0007', [], false, null, [], ['macho_brace'])).toBe(
-      Math.round(POKEMON_SPECIES['0007'].atk * 1.1),
-    );
-    expect(getEffectiveAtk('0001', [], false, null, [], ['macho_brace'])).toBe(
-      POKEMON_SPECIES['0001'].atk,
-    );
-
-    // Wide Lens: +10% ATK for Marksmen
-    expect(
-      getEffectiveAtk(marksman.id, [], false, null, [], ['wide_lens']),
-    ).toBe(Math.round(marksman.atk * 1.1));
-
-    // Safety Goggles: +15% ATK and +10% Max HP for Blasters (0004)
-    expect(
-      getEffectiveAtk('0004', [], false, null, [], ['safety_goggles']),
-    ).toBe(Math.round(POKEMON_SPECIES['0004'].atk * 1.15));
-    expect(getEffectiveMaxHp('0004', [], null, [], ['safety_goggles'])).toBe(
-      Math.round(POKEMON_SPECIES['0004'].maxHp * 1.1),
-    );
-
-    // Protective Pads: +10 DEF and +20% Max HP for Defenders (0007)
-    expect(getEffectiveDef('0007', null, [], [], ['protective_pads'])).toBe(
-      POKEMON_SPECIES['0007'].def + 10,
-    );
-    expect(getEffectiveMaxHp('0007', [], null, [], ['protective_pads'])).toBe(
-      Math.round(POKEMON_SPECIES['0007'].maxHp * 1.2),
-    );
-
-    // Mega Bracelet: +20% ATK, +20% Max HP, +15% Attack Speed for specialized units
-    const branch = POKEMON_SPECIES['0025'].branches[0];
-    expect(
-      getEffectiveAtk('0025', [], false, branch.id, [], ['mega_bracelet']),
-    ).toBe(
-      Math.round(POKEMON_SPECIES['0025'].atk * 1.2 * (branch.atkMult ?? 1)),
-    );
-    expect(
-      getEffectiveMaxHp('0025', [], branch.id, [], ['mega_bracelet']),
-    ).toBe(
-      Math.round(POKEMON_SPECIES['0025'].maxHp * 1.2 * (branch.hpMult ?? 1)),
-    );
-    expect(
-      getEffectiveAttackIntervalMs(
-        '0025',
-        ['mega_bracelet'],
-        branch.id,
-        [],
-        [],
-      ),
-    ).toBe(
-      Math.round(
-        POKEMON_SPECIES['0025'].attackIntervalMs *
-          (1 / 1.15) *
-          (branch.attackIntervalMult ?? 1),
-      ),
-    );
-
-    // Exp. Share (+20% all) & Terrain Extender (+15% Specialists: 0094)
+  it('applies the ult charge and sell refund relics', () => {
+    // Exp. Share: +20% ult charge
     expect(getUltChargeMult('0004', [], ['exp_share'])).toBeCloseTo(1.2);
-    expect(
-      getUltChargeMult('0094', [], ['exp_share', 'terrain_extender']),
-    ).toBeCloseTo(1.2 * 1.15);
 
     // Amulet Coin Relic: +15% structure sell refund (wood_wall 20 * 0.85 = 17)
     expect(getSellRefund('wood_wall', ['amulet_coin_relic'])).toBe(17);
   });
 
-  it('calculates sell refunds, repair costs, and AP/bounty artifacts', () => {
+  it('calculates sell refunds, repair costs, and the AP relic', () => {
     expect(getSellRefund('wood_wall')).toBe(14); // 70% of 20
     expect(getRepairCost('stone_wall')).toBe(25); // 50% of 50
     expect(getRepairCost('stone_wall', 150, 300)).toBe(13); // proportional 50% missing
@@ -154,7 +68,6 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(getApKillThreshold(['temporal_gear'])).toBe(
       TEMPORAL_GEAR_KILL_THRESHOLD,
     );
-    expect(getBountyGold(20, ['commanders_insignia'])).toBe(27);
     expect(getRewardRerollCost(0)).toBe(20);
     expect(getRewardRerollCost(1)).toBe(35);
     expect(getRewardRerollCost(3)).toBe(107);
@@ -227,11 +140,10 @@ describe('Game Rules, AP Movement & Economy', () => {
       getEffectiveStructureMaxHp('berry_bush', ['fortification_core']),
     ).toBe(Math.round(150 * 1.4));
 
-    // Unknown speciesId fallbacks & unboosted bounty
+    // Unknown speciesId fallbacks
     expect(getEffectiveMaxHp('9999', [])).toBe(100);
     expect(getEffectiveAtk('9999', [])).toBe(20);
     expect(getEffectiveAttackIntervalMs('9999', [])).toBe(1000);
-    expect(getBountyGold(20, [])).toBe(20);
   });
 
   it('enforces 10-point starter draft budget and branch/held-item modifiers', () => {
@@ -262,7 +174,6 @@ describe('Game Rules, AP Movement & Economy', () => {
   });
 
   it('covers attackInterval stacking, def/range fallbacks, draft limits, and roster caps', () => {
-    // getEffectiveAttackIntervalMs with artifact + branch.attackIntervalMult + heldItems
     // Storm Conductor shortens the interval. Branches carry rules, not stats.
     expect(
       getEffectiveAttackIntervalMs('0448', [], 'lucario_extreme_speed', [
@@ -417,43 +328,6 @@ describe('Special Enemy Threat Helpers', () => {
     expect(isSpecialEnemy({ ...baseEnemy, movementType: 'fly' })).toBe(true);
     expect(isSpecialEnemy({ ...baseEnemy, movementType: 'burrow' })).toBe(true);
     expect(isSpecialEnemy({ ...baseEnemy, wallDmgMult: 2 })).toBe(true);
-  });
-
-  it('formats concise 1-line threat summaries in priority order', () => {
-    expect(
-      getEnemyThreatSummary({
-        ...baseEnemy,
-        ignoresUnits: true,
-        range: 3,
-      }),
-    ).toBe('Ignores Pokémon — rushes Core');
-    expect(
-      getEnemyThreatSummary({
-        ...baseEnemy,
-        range: 4,
-        movementType: 'fly',
-      }),
-    ).toBe('Ranged attacker (4 tiles)');
-    expect(
-      getEnemyThreatSummary({
-        ...baseEnemy,
-        movementType: 'fly',
-        wallDmgMult: 2,
-      }),
-    ).toBe('Flying — bypasses walls & ground traps');
-    expect(
-      getEnemyThreatSummary({
-        ...baseEnemy,
-        movementType: 'burrow',
-      }),
-    ).toBe('Burrower — tunnels under walls');
-    expect(
-      getEnemyThreatSummary({
-        ...baseEnemy,
-        wallDmgMult: 3,
-      }),
-    ).toBe('Structure Breaker (3× wall dmg)');
-    expect(getEnemyThreatSummary(baseEnemy)).toBe('Basic Runner');
   });
 
   it('applies fortification_core +40% Max HP to all structures, including non-walls', () => {

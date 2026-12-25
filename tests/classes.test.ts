@@ -12,7 +12,6 @@ import {
   getEffectiveDef,
   getEffectiveMaxHp,
   getEffectiveRange,
-  getEligibleMinorUpgrades,
 } from '../src/engine/rules';
 import { PokemonClass } from '../src/types';
 
@@ -60,19 +59,14 @@ describe('Classes, Subclasses, and Minor Upgrades', () => {
       secondaryClass: 'Support' as const,
       subclass: 'Chain' as const,
     };
-    const eligible = getEligibleMinorUpgrades(dualBlasterSupport);
-    const eligibleIds = eligible.map((u) => u.id);
+    const matchingIds = CLASS_MINOR_UPGRADES.filter((u) =>
+      doesMinorUpgradeMatchSpecies(u, dualBlasterSupport),
+    ).map((u) => u.id);
 
     // Draws class-wide upgrades from BOTH Blaster and Support, nothing else
-    expect(eligibleIds).toContain('blaster_volatile_spark');
-    expect(eligibleIds).toContain('support_field_presence');
-    expect(eligibleIds).toHaveLength(6);
-
-    // Excludes already-owned upgrades
-    const afterOwned = getEligibleMinorUpgrades(dualBlasterSupport, [
-      'blaster_volatile_spark',
-    ]);
-    expect(afterOwned.map((u) => u.id)).not.toContain('blaster_volatile_spark');
+    expect(matchingIds).toContain('blaster_volatile_spark');
+    expect(matchingIds).toContain('support_field_presence');
+    expect(matchingIds).toHaveLength(6);
 
     expect(
       doesMinorUpgradeMatchSpecies(
@@ -104,7 +98,6 @@ describe('Classes, Subclasses, and Minor Upgrades', () => {
 
   it('offers class upgrades that fit the team in the relic slot', () => {
     // Owning every relic leaves only class upgrades for the relic slot.
-    const blasterUpgrades = getEligibleMinorUpgrades(POKEMON_SPECIES['0004']);
     const [card] = generateRewardChoices({
       ownedSpeciesIds: new Set(['0004']),
       ownedUpgrades: [],
@@ -112,7 +105,12 @@ describe('Classes, Subclasses, and Minor Upgrades', () => {
       rng: () => 0.25,
     });
     expect(card).toMatchObject({ kind: 'upgrade', targetClass: 'Blaster' });
-    expect(blasterUpgrades.map((u) => u.id)).toContain(card.id);
+    expect(
+      doesMinorUpgradeMatchSpecies(
+        CLASS_MINOR_UPGRADE_MAP[card.id],
+        POKEMON_SPECIES['0004'],
+      ),
+    ).toBe(true);
   });
 
   it('maintains 1:1 lookup integrity in CLASS_MINOR_UPGRADE_MAP', () => {
