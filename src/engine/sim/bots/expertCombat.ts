@@ -22,7 +22,6 @@ import { type ExpertPlan, rateMove } from './expertPrep';
 import {
   canFight,
   escapeCurse,
-  findLeader,
   findUncoveredThreat,
   hasTarget,
   maxBy,
@@ -48,6 +47,10 @@ const THREAT_RESERVE = 2;
 const PLENTY_OF_AP = 7;
 /** Damage a move has to be worth before AP goes into it. */
 const GOOD_MOVE = 25;
+/** Enemy HP in range that makes the bonus attacks after a move count. */
+const GOOD_FIGHT_HP = 400;
+/** Hops stay this close to where the unit was placed. */
+const HOP_TILES = 2;
 
 // --- Ults --------------------------------------------------------------------
 
@@ -249,13 +252,18 @@ interface MoveOptions {
   landing: number;
   /** Points for each tile between it and the closest enemy, up to 4. */
   distance: number;
+  /** Stays within `leash` tiles of this one, where its cover is planned. */
+  home: GridPoint;
+  leash: number;
+  /** Points the new tile may be worse by than staying. */
+  slack: number;
 }
 
 /** Walks to the tile with the best score; staying put is not an option. */
 function reposition(
   sim: RunSim,
   unit: SimUnit,
-  { maxTargets, landing, distance }: MoveOptions,
+  { maxTargets, landing, distance, home, leash, slack }: MoveOptions,
 ): boolean {
   const { uid, gx, gy, speciesId } = unit.data;
   const range = getUnitRange(sim, unit);
@@ -280,11 +288,12 @@ function reposition(
   };
   const tiles = [...tilesAroundCore()].filter(
     (t) =>
-      chebyshevDist(t.gx, t.gy, gx, gy) <= 6 &&
+      chebyshevDist(t.gx, t.gy, home.gx, home.gy) <= leash &&
       isValidUnitTile(sim.state, t.gx, t.gy, speciesId),
   );
   const best = maxBy(tiles, score);
-  return best !== undefined && sim.orderMove(uid, best.gx, best.gy);
+  if (!best || score(best) < score({ gx, gy }) - slack) return false;
+  return sim.orderMove(uid, best.gx, best.gy);
 }
 
 /** Pulls back the first unit that is about to faint with an enemy on it. */
@@ -302,8 +311,26 @@ function saveWounded(
           !ENEMY_SPECIES[e.speciesId].ignoresUnits,
       ),
   );
-  const options = { maxTargets: 2, landing: 0, distance: 1.2 };
-  return wounded && reposition(sim, wounded, options) ? wounded : undefined;
+  if (!wounded) return undefined;
+  const options = {
+    maxTargets: 2,
+    landing: 0,
+    distance: 1.2,
+    home: wounded.data,
+    leash: 6,
+    slack: Infinity,
+  };
+  return reposition(sim, wounded, options) ? wounded : undefined;
+}
+
+function getHpInRange(sim: RunSim, unit: SimUnit): number {
+  const { gx, gy } = unit.data;
+  const range = getUnitRange(sim, unit);
+  return sim.state.enemies.reduce(
+    (sum, e) =>
+      isInCircularRange(gx, gy, e.gx, e.gy, range) ? sum + e.hp : sum,
+    0,
+  );
 }
 
 /** Spends AP nobody needs on whoever gets the most out of moving. */
@@ -311,21 +338,21 @@ function attackByMoving(
   sim: RunSim,
   plan: ExpertPlan,
   isFree: (u: SimUnit) => boolean,
+  homes: ReadonlyMap<string, GridPoint>,
 ): SimUnit | undefined {
-  const leader = findLeader(sim);
-  if (!leader) return undefined;
-  const idle = sim.state.units.find((u) => isFree(u) && !hasTarget(sim, u));
-  if (idle) return moveIntoReach(sim, idle, leader) ? idle : undefined;
   const movers = sim.state.units
-    .filter(isFree)
+    .filter((u) => isFree(u) && getHpInRange(sim, u) >= GOOD_FIGHT_HP)
     .map((unit) => ({ unit, worth: rateMove(sim, unit, plan) }));
   const best = maxBy(movers, (m) => m.worth);
   if (!best || best.worth < GOOD_MOVE) return undefined;
-  const isMelee = getUnitRange(sim, best.unit) <= 1;
+  const { isMelee } = POKEMON_SPECIES[best.unit.data.speciesId];
   const options = {
     maxTargets: 3,
     landing: isMelee ? 0.6 : 0.2,
     distance: isMelee ? 0 : 0.3,
+    home: homes.get(best.unit.data.uid) ?? best.unit.data,
+    leash: HOP_TILES,
+    slack: 0.3,
   };
   return reposition(sim, best.unit, options) ? best.unit : undefined;
 }
@@ -337,12 +364,17 @@ export function createExpertTactics(
   let sincePlanMs = 0;
   const lastOrderAt = new Map<string, number>();
   const readySince = new Map<string, number>();
+  const homes = new Map<string, GridPoint>();
 
   return (sim, dtMs) => {
     const { state } = sim;
     if (state.waveElapsedMs === 0) {
       lastOrderAt.clear();
       readySince.clear();
+      homes.clear();
+      for (const { data } of state.units) {
+        homes.set(data.uid, { gx: data.gx, gy: data.gy });
+      }
     }
     sincePlanMs += dtMs;
     if (sincePlanMs < PLAN_INTERVAL_MS) return;
@@ -380,6 +412,7 @@ export function createExpertTactics(
       state.ap >= PLENTY_OF_AP || plan.tag === 'blink'
         ? THREAT_RESERVE
         : THREAT_RESERVE + 2;
-    if (state.ap > reserve + needed) note(attackByMoving(sim, plan, isFree));
+    if (state.ap > reserve + needed)
+      note(attackByMoving(sim, plan, isFree, homes));
   };
 }
