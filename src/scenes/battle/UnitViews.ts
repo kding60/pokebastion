@@ -3,6 +3,7 @@ import type { EffectLedger } from '../../engine/effects';
 import type { SimUnit } from '../../engine/sim';
 import { tileCenterX, tileCenterY } from '../../engine/sim/geometry';
 import { TILE_SIZE } from '../../types';
+import { is25dTheme } from '../artTheme';
 import { ensureSpeciesSpritesLoaded } from '../BootScene';
 import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 
@@ -15,6 +16,7 @@ const MAX_EMPOWER_PIPS = 4;
 
 class UnitView {
   readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly shadow?: Phaser.GameObjects.Ellipse;
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
   private readonly ultBarFill: Phaser.GameObjects.Rectangle;
@@ -36,6 +38,12 @@ class UnitView {
     this.fromX = x;
     this.fromY = y;
     // Hidden until its sheet is there; `changeSpecies` loads and shows it.
+    if (is25dTheme()) {
+      this.shadow = scene.add
+        .ellipse(x, y + 10, 24, 10, 0x0a1322, 0.32)
+        .setDepth(3.8)
+        .setVisible(false);
+    }
     this.sprite = scene.add.sprite(x, y, '__DEFAULT').setVisible(false);
     this.hpBarBg = scene.add
       .rectangle(x, y - 22, 36, 6, 0x0f172a, 0.85)
@@ -96,6 +104,10 @@ class UnitView {
       .setPosition(x, y)
       .setScale(data.branchId ? SPECIALIZED_SCALE : 1)
       .setDepth(4 + depthRow * 0.1 + 0.04);
+    this.shadow
+      ?.setPosition(x, y + 10)
+      .setVisible(this.sprite.visible)
+      .setAlpha(data.fainted ? 0.15 : 0.32);
 
     const isWalking = movePath.length > 0;
     if (!data.fainted && (isWalking || !this.isAttacking)) {
@@ -132,6 +144,7 @@ class UnitView {
 
   destroy(): void {
     this.sprite.destroy();
+    this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
     this.ultBarFill.destroy();

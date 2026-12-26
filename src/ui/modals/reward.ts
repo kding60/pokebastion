@@ -78,7 +78,6 @@ function renderBody(choice: RewardOption, insight: RewardInsight): string {
   if (recruit) {
     const { stats } = recruit;
     return `
-      <p>${escapeHtml(recruit.role)}</p>
       <p class="reward-facts">
         <span>${STAT_LABELS.hp} <b>${stats.hp}</b></span>
         <span>${STAT_LABELS.atk} <b>${stats.atk}</b></span>
@@ -87,7 +86,7 @@ function renderBody(choice: RewardOption, insight: RewardInsight): string {
       </p>
       ${recruit.isNewAttackType ? `<p class="reward-new">New attack type for your team: ${renderTypeBadge(recruit.attackType)}</p>` : ''}
       ${kit ? renderKitLines(kit) : ''}
-      <p class="muted">${recruit.destination}.</p>
+      ${recruit.toReserve ? '<p class="muted">Your board is full, so it goes to your reserve.</p>' : ''}
     `;
   }
   return `

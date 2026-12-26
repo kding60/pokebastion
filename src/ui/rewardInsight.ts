@@ -1,8 +1,4 @@
-import {
-  CLASS_MINOR_UPGRADES,
-  SUBCLASS_DEFINITIONS,
-  CLASS_DEFINITIONS,
-} from '../data/classes';
+import { CLASS_MINOR_UPGRADES } from '../data/classes';
 import { ARTIFACT_CATALOG } from '../data/items';
 import { HELD_ITEMS, POKEMON_SPECIES } from '../data/pokemon';
 import {
@@ -67,14 +63,14 @@ export interface Beneficiary {
 
 export interface RecruitFacts {
   className: PokemonClass;
-  role: string;
   types: readonly PokemonElementType[];
   attackType: PokemonElementType;
   /** True when nobody on the team attacks with this type yet. */
   isNewAttackType: boolean;
   isMelee: boolean;
   stats: UnitStats;
-  destination: string;
+  /** The board is full, so it waits in the reserve. */
+  toReserve: boolean;
 }
 
 export interface RewardInsight {
@@ -360,9 +356,6 @@ export function describeReward(
     const attackType = getSpeciesAttackType(newSpecies.id);
     insight.recruit = {
       className: newSpecies.pokeClass,
-      role: newSpecies.subclass
-        ? SUBCLASS_DEFINITIONS[newSpecies.subclass].desc
-        : CLASS_DEFINITIONS[newSpecies.pokeClass].purpose,
       types: getSpeciesTypes(newSpecies.id),
       attackType,
       isNewAttackType: !snap.activeUnits.some(
@@ -376,10 +369,7 @@ export function describeReward(
         artifacts: snap.artifacts,
         upgrades: snap.upgrades,
       }),
-      destination:
-        snap.activeUnits.length < MAX_ACTIVE_UNITS
-          ? 'Joins the board'
-          : 'Goes to your reserve',
+      toReserve: snap.activeUnits.length >= MAX_ACTIVE_UNITS,
     };
   } else if (choice.kind === 'item' && choice.itemId) {
     insight.beneficiaries = getItemBeneficiaries(snap, choice.itemId);

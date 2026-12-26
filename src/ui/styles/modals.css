@@ -78,7 +78,9 @@
   max-width: 640px;
   max-height: 100%;
   min-height: 0;
-  padding: 16px 18px;
+  --pad-y: 16px;
+  --pad-x: 18px;
+  padding: var(--pad-y) var(--pad-x);
   overflow-y: auto;
   border: 1px solid var(--border-hi);
   border-radius: 12px;
@@ -118,6 +120,29 @@
   font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
+}
+
+/* Stays in view when the dialog scrolls. */
+.modal-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(-1 * var(--pad-y));
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 calc(-1 * var(--pad-x)) calc(-1 * var(--pad-y));
+  padding: 12px var(--pad-x);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* --- Home ----------------------------------------------------------------- */
@@ -321,23 +346,19 @@
   font-size: 12px;
 }
 
-.diff-waves {
-  margin-top: auto;
-  font-weight: 600;
-}
-
 .diff-mods {
   display: grid;
-  gap: 2px;
-  font-size: 12px;
-
-  div {
-    display: flex;
-    justify-content: space-between;
-  }
+  grid-template-columns: repeat(6, auto);
+  gap: 8px 16px;
 
   dt {
     color: var(--muted);
+    font-size: 12px;
+  }
+
+  dd {
+    font-size: 15px;
+    font-weight: 600;
   }
 
   .up {
@@ -843,8 +864,18 @@
 
   .modal-card,
   .modal-card.docked {
+    --pad-y: 10px;
+    --pad-x: 12px;
     gap: 10px;
-    padding: 10px 12px;
+    padding: var(--pad-y) var(--pad-x);
+  }
+
+  .modal-footer {
+    padding-block: 8px;
+  }
+
+  .btn-lg {
+    min-height: 36px;
   }
 
   .modal-title {
@@ -854,15 +885,15 @@
   .diff-card {
     padding: 8px 10px;
   }
-
-  .diff-text {
-    display: none;
-  }
 }
 
 @media (max-width: 700px) {
   .diff-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .diff-mods {
+    grid-template-columns: repeat(3, auto);
   }
 
   .reward-grid {

@@ -48,6 +48,10 @@
     background: #2a9a3f;
     border-color: #4cc75e;
   }
+
+  &:disabled {
+    border-color: var(--border);
+  }
 }
 
 .btn-accent {
@@ -59,6 +63,19 @@
     background: #1e4069;
     border-color: var(--accent);
   }
+}
+
+/* For actions next to a stronger one. */
+.btn-quiet:not(:hover),
+.btn-quiet:disabled {
+  border-color: transparent;
+  background: none;
+}
+
+.btn-lg {
+  min-height: 42px;
+  padding: 5px 22px;
+  font-size: 15px;
 }
 
 .btn-danger {

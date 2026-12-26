@@ -94,7 +94,7 @@ describe('reward insight', () => {
     );
     expect(fresh.recruit).toMatchObject({
       isNewAttackType: true,
-      destination: 'Joins the board',
+      toReserve: false,
     });
     const known = describeReward(
       team,
@@ -109,8 +109,8 @@ describe('reward insight', () => {
     });
     expect(
       describeReward(full, reward({ kind: 'recruit', speciesId: '0004' }))
-        .recruit!.destination,
-    ).toBe('Goes to your reserve');
+        .recruit!.toReserve,
+    ).toBe(true);
   });
 
   it('suggests the Pokémon that gains the most damage, not the weakest', () => {

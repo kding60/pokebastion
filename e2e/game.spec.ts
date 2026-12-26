@@ -85,6 +85,8 @@ test.describe('PokéBastion TD', () => {
     await expect(
       page.locator('[data-action="preview-difficulty"]').first(),
     ).toBeVisible();
+    // Nothing explains itself just because it opened under the pointer
+    await expect(page.locator('#hud-tip')).toBeHidden();
     await page.locator('[data-action="back-home"]').click();
     await startRun(page, ['0001', '0004', '0007']);
 

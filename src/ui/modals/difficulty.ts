@@ -31,22 +31,26 @@ function renderDifficultyCard(
   diff: RunDifficultySpec,
   selected: boolean,
 ): string {
-  const bosses = getWaves(snap, diff).filter(isBossWave).length;
   const cleared = snap.clearedDifficulties?.includes(diff.id) ?? false;
   return `
     <button type="button" class="diff-card diff-${diff.id}" data-action="preview-difficulty" data-id="${diff.id}" aria-pressed="${selected}">
       <span class="diff-name">${escapeHtml(diff.name)}${cleared ? '<span class="diff-cleared">✓ Cleared</span>' : ''}</span>
       <span class="diff-text">${escapeHtml(diff.subtitle)}</span>
-      <span class="diff-waves">${diff.maxWaves} waves, ${bosses} ${bosses === 1 ? 'boss' : 'bosses'}</span>
-      <dl class="diff-mods">
-        <div><dt>Core HP</dt><dd>${diff.coreMaxHp}</dd></div>
-        <div><dt>Starting gold</dt><dd>₽${diff.startingGold}</dd></div>
-        ${renderModifier('Gold per kill', diff.bountyMult, true)}
-        ${renderModifier('Enemy HP', diff.enemyHpMult, false)}
-        ${renderModifier('Enemy ATK', diff.enemyAtkMult, false)}
-        ${renderModifier('Enemy speed', diff.enemySpeedMult, false)}
-      </dl>
     </button>
+  `;
+}
+
+/** The numbers of the chosen difficulty only; the cards say it in words. */
+function renderRules(diff: RunDifficultySpec): string {
+  return `
+    <dl class="diff-mods" aria-label="Rules on ${escapeHtml(diff.name)}">
+      <div><dt>Core HP</dt><dd>${diff.coreMaxHp}</dd></div>
+      <div><dt>Starting gold</dt><dd>₽${diff.startingGold}</dd></div>
+      ${renderModifier('Gold per kill', diff.bountyMult, true)}
+      ${renderModifier('Enemy HP', diff.enemyHpMult, false)}
+      ${renderModifier('Enemy ATK', diff.enemyAtkMult, false)}
+      ${renderModifier('Enemy speed', diff.enemySpeedMult, false)}
+    </dl>
   `;
 }
 
@@ -80,8 +84,10 @@ export function renderDifficultyModal(
   selected: RunDifficulty,
 ): string {
   const active = RUN_DIFFICULTY_BY_ID[selected];
+  const waves = getWaves(snap, active);
+  const bosses = waves.filter(isBossWave).length;
   const seen = new Set<string>();
-  const stages = groupWaveStages(getWaves(snap, active))
+  const stages = groupWaveStages(waves)
     .map((stage) => renderStage(stage, selected, seen))
     .join('');
   return `
@@ -89,15 +95,20 @@ export function renderDifficultyModal(
       <header class="modal-header">
         <button type="button" class="btn" data-action="back-home">Back</button>
         <h1 class="modal-title" id="modal-title-difficulty">Choose a difficulty</h1>
-        <button type="button" class="btn btn-primary" data-action="confirm-difficulty" data-id="${active.id}" data-autofocus>Draft a team</button>
       </header>
       <div class="diff-grid" role="group" aria-label="Difficulty">
         ${RUN_DIFFICULTIES.map((d) => renderDifficultyCard(snap, d, d.id === selected)).join('')}
       </div>
+      ${renderRules(active)}
       <section class="stages" aria-label="New enemies on ${escapeHtml(active.name)}">
-        <h2>New enemies along the way</h2>
+        <h2>${active.maxWaves} waves, ${bosses} ${bosses === 1 ? 'boss' : 'bosses'}</h2>
         ${stages}
       </section>
+      <footer class="modal-footer">
+        <div class="footer-actions">
+          <button type="button" class="btn btn-primary btn-lg" data-action="confirm-difficulty" data-id="${active.id}" data-autofocus>Draft a team</button>
+        </div>
+      </footer>
     </div>
   `;
 }

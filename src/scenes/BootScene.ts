@@ -3,6 +3,7 @@ import { BGM_ASSETS, SFX_ASSETS } from '../audio/sfx';
 import { ENEMY_SPECIES, STRUCTURE_SPECS } from '../data/pokemon';
 import { WAVE_DEFINITIONS } from '../data/waves';
 import { getUnlockedIds, loadPlayerSave } from '../engine/save';
+import { getActiveArtTheme, THEMED_STRUCTURE_KINDS } from './artTheme';
 
 interface VfxManifestEntry {
   path: string;
@@ -148,16 +149,43 @@ export class BootScene extends Phaser.Scene {
       this.scale.off('resize', onResize);
     });
 
+    const theme = getActiveArtTheme();
+    const useTheme = theme !== 'classic';
+    const themeBase = `assets/themes/${theme}`;
+
     this.load.spritesheet('ekat-route224', 'assets/tiles/ekat-route224.png', {
       frameWidth: 16,
       frameHeight: 16,
     });
-    this.load.image('tex:core', 'assets/structures/core-pkcenter-mpw.png');
-    for (const kind of Object.keys(STRUCTURE_SPECS)) {
-      this.load.image(`tex:${kind}`, `assets/structures/${kind}.png`);
+    if (useTheme) {
+      this.load.image('theme:grass', `${themeBase}/grass.png`);
+      this.load.image('theme:dirt', `${themeBase}/dirt.png`);
+      this.load.image('theme:water', `${themeBase}/water.png`);
+      this.load.image('theme:stone', `${themeBase}/stone.png`);
     }
-    this.load.image('tex:tree_oak', 'assets/structures/tree_oak.png');
-    this.load.image('tex:tree_pine', 'assets/structures/tree_pine.png');
+    this.load.image(
+      'tex:core',
+      useTheme
+        ? `${themeBase}/core.png`
+        : 'assets/structures/core-pkcenter-mpw.png',
+    );
+    for (const kind of Object.keys(STRUCTURE_SPECS)) {
+      const path =
+        useTheme && THEMED_STRUCTURE_KINDS.has(kind)
+          ? `${themeBase}/${kind}.png`
+          : `assets/structures/${kind}.png`;
+      this.load.image(`tex:${kind}`, path);
+    }
+    this.load.image(
+      'tex:tree_oak',
+      useTheme ? `${themeBase}/tree_oak.png` : 'assets/structures/tree_oak.png',
+    );
+    this.load.image(
+      'tex:tree_pine',
+      useTheme
+        ? `${themeBase}/tree_pine.png`
+        : 'assets/structures/tree_pine.png',
+    );
     this.load.image('deco:sprout1', 'assets/structures/deco_sprout_1.png');
     this.load.image('deco:sprout2', 'assets/structures/deco_sprout_2.png');
     this.load.image('deco:sprout3', 'assets/structures/deco_sprout_3.png');
