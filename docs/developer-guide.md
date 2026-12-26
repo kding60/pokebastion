@@ -89,7 +89,7 @@ flowchart LR
 
 ### Assets, Scripts & Tests
 
-- `public/assets/` — Spritesheets (`pokemon/`, `vfx/`), structures, and tilesets. Manifests (`manifest.json`) are committed in git.
+- `public/assets/` — Spritesheets (`pokemon/`, `vfx/`), structures, and tilesets. Manifests (`manifest.json`) are committed in git. Players download these files as they are, so compress new ones first: PNGs without loss (`oxipng -o 4 --strip none`), sounds and music as Ogg Vorbis (`ffmpeg -c:a libvorbis`, `-q:a 5` for sounds and `2` for music), never WAV. `scripts/sync-assets.mjs` writes uncompressed files again.
 - `scripts/` — `balance.mjs` (`npm run balance`), `sync-assets.mjs` (manifest generator for local asset pack updates), and `check-bundle-size.mjs` (CI check).
 - `tests/` — Vitest unit and data-integrity suites (`tests/*.test.ts`) and simulation tests (`tests/sim/`).
 - `e2e/` — Playwright browser tests (`game.spec.ts`, `perf.spec.ts`).
