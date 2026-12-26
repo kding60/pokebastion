@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectPhase, openHome, startRun } from './helpers';
 
 test.describe('PokéBastion TD — Performance & Memory Budgets', () => {
   test('maintains bounded JS heap across run restarts and bounded DOM/frame behavior in combat', async ({
@@ -7,21 +8,13 @@ test.describe('PokéBastion TD — Performance & Memory Budgets', () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('HeapProfiler.enable');
 
-    await page.goto('/');
+    await openHome(page);
 
     const runOneCycleAndRestart = async () => {
-      await page.locator('[data-action="home-play"]').click();
-      await page
-        .locator('[data-action="select-map"][data-id="viridian_outpost"]')
-        .click();
-      await page.locator('[data-action="confirm-difficulty"]').click();
-      await page.locator('[data-action="confirm-draft"]').click();
-      await expect(page.locator('#top-bar')).toContainText('PREP');
-
-      await page.locator('[data-action="toggle-mute"]').click();
+      await startRun(page, ['0001', '0004', '0007']);
       await page.locator('[data-action="toggle-speed"]').click();
-      await page.locator('[data-action="start-wave"]').click();
-      await expect(page.locator('#top-bar')).toContainText('COMBAT');
+      await page.locator('#side-panel .btn-wave').click();
+      await expectPhase(page, 'COMBAT');
 
       // Sample rAF frame deltas & DOM node count during 2s of combat
       const metrics = await page.evaluate(
@@ -51,8 +44,10 @@ test.describe('PokéBastion TD — Performance & Memory Budgets', () => {
       expect(metrics.domNodes).toBeLessThan(1500);
       expect(metrics.maxFrameDeltaMs).toBeLessThan(500);
 
-      // Return to Home via top bar
-      await page.locator('[data-action="back-home"]').click();
+      await page.locator('[data-action="toggle-menu"]').click();
+      await page.locator('[data-action="ask-abandon"]').click();
+      await page.locator('[data-action="confirm-yes"]').click();
+      await page.locator('[data-action="restart-run"]').click();
       await expect(page.locator('[data-action="home-play"]')).toBeVisible();
     };
 

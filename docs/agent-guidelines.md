@@ -17,9 +17,9 @@ These guidelines adapt and synthesize best practices from:
 ## 1. Phaser 3 Game & Combat Polish (`phaser-gamedev`)
 
 - **Scale Manager Only:** Viewport sizing must go through Phaser's `ScaleManager` (`src/main.ts` uses `Phaser.Scale.RESIZE` with `ResizeObserver` calling `game.scale.resize(...)`). Never apply manual CSS `transform: scale(...)` or mismatched canvas CSS widths/heights, which break pointer-to-world coordinate mapping.
-- **Frame-Rate Independence:** All movement, projectile flight, cooldowns, status durations, and wave timers in `BattleScene` must scale by `delta / 1000` (and game speed multiplier), never frame counts.
+- **Frame-Rate Independence:** Movement, projectile flight, cooldowns, status durations, and wave timers live in `src/engine/sim/`, which advances in fixed 25 ms steps. `BattleScene` turns frame time (times the game speed) into steps and interpolates between them. What only the scene animates must scale by `delta`, never by frame counts.
 - **Spritesheet & Asset Integrity:** Never guess frame dimensions. Verify against `public/assets/pokemon/manifest.json` and `public/assets/vfx/manifest.json` (`imageWidth = (frameWidth * cols) + (spacing * (cols - 1))`) and run `npm test` (`tests/dataIntegrity.test.ts`).
-- **Scene & Engine Separation:** Keep `BootScene` for preloading/fallbacks, `BattleScene` for Phaser rendering/input/loop, and `src/engine/` completely framework-free for pure deterministic math and rules.
+- **Scene & Engine Separation:** Keep `BootScene` for preloading/fallbacks, `BattleScene` (with `src/scenes/battle/`) for Phaser rendering and input, and `src/engine/` completely framework-free. The scene draws the events of `RunSim`; it does not decide what happens.
 - **GC & Performance Hygiene:** Avoid allocating large arrays/objects per frame in `update()`. Reuse graphics/pools or bound active VFX/floating-text counts during heavy waves (verified by `tests/perf.test.ts` and `e2e/perf.spec.ts`).
 
 ---
@@ -27,7 +27,7 @@ These guidelines adapt and synthesize best practices from:
 ## 2. Game UI/UX Architecture (`game-ui-ux`)
 
 - **Event-Driven HUD:** `HudOverlay` (`src/ui/HudOverlay.ts`) must render strictly from `GameSnapshot` events emitted by `BattleScene` (plus initial snapshot on boot). Never poll `BattleScene` state via `requestAnimationFrame` or per-frame timers.
-- **Anchored, Responsive Layout:** Avoid brittle pixel-locked assumptions. `#top-bar`, `#side-panel`, and `#modal-root` must remain readable and non-overlapping at `1280×800`, `1024×768`, and `1920×1080`, with safe-area awareness (`env(safe-area-inset-*)`) and scrollable overflow where content can grow.
+- **Anchored, Responsive Layout:** Avoid brittle pixel-locked assumptions. `#top-bar`, `#side-panel`, and `#modal-root` must remain readable and non-overlapping at `1280×800`, `1024×768`, and `1920×1080`, and on phones down to `360×740`, where the side panel is a drawer, with safe-area awareness (`env(safe-area-inset-*)`) and scrollable overflow where content can grow.
 - **Keyboard & Focus Discipline:**
   - Every modal and interactive control must be keyboard-accessible (`Tab`, `Enter`/`Space`, `Escape` to close/cancel).
   - Visible `:focus-visible` outlines on all buttons, tabs, and selectable cards.
@@ -48,7 +48,7 @@ These guidelines adapt and synthesize best practices from:
 - **Restrained Elevation:** Use one primary elevation cue per surface (crisp `1px` border or subtle shadow), avoiding heavy nested "cards inside cards" and noisy halos.
 - **Complete Interactive States & Browser Surfaces:**
   - Every clickable element needs clear default, `:hover`, `:focus-visible`, `:active`, and `:disabled` states.
-  - Style scrollbars, text selection, and focus rings to match the dark tactical palette (`src/styles.css`).
+  - Style scrollbars, text selection, and focus rings to match the dark tactical palette (`src/ui/styles/`).
 - **Purposeful Motion & Game Feel:**
   - Micro-animations (damage popups, hover previews, wave transitions, button feedback) should be crisp, interruptible, and honor `@media (prefers-reduced-motion: reduce)`.
-- **Verify in a Real Browser (Attach Before/After Screenshots):** Before finishing UI or scene polish, run `npm run test:e2e`, capture **before and after** Playwright screenshots across the affected states/viewports, inspect them, and attach/embed the comparison screenshots in your final response or PR.
+- **Verify in a Real Browser (Attach Before/After Screenshots):** Before finishing UI or scene polish, run `npm run test:e2e`, capture **before and after** Playwright screenshots (`node scripts/screenshots.mjs`, see the [game-screenshots skill](../.claude/skills/game-screenshots/SKILL.md)) across the affected states/viewports, inspect them, and attach/embed the comparison screenshots in your final response or PR.

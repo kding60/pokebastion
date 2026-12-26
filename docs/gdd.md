@@ -1,8 +1,10 @@
-Idea: Roguelike Tower Defense with no fixed paths. Build walls/obstacles at end of wave. Units can be moved during combat using action points like PtN. Different units can move different distance with action point. Farther away requires more action point and cooldown before they can move again? Get random award and artifacts. Units can be upgraded and equip artifacts
-
 # PokéBastion TD
 
 ## Game Design Document
+
+This document describes the design and the reasons behind it. [Section 19](#19-what-is-playable-today) lists what is playable today. Exact numbers live in the code and may move with balance work.
+
+> **The original idea:** Roguelike Tower Defense with no fixed paths. Build walls/obstacles at end of wave. Units can be moved during combat using action points like PtN. Different units can move different distance with action point. Farther away requires more action point and cooldown before they can move again? Get random award and artifacts. Units can be upgraded and equip artifacts
 
 **Genre:** Real-time tactical defense / Roguelike / Strategy  
 **Core Inspiration:** The Last Spell, Arknights, Path to Nowhere  
@@ -15,11 +17,11 @@ Idea: Roguelike Tower Defense with no fixed paths. Build walls/obstacles at end 
 
 ## Core Concept
 
-A roguelike tactical defense game combining wave-based survival and between-wave base-building, real-time unit repositioning, and distinct character abilities and progression. Players command a team of Pokémon defending central objective(s) against increasingly dangerous waves of wild Pokémon.
+A roguelike tactical defense game combining wave-based survival and between-wave base-building, real-time unit repositioning, and distinct character abilities and progression. Players command a team of Pokémon defending a central objective against increasingly dangerous waves of wild Pokémon.
 
 Unlike traditional tower defense games, enemies do not follow predetermined paths. The battlefield is a **grid**, and enemies navigate across it toward the player's core, taking available routes around obstacles and defensive structures. Players can construct walls, obstacles, and defensive structures on grid cells to shape the battlefield. Walls and persistent structures have durability values, entering a ruined state when destroyed so they can be repaired, while one-time use items disappear once consumed.
 
-Combat is real-time. Pokémon remain stationed in grid cells and automatically perform their basic attacks, while the player actively repositions them to nearby cells (limited by each Pokémon's movement stat and action points) and triggers manual ultimates (while some Pokémon feature auto-cast ultimates). Between waves, players spend limited Pokédollars to construct defenses, repair structures, heal or revive Pokémon, and improve their team. Each run features randomized rewards, upgrades, and artifacts, creating different team compositions and defensive strategies.
+Combat is real-time. Pokémon remain stationed in grid cells and automatically perform their basic attacks, while the player actively repositions them with shared action points and triggers manual ultimates (while some Pokémon feature auto-cast ultimates). Between waves, players spend limited Pokédollars to construct defenses, repair structures, heal or revive Pokémon, and improve their team. Each run features randomized rewards, upgrades, and artifacts, creating different team compositions and defensive strategies.
 
 ## Design Pillars
 
@@ -35,7 +37,7 @@ Combat is real-time. Pokémon remain stationed in grid cells and automatically p
 
 # 2. Core Gameplay Loop
 
-A run consists of multiple encounters or stages. Each encounter contains several consecutive enemy waves.
+A run is 15 waves in three acts of five. Each act ends in a boss.
 
 ## Between Waves: Preparation Phase
 
@@ -46,12 +48,12 @@ Players can spend Pokédollars and other available resources to:
 - Build walls and obstacles.
 - Construct defensive structures and traps.
 - Repair damaged walls and structures.
-- Access the **preparation shop** (available whenever not in combat) to purchase revives, healing items, held items, and other consumables.
+- Access the **preparation shop** (available whenever not in combat) to buy held items and Rare Candy.
 - Heal injured Pokémon or revive fainted Pokémon.
-- Upgrade Pokémon abilities and stats.
+- Specialize a Pokémon into one of its 3 branches.
 - Equip or swap **held items** on Pokémon (up to 3 items per Pokémon by default).
 - Swap Pokémon between the active team and reserve roster.
-- Reposition Pokémon before the next wave.
+- Reposition Pokémon before the next wave, for free.
 
 Construction and upgrades are not free. Pokédollars is a limited resource, so players must decide whether to invest in stronger defenses, recover their team, or improve their offensive capabilities. The preparation phase should create meaningful trade-offs. Players should rarely have enough Pokédollars to do everything they want.
 
@@ -72,17 +74,7 @@ The wave ends when all enemies are defeated or the core is destroyed.
 
 ## Run Progression
 
-Between major encounters, players may receive:
-
-- Pokémon recruitment opportunities.
-- Pokémon upgrades.
-- Global artifacts.
-- Held items.
-- Pokédollars and other resources.
-- Healing or revival opportunities.
-- Special encounters and elite battles.
-
-A run eventually culminates in a boss encounter.
+After every wave the player picks one of three cards: an evolution, a recruit, a held item, a relic, or a class upgrade (see [section 9](#9-roguelike-progression-and-rewards)). A run ends with the boss of wave 15, or when the Core falls.
 
 ---
 
@@ -90,7 +82,7 @@ A run eventually culminates in a boss encounter.
 
 ## Open-Map Combat
 
-The battlefield is a **square-grid** open map rather than a fixed-path tower-defense layout. The primary defensive objective is a central core—typically occupying **4 cells (2×2)** so it cannot be cheaply sealed off with four walls and enemies can surround it naturally (while maps with multiple smaller objectives may use **1×1** structures). Enemies attempt to reach the objective using available routes across the square grid. Players influence enemy movement by building walls and defensive structures on grid tiles, creating straight chokepoints and controlling important areas.
+The battlefield is a **square-grid** open map rather than a fixed-path tower-defense layout. The primary defensive objective is a central core—typically occupying **4 cells (2×2)** so it cannot be cheaply sealed off with four walls and enemies can surround it naturally (a future map with several smaller objectives may use **1×1** structures). Enemies attempt to reach the objective using available routes across the square grid. Players influence enemy movement by building walls and defensive structures on grid tiles, creating straight chokepoints and controlling important areas.
 
 The battlefield should offer multiple viable defensive strategies rather than one optimal placement pattern.
 
@@ -105,7 +97,7 @@ Their general behavior:
 3. Attack Pokémon or structures when their behavior or circumstances require it.
 4. Continue toward the core when a valid route is available.
 
-Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path (splitting evenly across tied routes), detouring around walls unless all routes are blocked or a detour exceeds ~2.5× straight-line distance. Enemies stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
+Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path and walk around a wall as long as the way round is short. Each wall has a price in extra tiles, which grows with the HP it has left: about 5 tiles for a fresh Barricade and 8 for a Stone Wall. When the detour costs more than the walls in the way, they stop and break through. Prices add up over layers, so a maze still works, while a single thin wall does not send anyone across the map. **Wall-breakers** pay a much lower price and also turn aside to smash structures up to 2 tiles from their route. Ranged enemies shoot structures in reach, but only when no Pokémon is. Enemies turn on Pokémon within 2 tiles that they can walk straight up to. Otherwise they stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
 
 ### When All Routes Are Blocked
 
@@ -143,13 +135,12 @@ Construction is one of the game's central mechanics. Players can build defensive
 
 Walls are used to manipulate enemy movement and create defensive chokepoints. Walls persist throughout the entire run unless destroyed. Different wall types have different durability, costs, and defensive properties.
 
-Potential wall types (flavored as natural obstacles and Pokémon-world barriers rather than modern military walls):
-
-| Wall Type                | Characteristics                         |
-| ------------------------ | --------------------------------------- |
-| Wooden Barricade / Hedge | Cheap, low durability                   |
-| Reinforced Timber Wall   | More expensive, higher durability       |
-| Boulder / Rock Tomb      | High durability, expensive to construct |
+| Wall              | Cost  | Role                                      |
+| ----------------- | ----- | ----------------------------------------- |
+| **Barricade**     | `₽15` | Cheap way to bend a path                  |
+| **Thorn Wall**    | `₽35` | Returns half of every hit to the attacker |
+| **Stone Wall**    | `₽40` | High durability, holds a chokepoint       |
+| **Flame Brazier** | `₽45` | Blocks and burns the enemies touching it  |
 
 ### Wall Durability
 
@@ -158,14 +149,15 @@ Walls have HP and can be damaged by enemies. When a wall reaches zero HP, it is 
 Players can:
 
 - Repair damaged walls.
-- Replace destroyed walls.
 - Construct new walls in different locations.
 
 Repairing walls requires Pokédollars.
 
+Structures grow with the enemies: their HP, damage, and healing are 1.5× the base values in act 2 and 2× in act 3, for those already standing too.
+
 ### Persistent Fortifications
 
-Walls remain in their constructed locations throughout the run, including between waves and potentially between encounters depending on the map structure. Their persistence makes long-term defensive planning important.
+Walls remain in their constructed locations throughout the run, including between waves. Their persistence makes long-term defensive planning important.
 
 Players must consider:
 
@@ -175,28 +167,24 @@ Players must consider:
 
 ## Defensive Structures
 
-Players can construct defensive structures anywhere valid on the battlefield. To preserve the Pokémon identity, **Pokémon remain the sole source of active combat damage and entry hazards**, while buildable structures focus on terrain control, team support, field logistics, and one-time tactical consumables.
+Pokémon stay the main source of damage. Structures shape terrain, support the team, and add small effects.
 
-Potential structures:
+| Structure         | Cost  | Function                                                         |
+| ----------------- | ----- | ---------------------------------------------------------------- |
+| **Berry Bush**    | `₽55` | Heals the Pokémon next to it                                     |
+| **Tempo Shrine**  | `₽65` | Charges the Ults of the Pokémon next to it                       |
+| **Honey Trap**    | `₽25` | Slows ground enemies and burrowers that cross it                 |
+| **Lightning Rod** | `₽50` | Zaps and slows flying enemies nearby                             |
+| **Bomb Barrel**   | `₽25` | One-time blast, set off by the player or by an enemy breaking it |
 
-| Structure                          | Function                                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Field Healing Station / Berry Bush | Restores HP to nearby Pokémon                                                                                |
-| Type Shrine / Buff Beacon          | Improves nearby Pokémon's combat performance or elemental attacks                                            |
-| Resource Collector                 | Produces Pokédollars or berries at the end of each wave it survives (preventing wave-stalling)               |
-| One-Time Use Item                  | Consumable deployables (e.g., Explosive Barrel) that trigger an immediate effect when activated or destroyed |
-
-Structures require Pokédollars to construct. Persistent structures have durability: when reduced to zero HP, they display a **ruined state** and stop functioning until repaired with Pokédollars during the preparation phase. In contrast, **one-time use items** (such as explosive barrels) **disappear permanently** after being triggered or destroyed. Structures should complement Pokémon rather than replace them as the primary source of combat power.
+A structure at zero HP shows a **ruined state** and does nothing until it is repaired in prep. A Bomb Barrel is gone once it explodes.
 
 ### Structure Buffs, Selling, and Baseline Costs
 
-- **No Per-Structure Upgrades:** Structures do not have individual upgrade tiers; instead, they are buffed globally via run **artifacts** (e.g., _Fortification Core_), keeping buildcrafting and micromanagement focused on Pokémon.
-- **Moving & Selling:** During the preparation phase, players can **freely move placed walls, structures, and unconsumed items** across valid grid cells, or **sell/salvage them for a 70% Pokédollar refund**.
-- **Baseline Cost Ratios (assuming ~₽80–₽120 earned per early wave):**
-  - Walls: Wooden Barricade `₽20`, Reinforced Timber `₽45`, Boulder / Rock Tomb `₽80`, Screen Barrier `~₽70`.
-  - Support Structures: `₽60–₽100`.
-  - One-Time Use Items: `₽25–₽35`.
-  - Repairs: Damaged (standing) structures cost proportionally up to ~40% of build cost; **ruined-state** structures cost ~50%–60% of build cost to restore.
+- **No Per-Structure Upgrades:** Structures do not have individual upgrade tiers; instead, relics change all of them at once (e.g., _Fortification Core_), keeping buildcrafting and micromanagement focused on Pokémon.
+- **Moving & Selling:** During the preparation phase, players can **freely move placed walls, structures, and unconsumed items** across valid grid cells, or **sell/salvage them for a 70% Pokédollar refund**. The refund shrinks with the HP a structure has left, down to 10% for a ruin, so repairing always beats selling and rebuilding.
+- **Rising prices:** Each further copy of a structure costs 25% more. The first four of a wall type keep their price, then each costs 15% more.
+- **Repairs:** Half the build cost for a ruin, and proportionally less for a damaged structure.
 
 ## Construction Limitations
 
@@ -219,17 +207,24 @@ Players command a team of Pokémon during each encounter.
 
 ## Team Size
 
-**Maximum roster: 6 active Pokémon and 6 reserve Pokémon (12 total).**
+**Maximum roster: 6 active Pokémon and 3 reserve Pokémon (9 total).**
 
 The active team participates in combat, while reserve Pokémon are available for substitution between waves. Players can swap Pokémon between active and reserve positions during preparation phases, providing tactical flexibility without requiring players to manage an excessively large active team.
+
+A benched Pokémon keeps its HP, Ult charge, and specialization, and stays fainted if it was. The bench is no free heal. Held items stay with the place on the board and pass to whoever takes it.
 
 ### Starting Draft (10-Point Budget)
 
 Before starting a run, players draft their initial active team using a **10-point budget** from their unlocked Pokémon collection:
 
-- Different Pokémon have different **point costs** based on their baseline strength and rarity (e.g., 1–3 points for common/early-route Pokémon, 4–6+ points for stronger or rarer Pokémon).
+- Different Pokémon have different **point costs** based on their baseline strength and rarity (1–3 points for most base forms, 4 for heavyweights such as Snorlax, more for evolved forms).
 - Players can spend their 10 points to draft **1 to 6 starting Pokémon**—choosing between a "tall" start (fewer, stronger Pokémon) or a "wide" start (more lower-cost Pokémon for broader Wave 1 coverage).
-- Any remaining active slots (up to 6) and all 6 reserve slots are filled through in-run recruitment.
+- Any remaining active slots (up to 6) and the 3 reserve slots are filled through in-run recruitment.
+- A new player owns **9 starters** that allow several different 10-point teams, each leaning towards another build. No legal team fits more than 5 of them, so the first draft is already a choice.
+
+### Playable Roster: 30 Deep Lines
+
+The game has 30 evolution lines (68 Pokémon) that each play differently, rather than all of Gen 1 with stat variations. The other species are **dormant**: their data and art stay in the project so they can return one line at a time. They may still appear as enemies.
 
 ### Pokémon Attributes
 
@@ -270,7 +265,7 @@ Examples:
 - Butterfree: Ranged attack that can apply a status effect.
 - Geodude: Physical attack with high impact against nearby enemies.
 
-Basic attacks happen automatically when valid targets are within range. By default, Pokémon target the **nearest enemy** in range, with future support for per-unit targeting priority options (e.g., nearest to core, strongest, or lowest HP). They should have distinct ranges, attack patterns, and effects.
+Basic attacks happen automatically when valid targets are within range. Each Pokémon has a targeting priority that the player can change: first, last, closest, strongest, or best type matchup. They should have distinct ranges, attack patterns, and effects.
 
 ### 3. Ultimate Ability
 
@@ -287,18 +282,41 @@ Ultimate abilities should create important tactical moments rather than simply p
 
 ## Pokémon Classes and Subclasses
 
-Every Pokémon belongs to **1 or 2 classes** (each with a specific **subclass**). Parent classes drive **class-based minor upgrades** and **class artifact synergies**, while subclasses define a Pokémon's baseline combat behavior on the grid.
+Every Pokémon belongs to **1 or 2 classes** (each with a specific **subclass**). Parent classes decide which **class upgrades** and class relics apply, while subclasses define a Pokémon's baseline combat behavior on the grid.
 
-| Class          | Purpose                                               | Subclasses                                                                                                                                              |
-| -------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Defender**   | Frontline tanking, blocking, and wall/core protection | **Bastion** (high HP/armor), **Wallguard** (fortifies/shields adjacent walls), **Juggernaut** (counterattacks/self-heal)                                |
-| **Brawler**    | Close-range melee dueling and frontline damage        | **Duelist** (single-target DPS), **Cleave** (hits multiple adjacent enemies), **Interceptor** (low AP cost to chase leaks)                              |
-| **Marksman**   | Long-range attacks and priority targeting             | **Sniper** (extreme range/anti-flyer), **Rapid-Fire** (high attack speed), **Artillery** (long-range splash)                                            |
-| **Blaster**    | Elemental AoE damage and crowd clearing               | **Elemental AoE** (wide burst), **Chain** (bouncing attacks), **Status** (group Burn, Paralyze, Freeze, etc.)                                           |
-| **Support**    | Healing, buffs, shields, and AP/cooldown aid          | **Healer** (HP & status restore), **Buffer** (speed/damage/type buffs), **Tactician** (AP & ultimate charge recovery)                                   |
-| **Specialist** | Entry hazards, terrain control, mobility, and debuffs | **Hazard Setter** (_Spikes_, _Toxic Spikes_, _Sticky Web_, _Stealth Rock_), **Displacer** (push/pull/slow), **Ambusher** (cheap repositioning/teleport) |
+| Class          | Purpose                                               | Subclasses                                                                                                                                               |
+| -------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Defender**   | Frontline tanking, blocking, and wall/core protection | **Bastion** (high HP/armor), **Wallguard** (fortifies/shields adjacent walls), **Juggernaut** (counterattacks/self-heal)                                 |
+| **Brawler**    | Close-range melee dueling and frontline damage        | **Duelist** (single-target DPS), **Cleave** (hits multiple adjacent enemies), **Interceptor** (extra damage to enemies close to the Core)                |
+| **Marksman**   | Long-range attacks and priority targeting             | **Sniper** (extreme range/anti-flyer), **Rapid-Fire** (high attack speed), **Artillery** (long-range splash)                                             |
+| **Blaster**    | Elemental AoE damage and crowd clearing               | **Elemental AoE** (wide burst), **Chain** (bouncing attacks), **Status** (group Burn, Paralyze, Freeze, etc.)                                            |
+| **Support**    | Healing, buffs, shields, and AP/cooldown aid          | **Healer** (HP & status restore), **Buffer** (speed/damage/type buffs), **Tactician** (ultimate charge for the team)                                     |
+| **Specialist** | Entry hazards, terrain control, mobility, and debuffs | **Hazard Setter** (_Spikes_, _Toxic Spikes_, _Sticky Web_, _Stealth Rock_), **Displacer** (push/pull/slow), **Ambusher** (strong first hit after a move) |
 
-A Pokémon's class does not need to be determined exclusively by its elemental type, and dual-class Pokémon can draw minor upgrades from both of their class pools.
+A Pokémon's class does not need to be determined exclusively by its elemental type, and dual-class Pokémon can draw class upgrades from both of their class pools.
+
+## Statuses and Reactions
+
+Statuses stack, expire, and remember who applied them, so their damage, kills, and Ult charge go to the right Pokémon.
+
+| Status     | Effect                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------- |
+| **Burn**   | Damage over time per stack                                                              |
+| **Poison** | Damage per stack for every tile the enemy travels, or every 1.5 seconds it stands still |
+| **Soaked** | Slightly slower; conducts Electric                                                      |
+| **Chill**  | Slower per stack; freezes at 5 stacks                                                   |
+| **Shock**  | Short stuns at an interval                                                              |
+
+Two statuses, or a status and the right attack type, set off a reaction:
+
+| Reaction    | Trigger                                         | Result                                            |
+| ----------- | ----------------------------------------------- | ------------------------------------------------- |
+| **Conduct** | Electric hit on a Soaked enemy                  | Bonus damage, and arcs to Soaked enemies nearby   |
+| **Combust** | Fire hit on an enemy with 3 or more Poison      | Consumes the Poison in an area burst              |
+| **Steam**   | Burn meets Soaked                               | Consumes both; enemies nearby are slowed and miss |
+| **Shatter** | Rock, Ground, or Fighting hit on a Frozen enemy | Heavy bonus damage, ends the freeze               |
+
+Bosses take reactions but resist hard crowd control: slows are half as strong, stuns last a quarter as long, and a frozen boss keeps moving. Only direct hits cause reactions, so chains always end.
 
 ---
 
@@ -308,38 +326,23 @@ One of the game's central mechanics is the ability to reposition Pokémon during
 
 ## Movement Action Points (AP)
 
-Each Pokémon has a **Movement Range** stat that defines two movement rings on the grid:
+Moving a Pokémon in combat costs **1 AP**, however far it goes. During preparation, moving is free. The price is flat so that the question is _who_ should move and _when_, not how to count tiles.
 
-- **Standard Ring (Within Movement Range):** Move to any reachable tile within the Pokémon's base Movement Range for **1 AP** (standard cost).
-- **Extended Ring (Up to 2× Movement Range):** Move to a tile beyond base Movement Range—up to **double** the Pokémon's Movement Range—for **2 AP** (double cost).
-
-For example, a Pokémon with a Movement Range of **2 tiles** pays:
-
-| Movement Ring | Distance  | AP Cost |
-| ------------- | --------- | ------- |
-| Standard Ring | 1–2 tiles | 1 AP    |
-| Extended Ring | 3–4 tiles | 2 AP    |
-
-Different Pokémon have different movement characteristics:
-
-- Fast Pokémon have a larger Movement Range, letting them cover more ground per AP.
-- Heavy Pokémon have a smaller Movement Range.
-- Flying Pokémon can ignore certain terrain restrictions.
-- Teleporting Pokémon can bypass obstacles using special movement abilities.
-- By default, Pokémon **cannot** move through or end on occupied tiles (unless using a special flying or teleporting ability).
-- Ground Pokémon cannot cross walls or deep water; **Water-type** Pokémon can stand on water tiles, and **Flying** Pokémon can cross walls/water (though they cannot stop on walls).
-- Repositioning executes as a quick, **uninterruptible** dash/hop to the target cell.
+- A moved Pokémon walks to its new tile and does not attack on the way. Its **Movement Range** stat sets how fast it walks, so heavy Pokémon take longer to arrive.
+- Effects of a move happen when the Pokémon arrives. The order can be changed while it walks, which counts as one longer move. Its target tile is reserved, and enemies can still hit it.
+- Walking needs a free path. Trees, water, and the Core block it. Pokémon walk through their own team's walls and past allies, but cannot stop there. Whoever is caught on a wall or an ally's tile when the wave ends steps to the nearest free tile.
+- **Water-type** and **Flying** Pokémon can cross and stand on water.
+- Some Ghost and Psychic Pokémon **teleport**: they arrive at once and need no path.
 
 ## AP Recovery
 
 Movement action points are a **shared team resource** (one unified AP pool rather than per-Pokémon pools). To **prevent wave-stalling** (such as trapping a lone weak enemy to farm infinite AP), AP does **not** regenerate passively from elapsed wave time.
 
-Target system:
+The system:
 
-- The team shares a **10–12 AP** maximum capacity (expandable via artifacts or Support upgrades).
-- Moving any Pokémon spends from the shared AP pool (`1 AP` for standard range, `2 AP` for extended double range).
-- **Between waves:** Restores **+3 to +4 AP** automatically after each wave (unused AP banks up to the cap).
-- **During combat (kill-driven):** Restores **+1 AP per ~6–8 enemy kills**, plus bursts from Support (Tactician) abilities and artifacts.
+- The team starts with **8 AP** and can hold **10**.
+- **Between waves:** +4 AP after each wave. Unused AP carries over up to the cap.
+- **During combat:** +1 AP per 6 enemy kills. Blink branches and relics refund more, with a cap per wave.
 
 There is no additional movement cooldown. Movement is limited by available AP, not by a separate cooldown timer. This creates a long-term resource decision: reposition aggressively now or preserve mobility for later waves.
 
@@ -362,26 +365,22 @@ Pokémon can faint when their HP reaches zero. A fainted Pokémon can no longer 
 
 ## Revival
 
-Players can revive fainted Pokémon during the preparation phase. Revival requires resources, such as Pokédollars or special revival items.
+Players can revive fainted Pokémon during the preparation phase for Pokédollars. The price rises a little each wave. A revived Pokémon returns with full HP and no other penalty.
 
-Revival rules:
-
-- Standard **Revives** (`₽80–₽100` base, scaling slightly by wave or draft cost) restore **50% maximum HP** (while pricier Max Revives restore 100% HP).
-- Revived Pokémon suffer **no extra post-faint debuff** beyond returning at partial HP and costing Pokédollars.
-- Some special rewards can provide free or discounted revival.
+Some rewards can help, such as the _Sacred Ash_ relic, which revives the team at half HP after each wave.
 
 The purpose is to make losing a Pokémon consequential without necessarily ending the run immediately.
 
-## Challenge Modifiers
+## Challenge Modifiers (Planned)
 
-Certain difficulty modifiers can restrict revival.
+Later, difficulty modifiers can restrict revival.
 
 Examples:
 
 - No revivals allowed.
 - Revival costs increased.
 - Revived Pokémon return with reduced HP.
-- Fainted Pokémon cannot be used for the remainder of the encounter.
+- Fainted Pokémon cannot be used for the remainder of the run.
 - Limited revival items per run.
 
 These modifiers provide additional difficulty for experienced players.
@@ -413,8 +412,8 @@ Wild Pokémon are the primary enemies. Each species should have a distinctive co
 | Diglett   | Can burrow underground and pass beneath walls, but cannot burrow through a moat |
 | Zubat     | Flies over ground obstacles and walls                                           |
 | Geodude   | Can break certain destructible obstacles                                        |
-| Abra      | Can teleport past obstacles                                                     |
-| Tentacool | Can travel through water and aquatic terrain                                    |
+| Abra      | Can teleport past obstacles (planned)                                           |
+| Tentacool | Can travel through water and aquatic terrain (planned)                          |
 
 ## Enemy Design Philosophy
 
@@ -431,28 +430,23 @@ For example:
 
 Difficulty should come from enemy interactions and battlefield pressure, not merely inflated HP and damage numbers.
 
-## Wave Generation and Enemy Scaling
+## The 15 Waves
 
-Waves are generated procedurally from a **strength budget** rather than hand-authored one by one, keeping total difficulty predictable while varying enemy compositions across runs.
+Waves are **written by hand**, not generated. With one map, each wave can teach or test one idea, and the player can learn them from run to run.
 
-### Wave Themes and Cadence
+- **Three acts of five waves.** Act 1 teaches the board, act 2 brings ranged, armored, and swarming enemies, act 3 combines everything.
+- **One idea per wave,** named in its title and description, such as _Under the Wall_ (burrowers) or _The Swarm_ (area damage).
+- **Warnings before tests.** A new kind of threat first shows up alone, one or more waves before it comes in numbers.
+- **Bosses on waves 5, 10, and 15** (see [section 12](#12-boss-encounters)).
+- **A steady climb.** Total enemy HP rises every wave. A boss wave is a spike, and the wave after it may be a little easier. When a boss falls, the Core gets back 25% of its HP.
 
-- **Standard Waves (Regular Waves):** Draw from the map's biome pool using light sub-flavors (such as _Balanced_, _Vanguard_, or _Skirmish_) and varied spawn pacing (steady streams, surges, or multi-zone splits).
-- **Difficult Theme Waves (Every 5th Wave):** Roll a specialized theme (such as _Swarm_, _Air Raid_, _Siege_, or _Tunnelers_) that heavily weights one archetype, avoiding back-to-back repeats.
-- **Boss Waves (Every 10th Wave):** Feature a curated boss encounter from the map's boss pool, accompanied by support enemies.
+The preparation phase shows the next wave, its open portals, and who on the team beats it. The portals stay for a whole act, so a defense is worth building: 2 in act 1, 3 in acts 2 and 3. When an act ends, one portal closes and another side opens, which the game announces a wave ahead.
 
-Upcoming wave themes and active spawn zones are **telegraphed during the preparation phase** so players can adapt their walls, roster, and positioning.
+If the last enemies of a wave hold out for too long, they stop fighting and rush the Core, so no wave can stall.
 
-### Unlock Gating and Probability Curves
+### Difficulty
 
-- **Progressive Unlocking (`minWave`):** Early waves feature straightforward threats (Basic, Fast, and simple Ranged enemies). Trickier enemies that bypass or punish standard setups—such as **Flying, Burrowing/Tunneling, Armored, Structure Breakers, Disruptors, Teleporters, and Elites**—are gated until later waves, giving players time to recruit counters and build defenses.
-- **Dynamic Weights:** Early-game enemies have high spawn probability in early waves and taper off later, while stronger, evolved, and elite threats ramp up as wave count increases.
-- **Fairness Caps:** Disruptive enemy types are capped at a maximum share of any wave's strength budget so random rolls cannot create unfair spikes.
-
-### Stat Scaling and Enemy Modifiers
-
-- **Gentle Progressive Scaling:** Enemy HP and Attack scale smoothly on a modest per-wave curve so enemies keep pace with the player's upgrades and artifacts without turning into bullet sponges.
-- **Enemy Trait Modifiers:** Starting in mid-to-late waves, enemies have a chance to spawn with **visible, readable trait modifiers** (marked by clear icons or auras), such as **Shielded** (starts with an absorptive barrier), **Enraged** (gains move/attack speed below 50% HP or when nearby allies faint), **Armored**, or **Swift**. Modifiers cost extra strength budget (e.g., `1.5×` base enemy strength), so modified threats naturally replace regular enemies rather than inflating total wave difficulty.
+All four difficulties play the same waves. They only change multipliers: Core HP, starting money, income, and enemy HP, attack, and speed.
 
 ---
 
@@ -460,93 +454,77 @@ Upcoming wave themes and active spawn zones are **telegraphed during the prepara
 
 Each run should produce different team compositions and defensive builds.
 
-## Random Rewards
+## Rewards After Each Wave
 
-Players receive rewards after selected waves or encounters.
+The player picks one of three cards. Cards lean towards the build tags the team already has.
 
-Potential reward choices:
+- **One card is always a relic or a class upgrade.** This way every run collects rules, not only stronger Pokémon.
+- **The others are different kinds** out of evolution, recruit, and held item.
+- Cards can be rerolled for a rising price.
 
-- Pokémon upgrades.
-- Global artifacts.
-- Held items.
-- Recruitment opportunities.
-- Pokédollars.
-- Healing or revival items.
-- Special consumables.
+## Recruitment
 
-The player generally chooses from three randomized options.
+Recruits come from lines the team does not have yet. A new Pokémon fills an open active slot, then a reserve slot. When all 9 places are taken, recruits stop being offered until the player releases someone. Recruiting also earns shards towards unlocking that Pokémon for good.
 
-## Pokémon Recruitment
+## Pokémon Growth
 
-Players can recruit additional Pokémon throughout a run. New recruits fill any open active slots (up to 6) and then expand the 6-slot reserve roster, allowing players to adapt their team for upcoming waves and bosses.
+Pokémon **do not have levels or XP**, so a reserve Pokémon is always ready to swap in. They grow in three ways:
 
-Potential recruitment methods:
+- **Evolution,** from a reward card or a Rare Candy in the shop.
+- **Specialization:** each line has 3 branches, bought once per run during preparation. The three cost the same and point at different ways to play the line. Every one changes a **rule**: how the Pokémon is placed, paired, or timed. The choice survives evolution.
+- **Class upgrades** (3 per class), which add a rule for every Pokémon of that class.
 
-- Choose one of three random Pokémon after an encounter.
-- Complete special encounters.
-- Defeat elite enemies or bosses.
-- Spend resources at recruitment locations.
+## Builds
 
-The active team remains limited to six Pokémon (12 total with reserves). If the full 12-Pokémon roster is already occupied, players can either replace a reserve Pokémon or take a fallback reward (such as Pokédollars or an upgrade).
+Branches, relics, held items, and class upgrades carry one or more **build tags**. Cards of the same tag feed each other, so a run becomes a build instead of a pile of bonuses.
 
-## Pokémon Upgrades
+| Build        | How it wins                                                                             |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Storm**    | Soak a crowd, then chain Electric through all of it                                     |
+| **Toxic**    | Poison pays per tile walked, so long wall routes do the damage; Fire cashes the rest in |
+| **Fortress** | Walls guard, reflect, and freeze, and Pokémon hit harder for each wall next to them     |
+| **Blink**    | Each move in combat empowers the next hits; kills refund AP                             |
+| **Battery**  | Spare Ult charge flows to neighbours, and Ults set off Ults                             |
 
-Pokémon **do not have individual levels or XP**, ensuring reserve Pokémon are always combat-ready and never penalized when swapped into the active team. Instead, Pokémon grow stronger during a run through **branching specialization paths** and **class/branch upgrades**.
-
-### Branching Specializations
-
-Each Pokémon has **3 branching specialization options** (e.g., distinct combat styles or evolutions) to choose from during a run. Selecting a branch defines how that Pokémon's kit evolves for the rest of the run.
-
-### Minor & Major Upgrades
-
-After a Pokémon's branch is selected, subsequent upgrades come in two tiers:
-
-- **Minor Upgrades (Class/Role-based):** Drawn from the Pokémon's class/role pool—such as attack, HP, defense, attack speed, attack range, or movement AP efficiency.
-- **Major Upgrades (Branch-specific):** High-impact upgrades unique to the chosen branch—such as transforming passive abilities, adding chain/AoE/status effects to basic attacks, or expanding ultimate functionality and cooldowns.
-
-Use a combination of predictable progression and occasional randomized choices.
+Every build has at least four lines that can start it and three relics behind it. Effects limit themselves (how much charge, how many AP, how deep a chain) so that no combination can run forever.
 
 ---
 
-# 10. Artifacts, Held Items, and Shop
+# 10. Relics, Held Items, and Shop
 
-Run-specific items are split into **global Artifacts**, **equippable Held Items**, and **consumables/supplies** bought from the out-of-combat shop.
+Items of a run are either **relics** for the whole team or **held items** for one Pokémon.
 
-## Artifacts (Global)
+## Relics (Global)
 
-Artifacts are run-specific relics that **impact the game globally** (affecting the entire team, economy, battlefield structures, or movement rules) without needing to be equipped to an individual Pokémon.
+Relics (called artifacts in the code) **impact the game globally** (affecting the entire team, economy, battlefield structures, or movement rules) without needing to be equipped to an individual Pokémon.
 
-Artifact categories:
+They cover the five builds, structures, movement, and economy. Most change a rule.
 
-1. Team-wide synergy artifacts.
-2. Role-based or type-based artifacts.
-3. Construction and defense artifacts.
-4. Movement and action-point artifacts.
-5. Economy and reward artifacts.
+### Examples
 
-### Example Artifacts
-
-- **Arcane Conduit:** Electric Pokémon gain attack speed when another Electric Pokémon is nearby.
-- **Commander's Insignia:** Gain additional Pokédollars for each distinct Pokémon role on the team.
-- **Temporal Gear:** Pokémon recover movement AP faster after defeating an enemy.
-- **Fortification Core:** Walls gain additional durability.
-- **Emergency Supplies:** Gain additional Pokédollars after surviving a wave without losing a wall.
+- **Thunder Stone** (Storm): Conduct arcs apply Shock and reach farther.
+- **Fortification Core** (Fortress): Walls have more HP and share damage with the walls touching them.
+- **Temporal Gear** (Blink): AP comes back after fewer kills.
+- **Metronome** (Battery): Every few Ults, a teammate nearby casts a weaker one for free.
+- **Commander's Insignia** (economy): Kills pay more Pokédollars.
 
 ## Held Items (Equippable)
 
 **Held items** are equippable gear that enhance individual Pokémon. **Each Pokémon can equip up to 3 held items by default.**
 
-- Held items can be swapped between Pokémon during the preparation phase.
-- Some held items may be restricted to particular Pokémon or roles, and particularly powerful items may occupy multiple slots.
-- Example held items: **Bloodthirsty Edge** (bonus damage to enemies below 50% HP), **Storm Conductor** (electric attacks chain to additional enemies), **Guardian Charm** (reduced damage taken near defensive structures).
+- Held items can be swapped between Pokémon during the preparation phase. More max HP from an item is not a heal: the holder keeps the HP it had.
+- Items add to what the holder does by itself: extra arcs, reflected damage, and healing from attacks all stack. Bonus damage against certain targets counts for basic attacks and Ults, and charge-rate items speed up all charge a Pokémon earns by fighting.
+- Items come from reward cards and the shop.
+- Rarer items cost more.
 
-## Preparation Shop (Out of Combat)
+## Shop
 
-Between waves (when not in combat), players can access a **shop** using Pokédollars to purchase:
+The shop is open during every preparation phase. There is no separate shop stage. It sells:
 
-- **Revives** (e.g., Revive, Max Revive) to bring fainted Pokémon back into action.
-- **Healing items** (e.g., Potions, Berries) to restore HP between waves.
-- **Held items** and other tactical consumables or upgrades.
+- **Four held items,** new ones each wave. A reroll replaces them, for a price that rises with each use and resets the next wave.
+- **Rare Candy,** which evolves a Pokémon at once.
+
+Healing and reviving are bought directly on the Pokémon.
 
 ---
 
@@ -561,16 +539,16 @@ Pokédollars is spent on:
 - Building walls.
 - Building defensive structures.
 - Repairing walls and structures.
-- Healing Pokémon.
-- Reviving fainted Pokémon.
-- Other preparation-phase services.
+- Healing and reviving Pokémon.
+- Specializing Pokémon.
+- Held items, Rare Candy, and rerolls.
 
 The player must balance immediate survival with long-term investment.
 
 For example:
 
 - Repairing a damaged wall may prevent an enemy breakthrough.
-- Placing a Field Healing Station or Explosive Barrel may sustain the frontline or clear a dangerous chokepoint.
+- Placing a Berry Bush or Bomb Barrel may sustain the frontline or clear a dangerous chokepoint.
 - Reviving a fainted Pokémon may restore an important team role.
 - Building a Stone Wall may be more economical than repeatedly repairing a Wooden Barricade.
 
@@ -578,11 +556,9 @@ For example:
 
 All income is **event-based** (never passive time ticks during a wave) to prevent stalling:
 
-- **Defeating enemies:** Small per-kill bounties (higher for elites).
-- **Completing waves:** Scaling wave-clear payout.
-- **Anti-stall / clean-wave bonuses:** Optional bonus Pokédollars for taking no core damage or clearing under par time.
-- **Surviving Resource Collectors:** Flat payout at wave end.
-- **Optional objectives, special encounters, artifacts, and Pokémon abilities.**
+- **Defeating enemies:** Small bounties, higher for bosses. They shrink in later waves, because more enemies come.
+- **Completing waves:** A payout that grows with the wave number.
+- **Relics** that pay for kills, reactions, or cleared waves.
 
 Pokédollars income and costs should be balanced so that each wave roughly funds a meaningful choice (e.g., a few walls, or a structure plus a heal/repair) rather than letting players buy everything.
 
@@ -594,18 +570,13 @@ Movement AP is a separate tactical resource. It is used to reposition Pokémon d
 
 # 12. Boss Encounters
 
-Bosses should significantly change the battlefield and challenge the player's preparation.
+Bosses change the battlefield and ask for an answer that plain damage does not give. Each one is announced before the wave and shows its attacks on the board before they land.
 
-Potential mechanics:
-
-- Destroying walls and defensive structures.
-- Summoning additional enemies.
-- Creating hazardous terrain.
-- Moving between different areas of the map.
-- Attacking multiple objectives.
-- Temporarily disabling Pokémon abilities.
-- Changing movement and pathfinding rules.
-- Creating pressure on multiple sides of the player's defenses.
+| Wave | Boss       | Mechanic                                                                                                                             | Answer                                                        |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| 5    | **Onix**   | **Undermine:** burrows under walls, wrecks the structures where it surfaces, then rests exposed and takes extra damage               | Spread walls out, hold damage for the rest                    |
+| 10   | **Gengar** | **Curse:** the Pokémon that dealt the most damage cannot attack or use its Ult until it moves                                        | Keep AP in reserve; moving during the windup dodges the curse |
+| 15   | **Mewtwo** | **Barrier:** absorbs most damage until it wears down or a status reaction shatters it; at half HP Mewtwo teleports to another portal | Bring reactions, and keep someone free for the far side       |
 
 Boss encounters should reward players who adapted their team and battlefield rather than simply accumulated the highest damage numbers.
 
@@ -613,13 +584,15 @@ Boss encounters should reward players who adapted their team and battlefield rat
 
 # 13. Maps and Encounter Variety
 
-Players can choose from **multiple selectable maps**, each with distinct layouts, tactical identities, and difficulty tiers. The goal is to avoid conventional tower-defense maps that consist of a fixed path and a few predetermined defensive positions.
+## One Good Map First
 
-## Map Difficulties and Game Modes
+The game has one map: **Viridian Outpost**, a forest clearing with two moats and wide building lanes around the Pokémon Center. One map lets the waves, bosses, and economy be tuned against known ground, and gives the player something to master. Variety comes from the draft, the rewards, and the portals, which are rolled for each act.
 
-Maps are organized by **intrinsic difficulty** (e.g., Beginner, Intermediate, Advanced, Expert) based on factors like number of enemy spawn points, distance to the core, and buildable space. Each run takes place on **one chosen map** across **3 core difficulty tiers—20, 30, and 50 waves** (plus optional Endless or special rule-set modes such as restricted Pokémon types, reduced Pokédollars income, or no revivals, with a combat fast-forward speed toggle for longer runs).
+Three earlier maps (Cerulean Creek, Lavender Hollow, Victory Road) were taken out. Their preview images are still in `public/assets/maps/` and their layouts in the git history, so they can come back once the first map is good.
 
-Potential map mechanics:
+## More Maps (Planned)
+
+New maps should ask for different layouts and teams, not only have stronger enemies. They should avoid the fixed path and set tower spots of a conventional tower defense.
 
 | Map         | Unique Mechanics                                                |
 | ----------- | --------------------------------------------------------------- |
@@ -629,13 +602,11 @@ Potential map mechanics:
 | Water Route | Water channels, aquatic movement, bridges                       |
 | Ruins       | Ancient mechanisms, switches, movable barriers                  |
 
-Different maps should encourage different defensive layouts and Pokémon compositions.
-
 ## Persistent Construction Across Waves
 
-Because each run takes place on a **single chosen map**, all placed walls and persistent structures remain in place across every wave of the run (no multi-map carryover needed).
+A run stays on one map, so all walls and structures remain in place from wave to wave.
 
-## Map Modifiers
+## Map Modifiers (Planned)
 
 Roguelike modifiers can change familiar encounters:
 
@@ -657,46 +628,46 @@ Separate permanent progression from temporary run progression.
 
 Resets at the end of each run:
 
-- Pokémon upgrades.
-- Global artifacts.
-- Held items.
-- Run-specific bonuses.
-- Construction improvements.
-- Temporary recruited Pokémon.
-- Run-specific resources.
+- Recruits, evolutions, and specializations.
+- Relics, held items, and class upgrades.
+- Structures.
+- Pokédollars and AP.
 
 ## Permanent Progression
 
-Persists across runs:
+Persists across runs: unlocked Pokémon, shards, eggs, Potential, and achievements. It should mostly add options, not raw power.
 
-- Unlocking additional Pokémon (via Eggs and milestone captures).
-- Earning **Mastery Points** for specific Pokémon.
-- Unlocking **Shiny Pokémon** variants.
-- Unlocking new maps, difficulties, and modes.
-- Discovering new artifacts and held items.
-- Unlocking challenge modifiers.
-- Expanding available strategic options.
+### Shards and Unlocks
 
-### Egg System and Pokémon Unlocks
+- **Species shards** come from recruiting a Pokémon and from finishing runs with it. **Universal shards** work for any Pokémon.
+- Enough shards unlock a Pokémon for the draft or raise its Potential.
 
-- **Egg Hatching:** Clearing waves, bosses, and map modes rewards **Egg Vouchers**. Players spend vouchers on Eggs (tiered by rarity) that **hatch automatically after surviving a set number of waves** across runs.
-- **Milestone / Capture Unlocks:** Defeating specific bosses or completing map difficulties can also directly unlock new Pokémon for the permanent starter pool.
+### Eggs
 
-### Mastery Points
+- Eggs come in three tiers (Common, Rare, Master) and hatch into a Pokémon of a random rarity, a new one if possible. A duplicate becomes shards.
+- Winning, the first clear of each difficulty, and achievements pay eggs. Bad luck is capped: a repeat win pays a bonus egg after a few misses.
 
-Hatching duplicate Pokémon or using a species across runs grants **Mastery Points** for that Pokémon. Mastery Points unlock **modest, capped stat bonuses or small starting perks** (such as minor HP/Attack boosts or a starting utility bonus) rather than reducing starter draft costs, preserving the balance of the 10-point starter draft.
+### Potential (★0–★5)
 
-### Shiny Pokémon
+A small, capped edge: a few percent HP, attack, and speed, some extra money from kills, a head start on the Ult, and at ★5 the passive of its subclass. It never lowers draft costs, so the 10-point draft stays fair.
 
-Rare **Shiny** variants can be hatched from Eggs or encountered on rare occasions. Shinies display a distinct palette and subtle sparkle effect on the grid, and bringing Shiny Pokémon on the active team grants **team Luck** (slightly improving odds for rare upgrades, artifacts, and held items) rather than overwhelming raw combat power.
+### Losing Still Pays
 
-Permanent progression should primarily expand possibilities rather than provide overwhelming permanent combat power.
+A lost run pays shards by how far it got and fills an **egg bar** by the wave reached, so a new player hatches a new Pokémon every few losses. A loss always pays less than a win.
+
+### Achievements
+
+Milestones pay eggs. Five of them, one per build, ask for a win with at least 3 Pokémon specialized into that build.
+
+### Shiny Pokémon (Planned)
+
+Rare variants with their own palette and a subtle sparkle, and at most a little luck for the team instead of combat power.
 
 ---
 
 # 15. Challenge Modes
 
-After completing the main progression, players can unlock customizable challenge modifiers.
+Planned. After completing the main progression, players can unlock customizable challenge modifiers.
 
 Potential modifiers:
 
@@ -737,9 +708,9 @@ Instead of rigging 2D skeletons, use **pre-made directional pixel sprite sheets*
 
 ---
 
-# 17. Prototype Scope
+# 17. First Prototype (History)
 
-The initial prototype should validate whether open-map real-time tactical defense is fun.
+This was the scope of the first prototype, which had to show whether open-map real-time tactical defense is fun. The game has outgrown it; see section 19.
 
 ## Prototype Content
 
@@ -765,8 +736,8 @@ The initial prototype should validate whether open-map real-time tactical defens
 
 1. Does enemy pathfinding around square-grid walls create interesting defensive decisions?
 2. Can players understand and predict enemy routes?
-3. Does two-ring real-time repositioning (1 AP / 2 AP) feel responsive?
-4. Is the shared AP pool (10–12 AP, wave-end + kill-driven recovery) balanced without feeling too restrictive or too spammy?
+3. Does real-time repositioning feel responsive?
+4. Is the shared AP pool (wave-end + kill-driven recovery) balanced without feeling too restrictive or too spammy?
 5. Do wall construction, ruined-state repairs, and one-time consumables create meaningful trade-offs?
 6. Can enemies counter excessive fortification without feeling unfair?
 7. Is the Pokédollars economy restrictive in an enjoyable way?
@@ -784,25 +755,30 @@ The most important design objective is to make the interaction between Pokémon 
 
 ---
 
-# 19. Current Prototype Implementation Status
+# 19. What Is Playable Today
 
-This section tracks what is **currently playable in the repository** versus the broader long-term GDD above.
+## Implemented
 
-## Implemented Today
+- **Battlefield:** One map (`Viridian Outpost`), a `28×18` grid with a `2×2` Core (`src/data/maps.ts`). 2 spawn portals in act 1 and 3 after that; they hold for an act, and one changes sides when the next one starts.
+- **Pathfinding:** 8-directional A* for `ground`, `burrow` (under walls), and `fly` (over walls and water) enemies (`src/engine/pathfinding.ts`). Enemies break through walls when the way round costs more tiles than the walls are worth, and wall-breakers seek structures near their route. The preview and the simulation share `planGroundRoute`. Dashed previews during `PREP`, also while hovering with a wall. No building on the border or in front of portals.
+- **Roster:** 30 lines with 68 species (`src/data/roster.ts`), 9 of them unlocked from the start. 10-point draft, 6 active and 3 reserve Pokémon. 6 classes and 18 subclasses. The other Gen 1 species are dormant.
+- **Specializations:** 3 per line, same price, each changes a rule (`src/data/branches.ts`).
+- **Items:** 24 held items (up to 3 per Pokémon), 27 relics, and 18 class upgrades (`src/data/items.ts`, `src/data/classes.ts`).
+- **Builds:** Storm, Toxic, Fortress, Blink, and Battery. `tests/builds.test.ts` keeps at least 4 lines and 3 relics behind each.
+- **Range:** Every Pokémon reaches at least 2 tiles, because fighters lunge. ATK falls with range (×1.75 for melee, ×0.7 at 4 tiles), since reach multiplies how long a Pokémon has a target.
+- **Statuses and reactions:** Burn, Poison, Soaked, Chill, and Shock; Conduct, Combust, Steam, and Shatter (`src/engine/status.ts`). `src/engine/effects.ts` resolves the effects of kits, branches, relics, items, and upgrades, and `src/engine/sim/effectHooks.ts` puts them into play. `tests/sim/coverage.test.ts` checks that every one of them does something in a fight.
+- **Waves:** 15 hand-written waves in 3 acts (`src/data/waves.ts`), 4 difficulties that differ by multipliers only, and a final rush 45 seconds after the last spawn.
+- **Bosses:** Onix (wave 5), Gengar (10), and Mewtwo (15), each with its own mechanic (`src/engine/sim/bosses.ts`).
+- **Shop and rewards:** Shop in every `PREP`, restocked each wave, with paid rerolls. Three reward cards per wave, one always a relic or class upgrade.
+- **Structures (9):** `wood_wall` (`₽15`), `stone_wall` (`₽40`), `thorn_wall` (`₽35`), `flame_brazier` (`₽45`), `berry_bush` (`₽55`), `tempo_shrine` (`₽65`), `honey_trap` (`₽25`), `lightning_rod` (`₽50`), and `barrel` (`₽25`), 1.5× as strong in act 2 and 2× in act 3, with free moving in `PREP`, a `70%` sell refund scaled by remaining HP, ruined state, and repairs at `50%` of the cost.
+- **Combat and AP:** `8` AP at the start, `10` at most, `+4` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
+- **Help for new players:** First steps next to the first wave, a guide, a card for each new enemy, boss cards with the mechanic and its counter, and a notice when a portal opens or closes.
+- **Leaving a run:** Runs are not saved. Abandoning one asks first and pays the same as a defeat on that wave.
+- **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.
+- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets four kinds of bot play it. All but the idle one follow a build, so the report can compare the five (`--tag all`). `npm run balance -- --check` compares win rates with the targets.
 
-- **Battlefield & Maps:** `28×18` square grid (`32px` tiles, `896×576` logical canvas) across 4 maps (`Viridian Outpost`, `Cerulean Creek`, `Lavender Hollow`, `Victory Road`), each with a `2×2` central Pokémon Center core and randomized multi-side spawn portals (`north`, `south`, `west`, `east`) rolled each wave.
-- **Pathfinding & Live Previews:** 8-directional A* (`src/engine/pathfinding.ts`) supporting `ground`, `burrow` (wall-bypassing), and `fly` (wall- and water-bypassing) movement, nearest-wall fallback when all routes are sealed, 2-tile border + portal no-build buffers, and live dashed path previews during `PREP` (including speculative hover previews).
-- **Playable Roster (152 Species) & 10-Point Starter Draft:**
-  - `151` Gen 1 species (`src/data/gen1.ts`) plus `Lucario` (`src/data/pokemon.ts`), with `10`-point pre-game `DRAFT` (`Squirtle`, `Charmander`, and `Bulbasaur` unlocked by default at `3 pts`; remaining species unlocked via Eggs/Shards). Up to `6` active units and `3` reserve units (`MAX_RESERVE_UNITS = 3`).
-  - **Classes, Subclasses & Evolutions:** 6 Pokémon classes and 18 subclasses (`src/data/classes.ts`), evolution chains (`src/data/evolutions.ts`), and 3-option branching specializations (`branches` on `POKEMON_SPECIES`), purchased for Pokédollars during Prep.
-  - **Held Items & Artifacts:** `24` held items (`HELD_ITEM_CATALOG`, up to `3` slots per Pokémon) and `17` global artifacts (`ARTIFACT_CATALOG`) in `src/data/items.ts`.
-- **Enemy Roster & Waves (20–50 Waves by Difficulty):** `27` core `ENEMY_SPECIES` in `src/data/pokemon.ts` plus `151` `GEN1_ENEMIES` in `src/data/gen1.ts`, across 4 run difficulties (`Easy` 20 waves, `Normal` 30, `Hard` 40, `Expert` 50) in `src/data/waves.ts`, with boss waves every 10 waves and Merchant Shops every 5 waves.
-- **Structures (9) & Economy:** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free `PREP` relocation, `70%` sell refund, ruined state, proportional repair (`50%` base rate), and global artifact buffs (no per-structure upgrades).
-- **Real-Time Combat, Hazards & AP:** Shared AP pool (`8` start, `10` max, `+3` per wave, `+1` every `6` kills or `4` with `Temporal Gear`), flat `1 AP` combat movement (`0 AP` in `PREP`), manual & auto-cast ultimates, `1×`/`2×` speed toggle, entry hazards (`stealth_rock`, `spikes`, `toxic_spikes` in `src/engine/kits.ts`), and wave-scaling heal (`₽15` base) / revive (`₽35` base) costs.
-- **Meta-Progression:** Persistent `localStorage` save (`src/engine/save.ts`, `src/engine/progression.ts`) with species shards, universal shards, Egg drops & hatching (`common`, `rare`, `master`), Potential upgrades (`★0–★5`), and Achievements.
+## Planned
 
-## Not Yet Implemented (Planned in GDD)
-
-- Resource Collectors.
-- Multi-encounter stage transitions and map modifiers.
-- Shiny variants and post-clear Challenge Modes.
+- More maps and map modifiers.
+- Dormant lines, returning one at a time with their own branches.
+- Shiny variants and challenge modes.

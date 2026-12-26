@@ -43,20 +43,6 @@ describe('combat damage & effect math', () => {
     });
     expect(lucarioCrit.isCrit).toBe(true);
     expect(lucarioCrit.damage).toBe(70);
-
-    const branchCrit = computeBasicAttackDamage({
-      baseAtk: 40,
-      speciesId: '0025',
-      hitCount: 5,
-      branchSpecial: 'crit_boost',
-      heldItems: [],
-      targetHp: 100,
-      targetMaxHp: 100,
-      targetHasStatus: false,
-    });
-    expect(branchCrit.isCrit).toBe(true);
-    expect(branchCrit.damage).toBe(64);
-    expect(branchCrit.ultCharge).toBeCloseTo(16.5);
   });
 
   it('applies Gengar status bonus, bloodthirsty_edge execute, lifesteal, and chain damage', () => {
@@ -64,15 +50,14 @@ describe('combat damage & effect math', () => {
       baseAtk: 100,
       speciesId: '0094',
       hitCount: 1,
-      branchSpecial: 'lifesteal',
-      heldItems: ['bloodthirsty_edge', 'storm_conductor'],
+      heldItems: ['bloodthirsty_edge', 'storm_conductor', 'shell_bell'],
       targetHp: 40,
       targetMaxHp: 100,
       targetHasStatus: true,
     });
-    // 100 * 1.35 = 135; 135 * 1.25 = 168.75 -> 169; lifesteal 25% = 42; chain 25% = 42
+    // 100 * 1.35 = 135; 135 * 1.25 = 168.75 -> 169; lifesteal 12% = 20; chain 25% = 42
     expect(res.damage).toBe(169);
-    expect(res.lifestealHeal).toBe(42);
+    expect(res.lifestealHeal).toBe(20);
     expect(res.chainDamage).toBe(42);
   });
 
@@ -82,9 +67,8 @@ describe('combat damage & effect math', () => {
       unitDef: 40,
       unitSpeciesId: '0143',
       unitStationaryMs: 500,
-      unitHeldItems: ['guardian_charm'],
+      unitHeldItems: ['guardian_charm', 'rocky_helmet'],
       unitAdjacentToStructure: true,
-      unitBranchSpecial: 'thorns',
     });
     // 40 * (40 / 80) = 20 -> *0.75 = 15 -> *0.82 = 12.3 -> 12; thorns 25% = 3
     expect(res.damage).toBe(12);
@@ -104,41 +88,42 @@ describe('combat damage & effect math', () => {
     expect(res.reflectedThorns).toBe(0);
   });
 
-  it('applies Potential ★1-★4 stat, attack speed, kill gold, and starting ult bonuses', () => {
+  it('applies Potential ★1-★5 stat, kill gold, starting ult, and attack speed bonuses', () => {
     const baseHp = computeUnitMaxHp('0025', []);
     const baseAtk = computeUnitAtk('0025', []);
-    const baseInterval = computeUnitAttackIntervalMs('0025', []);
+    const baseInterval = computeUnitAttackIntervalMs('0025');
 
     expect(computeUnitMaxHp('0025', [], null, [], 1)).toBe(
-      Math.round(baseHp * 1.12),
+      Math.round(baseHp * 1.04),
     );
     expect(computeUnitAtk('0025', [], false, null, [], 1)).toBe(
-      Math.round(baseAtk * 1.12),
+      Math.round(baseAtk * 1.04),
     );
 
-    // ★2 adds +15% attack speed (interval * 1 / 1.15)
-    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 1)).toBe(
+    // ★2 adds +10% kill gold
+    expect(computeKillBounty(20, false, 1)).toBe(20);
+    expect(computeKillBounty(20, false, 2)).toBe(22);
+    expect(computeKillBounty(20, true, 2)).toBe(Math.round(20 * 1.35 * 1.1));
+
+    // ★4 adds +5% attack speed (interval * 1 / 1.05)
+    expect(computeUnitAttackIntervalMs('0025', null, [], [], 3)).toBe(
       baseInterval,
     );
-    expect(computeUnitAttackIntervalMs('0025', [], null, [], [], 2)).toBe(
-      Math.round(baseInterval / 1.15),
+    expect(computeUnitAttackIntervalMs('0025', null, [], [], 4)).toBe(
+      Math.round(baseInterval / 1.05),
     );
 
-    // ★3 adds +15% kill gold
-    expect(computeKillBounty(20, false, 2)).toBe(20);
-    expect(computeKillBounty(20, false, 3)).toBe(23);
-    expect(computeKillBounty(20, true, 3)).toBe(Math.round(20 * 1.35 * 1.15));
-
-    // ★4 starts combat with 40% ult
-    expect(computeStartingUlt(100, 3)).toBe(0);
-    expect(computeStartingUlt(100, 4)).toBe(40);
+    // ★3 starts waves with 25% ult, ★5 with 50%
+    expect(computeStartingUlt(100, 2)).toBe(0);
+    expect(computeStartingUlt(100, 3)).toBe(25);
+    expect(computeStartingUlt(100, 5)).toBe(50);
   });
 
   it('applies Potential ★5 subclass passives cleanly', () => {
     const bastion = POKEMON_SPECIES['0007'];
     const sniper = POKEMON_SPECIES['0025'];
 
-    // Bastion ★5: +5 DEF & +10% HP (on top of ★1 +12% HP)
+    // Bastion ★5: +5 DEF & +10% HP (on top of ★1 +4% HP)
     expect(computeUnitDef(bastion.id, null, [], [], 4, 'Bastion')).toBe(
       bastion.def,
     );
@@ -146,7 +131,7 @@ describe('combat damage & effect math', () => {
       bastion.def + 5,
     );
     expect(computeUnitMaxHp(bastion.id, [], null, [], 5, 'Bastion')).toBe(
-      Math.round(bastion.maxHp * 1.12 * 1.1),
+      Math.round(bastion.maxHp * 1.04 * 1.1),
     );
 
     // Sniper ★5: +1 range & +20% damage vs flying
@@ -175,7 +160,6 @@ describe('combat damage & effect math', () => {
       baseAtk: 50,
       speciesId: '0025',
       hitCount: 1,
-      branchSpecial: 'chain_hit',
       heldItems: [],
       targetHp: 100,
       targetMaxHp: 100,
@@ -601,8 +585,7 @@ describe('selectUnitTarget (BTD6-style targeting priority)', () => {
       baseAtk: 40,
       speciesId: '0448',
       hitCount: 0,
-      branchSpecial: 'crit_boost',
-      heldItems: [],
+      heldItems: ['scope_lens'],
       targetHp: 100,
       targetMaxHp: 100,
       targetHasStatus: false,
@@ -747,19 +730,6 @@ describe('Expanded Held Items Combat Effects', () => {
     expect(scope4.isCrit).toBe(true);
     expect(scope4.damage).toBe(165);
 
-    const scopeAndBranch20 = computeBasicAttackDamage({
-      baseAtk: 100,
-      speciesId: '0025',
-      hitCount: 20,
-      branchSpecial: 'crit_boost',
-      heldItems: ['scope_lens'],
-      targetHp: 500,
-      targetMaxHp: 500,
-      targetHasStatus: false,
-    });
-    expect(scopeAndBranch20.isCrit).toBe(true);
-    expect(scopeAndBranch20.damage).toBe(165);
-
     const shellBell = computeBasicAttackDamage({
       baseAtk: 100,
       speciesId: '0025',
@@ -783,18 +753,42 @@ describe('Expanded Held Items Combat Effects', () => {
     expect(lifeOrb.recoilPct).toBe(0.04);
   });
 
-  it('applies Wise Glasses ult charge, Kings Rock slow + ult charge, and Griseous Core 2-target chain + burn', () => {
-    const wise = computeBasicAttackDamage({
-      baseAtk: 100,
-      speciesId: '0001',
-      hitCount: 1,
-      heldItems: ['wise_glasses'],
-      targetHp: 500,
-      targetMaxHp: 500,
-      targetHasStatus: false,
-    });
-    expect(wise.ultCharge).toBeCloseTo(15 * 1.15);
+  it('adds items to what the kit already does', () => {
+    const attack = (speciesId: string, heldItems: string[]) =>
+      computeBasicAttackDamage({
+        baseAtk: 100,
+        speciesId,
+        hitCount: 1,
+        heldItems,
+        targetHp: 500,
+        targetMaxHp: 500,
+        targetHasStatus: false,
+      });
+    // Pikachu and Abra arc to one enemy already, Raichu to two.
+    expect(attack('0025', ['storm_conductor']).chainTargets).toBe(2);
+    expect(attack('0063', ['storm_conductor']).chainTargets).toBe(2);
+    expect(attack('0026', ['griseous_core']).chainTargets).toBe(4);
+    expect(
+      attack('0041', ['shell_bell']).lifestealHeal -
+        attack('0041', []).lifestealHeal,
+    ).toBe(12);
 
+    const thorns = (unitSpeciesId: string, unitHeldItems: string[]): number =>
+      computeEnemyAttackDamage({
+        enemyAtk: 400,
+        unitDef: 0,
+        unitSpeciesId,
+        unitStationaryMs: 0,
+        unitHeldItems,
+        unitAdjacentToStructure: false,
+      }).reflectedThorns;
+    // Metapod reflects 25% by itself.
+    expect(thorns('0011', [])).toBe(100);
+    expect(thorns('0011', ['rocky_helmet'])).toBe(200);
+    expect(thorns('0011', ['rocky_helmet', 'lustrous_aegis'])).toBe(300);
+  });
+
+  it('applies Kings Rock slow, and Griseous Core chain + burn on top of the chain of the kit', () => {
     const kings3 = computeBasicAttackDamage({
       baseAtk: 100,
       speciesId: '0001',
@@ -804,8 +798,6 @@ describe('Expanded Held Items Combat Effects', () => {
       targetMaxHp: 500,
       targetHasStatus: false,
     });
-    expect(kings3.ultCharge).toBeCloseTo(15 * 1.25);
-    expect(kings3.slowFactor).toBe(0.4);
     expect(kings3.slowDurationMs).toBe(1500);
 
     const griseous = computeBasicAttackDamage({
@@ -817,7 +809,7 @@ describe('Expanded Held Items Combat Effects', () => {
       targetMaxHp: 500,
       targetHasStatus: false,
     });
-    expect(griseous.chainTargets).toBe(2);
+    expect(griseous.chainTargets).toBe(3);
     expect(griseous.chainDamage).toBe(35);
     expect(griseous.inflictBurn).toBe(true);
   });
@@ -856,12 +848,11 @@ describe('Expanded Held Items Combat Effects', () => {
       targetHp: 500,
       targetMaxHp: 500,
       targetHasStatus: false,
-      weaknessPolicyActive: true,
       attackType: 'Electric',
       defenderTypes: ['Water'],
     });
-    // 100 * 1.2 (active) = 120; * 1.5 (SE) = 180; * 1.25 (WP SE) = 225
-    expect(weaknessSeSurge.damage).toBe(225);
+    // 100 * 1.5 (SE) = 150; * 1.25 (WP SE) = 187.5
+    expect(weaknessSeSurge.damage).toBe(188);
 
     const adamantStatus = computeBasicAttackDamage({
       baseAtk: 100,
@@ -919,30 +910,5 @@ describe('Expanded Held Items Combat Effects', () => {
       'Support',
     );
     expect(sootheHeal).toBe(Math.round(baseHeal * 1.15));
-
-    const baseChain = computeBasicAttackDamage({
-      baseAtk: 100,
-      speciesId: '0025',
-      hitCount: 1,
-      branchSpecial: 'chain_hit',
-      heldItems: [],
-      targetHp: 500,
-      targetMaxHp: 500,
-      targetHasStatus: false,
-    });
-    const loadedChain = computeBasicAttackDamage({
-      baseAtk: 100,
-      speciesId: '0025',
-      hitCount: 1,
-      branchSpecial: 'chain_hit',
-      heldItems: [],
-      targetHp: 500,
-      targetMaxHp: 500,
-      targetHasStatus: false,
-      artifacts: ['loaded_dice'],
-    });
-    expect(loadedChain.chainDamage).toBe(
-      Math.round(baseChain.chainDamage * 1.3),
-    );
   });
 });

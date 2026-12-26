@@ -1,16 +1,17 @@
+import type { BuildEffect } from './engine/effectTypes';
+import type { PortalSide } from './engine/pathfinding';
+
 export const GRID_COLS = 28;
 export const GRID_ROWS = 18;
 export const TILE_SIZE = 32;
 
 export type GamePhase =
   | 'HOME'
-  | 'MAP_SELECT'
   | 'DIFFICULTY_SELECT'
   | 'DRAFT'
   | 'PREP'
   | 'COMBAT'
   | 'REWARD'
-  | 'SHOP'
   | 'VICTORY'
   | 'DEFEAT';
 
@@ -69,12 +70,19 @@ export interface RunMetaReward {
   newAchievements: string[];
   firstClear: boolean;
   pityTriggered: boolean;
+  /** Points this run added towards the next guaranteed Common Egg. */
+  eggProgressGained?: number;
+  /** Points held after this run, out of `EGG_PROGRESS_PER_EGG`. */
+  eggProgress?: number;
 }
 
 export interface MinorUpgradeSpec {
   id: string;
+  tags?: readonly BuildTag[];
   title: string;
   desc: string;
+  /** The rule this upgrade adds. Resolved by `src/engine/effects.ts`. */
+  effects?: readonly BuildEffect[];
   targetClass: PokemonClass;
   targetSubclass?: PokemonSubclass;
   hpMult?: number;
@@ -109,16 +117,37 @@ export type StructureKind =
   | 'lightning_rod'
   | 'barrel';
 
+/** Stackable enemy statuses. Reactions between them live in `src/engine/status.ts`. */
+export type StatusKind = 'burn' | 'poison' | 'soaked' | 'chill' | 'shock';
+
+/** Build archetypes used to tag branches, relics, items and reward cards. */
+export type BuildTag = 'storm' | 'toxic' | 'fortress' | 'blink' | 'battery';
+
+export type RunAct = 1 | 2 | 3;
+export type BossId = 'onix_tunneler' | 'gengar_curse' | 'mewtwo_barrier';
+
+export interface BossSpec {
+  id: BossId;
+  speciesId: string;
+  name: string;
+  mechanicName: string;
+  mechanicDesc: string;
+  counterplay: string;
+}
+
 export interface PokemonBranch {
   id: string;
   name: string;
   desc: string;
+  tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   atkMult?: number;
   hpMult?: number;
   defBonus?: number;
   rangeBonus?: number;
   attackIntervalMult?: number;
   ultMult?: number;
+  /** Only on species without a kit yet; nothing reads it. */
   special?:
     | 'burn_spread'
     | 'chain_hit'
@@ -130,6 +159,8 @@ export interface PokemonBranch {
 
 export interface HeldItemSpec {
   id: string;
+  tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   name: string;
   rarity?: PokemonRarity;
   spriteSlug?: string;
@@ -166,6 +197,8 @@ export interface HeldItemSpec {
 
 export interface ArtifactSpec {
   id: string;
+  tags?: readonly BuildTag[];
+  effects?: readonly BuildEffect[];
   name: string;
   rarity: PokemonRarity;
   spriteSlug: string;
@@ -285,6 +318,7 @@ export interface ActiveUnit {
 
 export interface RewardOption {
   id: string;
+  tags?: readonly BuildTag[];
   kind: 'upgrade' | 'artifact' | 'recruit' | 'evolve' | 'item';
   rarity?: PokemonRarity;
   title: string;
@@ -294,6 +328,18 @@ export interface RewardOption {
   unitUid?: string;
   targetClass?: PokemonClass;
   itemId?: string;
+}
+
+/** A benched Pokémon. It comes back in the condition it left the board in. */
+export interface ReserveMember {
+  uid: string;
+  speciesId: string;
+  branchId: string | null;
+  /** HP left, from 0 to 1. */
+  hpRatio: number;
+  fainted: boolean;
+  /** Ult charge; undefined for a Pokémon that has never been deployed. */
+  ult?: number;
 }
 
 export interface GameSnapshot {
@@ -309,6 +355,8 @@ export interface GameSnapshot {
   kills: number;
   speedMult: 1 | 2;
   paused: boolean;
+  /** Combat runs slowly while the player gives an order. */
+  slowMo: boolean;
   muted: boolean;
   screenShakeEnabled: boolean;
   selectedTool: StructureKind | null;
@@ -317,7 +365,7 @@ export interface GameSnapshot {
   selectedStructureUid: string | null;
   aimingUltUnitUid: string | null;
   activeUnits: ActiveUnit[];
-  reserveIds: string[];
+  reserve: ReserveMember[];
   draftIds: string[];
   unlockedIds: string[];
   selectedMapId: string;
@@ -326,18 +374,31 @@ export interface GameSnapshot {
   heldItemInventory: string[];
   shopOfferItemIds: string[];
   shopPurchasedItemIds: string[];
+  /** Cost of the next shop reroll. The shop is open during every PREP phase. */
+  shopRerollCost?: number;
+  /** Meta rewards granted by the run that just ended (VICTORY or DEFEAT). */
+  lastRunReward?: RunMetaReward | null;
+  /** Enemies of the running wave that have not spawned yet, by species. */
+  pendingSpawns?: Array<{ speciesId: string; count: number }>;
+  /** Where enemies come in; `closing` ones are gone after this wave. */
+  portals: Array<{ id: string; side: PortalSide; closing: boolean }>;
   structures: GridStructure[];
   artifacts: string[];
   upgrades: string[];
   rewardChoices: RewardOption[];
   rewardRerollsUsed: number;
   statusMessage: string;
+  /** Grows with every status message, so a repeated one can be told apart. */
+  statusSeq?: number;
   pokemonProgress: Record<string, PokemonProgress>;
   universalShards: number;
   eggs: Record<EggTier, number>;
   pityWins: number;
   achievements: string[];
   clearedMaps: string[];
+  clearedDifficulties?: RunDifficulty[];
+  /** Points towards the next guaranteed Common Egg, out of `EGG_PROGRESS_PER_EGG`. */
+  eggProgress?: number;
 }
 
 export interface ContextInspectTarget {

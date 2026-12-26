@@ -1,13 +1,237 @@
 import type { RunDifficulty } from '../types';
-import { MAP_BY_ID, type MapWaveTheme } from './maps';
-import {
-  ENEMY_SPECIES,
-  WAVE_DEFINITIONS,
-  type WaveDefinition,
-  type WaveSpawnGroup,
-} from './pokemon';
+import type { WaveDefinition, WaveSpawnGroup } from './pokemon';
 
 export type { WaveDefinition, WaveSpawnGroup };
+
+function group(
+  speciesId: string,
+  count: number,
+  intervalMs: number,
+  delayMs = 0,
+): WaveSpawnGroup {
+  return { speciesId, count, side: 'both', intervalMs, delayMs };
+}
+
+function boss(speciesId: string, delayMs: number): WaveSpawnGroup {
+  return { ...group(speciesId, 1, 1500, delayMs), isBoss: true };
+}
+
+/**
+ * The run: 15 waves in 3 acts of 5, each built around one idea. New threats
+ * arrive as a lone warning before the wave that tests them (Magnemite in 3
+ * before the flock in 6, Crobat in 12 before 14). `hpMult` keeps total wave HP
+ * climbing; see the curve rule in `tests/waves.test.ts`.
+ */
+export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
+  // Act 1: learn the board.
+  {
+    wave: 1,
+    act: 1,
+    hpMult: 0.92,
+    title: 'Wave 1: First Footprints',
+    desc: 'Quick Rattata outrun slow Caterpie. Cover both portals and see where they walk.',
+    spawns: [group('0019', 6, 1300), group('0010', 5, 1500, 2500)],
+  },
+  {
+    wave: 2,
+    act: 1,
+    hpMult: 1.31,
+    title: 'Wave 2: Wall Breakers',
+    desc: 'Geodude and Machop tear through structures. Keep walls inside your attack range.',
+    spawns: [group('0074', 3, 3000), group('0066', 3, 2600, 1500)],
+  },
+  {
+    wave: 3,
+    act: 1,
+    hpMult: 1.75,
+    title: 'Wave 3: First Spark',
+    desc: 'Poison packs hold the ground while one Magnemite shoots from 3 tiles away. More will follow.',
+    spawns: [
+      group('0043', 6, 1400),
+      group('0023', 6, 1500, 1500),
+      group('0081', 1, 1500, 8000),
+    ],
+  },
+  {
+    wave: 4,
+    act: 1,
+    hpMult: 1.93,
+    title: 'Wave 4: Under the Wall',
+    desc: 'Diglett and Sandshrew tunnel below barricades while Poliwag rush above them.',
+    spawns: [
+      group('0060', 6, 1300),
+      group('0050', 6, 1700, 1500),
+      group('0027', 3, 2800, 3000),
+    ],
+  },
+  {
+    wave: 5,
+    act: 1,
+    bossId: 'onix_tunneler',
+    hpMult: 1.77,
+    title: 'Wave 5: Onix, the Tunneler',
+    desc: 'Onix undermines your walls, then rests exposed. Diglett and Geodude open the way.',
+    spawns: [
+      group('0050', 4, 2000),
+      group('0074', 2, 3500, 1500),
+      boss('0095', 5000),
+    ],
+  },
+
+  // Act 2: answer specific threats.
+  {
+    wave: 6,
+    act: 2,
+    hpMult: 2.58,
+    title: 'Wave 6: The Flock',
+    desc: 'Everything flies. Walls do nothing, and three Magnemite pick off anyone standing still.',
+    spawns: [
+      group('0041', 6, 1300),
+      group('0021', 6, 1400, 1200),
+      group('0017', 3, 2600, 3000),
+      group('0081', 3, 3000, 5000),
+    ],
+  },
+  {
+    wave: 7,
+    act: 2,
+    hpMult: 3.13,
+    title: 'Wave 7: Heavy Shells',
+    desc: 'Slow, tough and hard on walls. A long route buys the time to grind them down.',
+    spawns: [
+      group('0011', 5, 1600),
+      group('0111', 2, 4500, 1500),
+      group('0075', 2, 5000, 4000),
+    ],
+  },
+  {
+    wave: 8,
+    act: 2,
+    hpMult: 3.54,
+    title: 'Wave 8: The Swarm',
+    desc: 'Dozens of small bugs and Voltorb arrive packed together. Area damage and reactions shine.',
+    spawns: [
+      group('0013', 14, 650),
+      group('0046', 8, 1100, 1500),
+      group('0100', 5, 1500, 4500),
+    ],
+  },
+  {
+    wave: 9,
+    act: 2,
+    hpMult: 3.22,
+    title: 'Wave 9: Lights in the Fog',
+    desc: 'Gastly and Magnemite fire over a Cubone screen while Haunter dive in. Spend AP to stay out of reach.',
+    spawns: [
+      group('0104', 5, 1800),
+      group('0092', 8, 1600, 1500),
+      group('0093', 4, 2600, 4000),
+      group('0081', 4, 2800, 6000),
+    ],
+  },
+  {
+    wave: 10,
+    act: 2,
+    bossId: 'gengar_curse',
+    hpMult: 2.76,
+    title: 'Wave 10: Gengar, the Curse',
+    desc: 'Gengar curses your strongest Pokémon until it moves. Save AP for it.',
+    spawns: [
+      group('0024', 2, 4000),
+      group('0042', 3, 2800, 1500),
+      group('0092', 4, 2400, 3000),
+      boss('0094', 6000),
+    ],
+  },
+
+  // Act 3: test the finished build.
+  {
+    wave: 11,
+    act: 3,
+    hpMult: 3.45,
+    title: 'Wave 11: Wildfire Dash',
+    desc: 'Fire runners sprint for the Core. Slow them or stop them early; Water attacks hit hardest.',
+    spawns: [
+      group('0077', 8, 1200),
+      group('0058', 6, 1500, 1500),
+      group('0078', 3, 2800, 4000),
+      group('0126', 1, 1500, 7000),
+    ],
+  },
+  {
+    wave: 12,
+    act: 3,
+    hpMult: 3.08,
+    title: 'Wave 12: Flood and Tunnel',
+    desc: 'Water runners above, Dugtrio below, and one Crobat that ignores your team and dives at the Core.',
+    spawns: [
+      group('0061', 5, 1700),
+      group('0051', 5, 2000, 1500),
+      group('0028', 2, 4500, 3500),
+      group('0055', 2, 4500, 5000),
+      group('0169', 1, 1500, 9000),
+    ],
+  },
+  {
+    wave: 13,
+    act: 3,
+    hpMult: 2.71,
+    title: 'Wave 13: Iron Column',
+    desc: 'Rhydon, Graveler and Machoke break the front while Magneton shell it from 4 tiles.',
+    spawns: [
+      group('0067', 4, 2400),
+      group('0075', 3, 3500, 1500),
+      group('0082', 3, 3000, 4000),
+      group('0112', 1, 1500, 6000),
+    ],
+  },
+  {
+    wave: 14,
+    act: 3,
+    hpMult: 2.67,
+    title: 'Wave 14: Everything at Once',
+    desc: 'Runners, tunnelers, casters and Crobat divers in one push. No single answer covers it.',
+    spawns: [
+      group('0020', 6, 1500),
+      group('0064', 4, 2400, 1500),
+      group('0051', 3, 3000, 2500),
+      group('0093', 3, 3000, 4000),
+      group('0059', 2, 5000, 5000),
+      group('0169', 2, 4500, 7000),
+    ],
+  },
+  {
+    wave: 15,
+    act: 3,
+    bossId: 'mewtwo_barrier',
+    hpMult: 2.44,
+    title: 'Wave 15: Mewtwo, the Final Trial',
+    desc: 'Break the barrier with reactions, and keep someone back for when Mewtwo changes sides.',
+    spawns: [
+      group('0064', 4, 2600),
+      group('0121', 2, 4500, 2000),
+      group('0082', 2, 5000, 4000),
+      group('0148', 1, 1500, 6000),
+      boss('0150', 8000),
+    ],
+  },
+];
+
+export const RUN_WAVE_COUNT = WAVE_DEFINITIONS.length;
+
+const WAVES_PER_ACT = 5;
+const ACT_COUNT = Math.ceil(RUN_WAVE_COUNT / WAVES_PER_ACT);
+
+/** 0 for waves 1-5, 1 for 6-10, 2 from there. */
+export function getActIndex(wave: number): number {
+  const act = Math.floor((Math.max(1, wave) - 1) / WAVES_PER_ACT);
+  return Math.min(act, ACT_COUNT - 1);
+}
+
+/** Whether an act starts with this wave, not counting the first. */
+export function isNewAct(wave: number): boolean {
+  return wave > 1 && getActIndex(wave) !== getActIndex(wave - 1);
+}
 
 export interface RunDifficultySpec {
   id: RunDifficulty;
@@ -17,69 +241,69 @@ export interface RunDifficultySpec {
   maxWaves: number;
   coreMaxHp: number;
   startingGold: number;
+  /** Scales kill bounties and wave-clear gold. */
   bountyMult: number;
   enemyHpMult: number;
   enemyAtkMult: number;
   enemySpeedMult: number;
 }
 
-/**
- * Run difficulty presets scaled to tactical grid TD pacing (Easy 20, Normal 30,
- * Hard 40, Expert 50) with boss waves every 10 waves and shops every 5 waves.
- */
+/** Every difficulty plays the same 15 waves; only these numbers change. */
 export const RUN_DIFFICULTIES: readonly RunDifficultySpec[] = [
   {
     id: 'easy',
     name: 'Easy',
     badge: 'Beginner Friendly',
-    subtitle: '20-wave run (2 boss waves) with extra Core HP and higher gold.',
-    maxWaves: 20,
+    subtitle:
+      'Softer enemies and a sturdy Core. Learn the waves and the bosses.',
+    maxWaves: RUN_WAVE_COUNT,
     coreMaxHp: 1200,
-    startingGold: 170,
-    bountyMult: 1.15,
-    enemyHpMult: 0.85,
-    enemyAtkMult: 0.85,
-    enemySpeedMult: 0.95,
+    startingGold: 180,
+    bountyMult: 1.05,
+    enemyHpMult: 0.82,
+    enemyAtkMult: 0.9,
+    enemySpeedMult: 0.97,
   },
   {
     id: 'normal',
     name: 'Normal',
     badge: 'Standard',
-    subtitle: '30-wave Bastion defense (3 boss waves) with baseline stats.',
-    maxWaves: 30,
+    subtitle: 'The intended challenge. The starting roster can win it.',
+    maxWaves: RUN_WAVE_COUNT,
     coreMaxHp: 1000,
-    startingGold: 140,
-    bountyMult: 1.0,
-    enemyHpMult: 1.0,
-    enemyAtkMult: 1.0,
-    enemySpeedMult: 1.0,
+    startingGold: 160,
+    bountyMult: 1,
+    enemyHpMult: 1,
+    enemyAtkMult: 1,
+    enemySpeedMult: 1,
   },
   {
     id: 'hard',
     name: 'Hard',
     badge: 'Challenging',
-    subtitle: '40-wave siege (4 boss waves) with tougher foes & tighter gold.',
-    maxWaves: 40,
-    coreMaxHp: 750,
-    startingGold: 120,
-    bountyMult: 0.85,
-    enemyHpMult: 1.25,
-    enemyAtkMult: 1.2,
-    enemySpeedMult: 1.08,
+    subtitle:
+      'Tougher enemies and tighter gold. Bring a build that works together.',
+    maxWaves: RUN_WAVE_COUNT,
+    coreMaxHp: 900,
+    startingGold: 150,
+    bountyMult: 0.95,
+    enemyHpMult: 1.22,
+    enemyAtkMult: 1.1,
+    enemySpeedMult: 1.03,
   },
   {
     id: 'expert',
     name: 'Expert',
     badge: 'Impoppable',
     subtitle:
-      '50-wave gauntlet (5 boss waves): half Core HP, scarce gold, elite speed.',
-    maxWaves: 50,
-    coreMaxHp: 500,
-    startingGold: 100,
-    bountyMult: 0.75,
-    enemyHpMult: 1.5,
-    enemyAtkMult: 1.4,
-    enemySpeedMult: 1.15,
+      'For a grown collection and a sharp build. Mistakes reach the Core.',
+    maxWaves: RUN_WAVE_COUNT,
+    coreMaxHp: 800,
+    startingGold: 140,
+    bountyMult: 0.9,
+    enemyHpMult: 1.36,
+    enemyAtkMult: 1.2,
+    enemySpeedMult: 1.06,
   },
 ];
 
@@ -89,169 +313,11 @@ export const RUN_DIFFICULTY_BY_ID: Record<RunDifficulty, RunDifficultySpec> =
     RunDifficultySpec
   >;
 
-const DEFAULT_THEME: MapWaveTheme = {
-  label: 'Balanced Frontier',
-  early: ['0019', '0074', '0050', '0041'],
-  mid: ['0020', '0081', '0092', '0042', '0051'],
-  late: ['0075', '0082', '0169', '0051'],
-  boss: ['0076', '0169', '0082'],
-};
-
-function buildThemedWave(
-  waveNum: number,
-  maxWaves: number,
-  theme: MapWaveTheme,
-): WaveDefinition {
-  const progress = waveNum / Math.max(1, maxWaves);
-  const isBossWave = waveNum % 10 === 0 || waveNum === maxWaves;
-  const intervalBase = Math.max(600, 1450 - waveNum * 18);
-
-  const chosenIds: string[] = [];
-  const isAllowedAtWave = (id: string): boolean => {
-    const mt = ENEMY_SPECIES[id]?.movementType;
-    if (!mt) return false;
-    if (waveNum <= 3) return mt === 'ground';
-    if (waveNum <= 7) return mt !== 'fly';
-    return true;
-  };
-  const pushUnique = (id: string) => {
-    if (!chosenIds.includes(id) && isAllowedAtWave(id)) {
-      chosenIds.push(id);
-    }
-  };
-
-  if (isBossWave) {
-    for (const b of theme.boss) pushUnique(b);
-    pushUnique(theme.late[waveNum % theme.late.length]);
-    pushUnique(theme.mid[waveNum % theme.mid.length]);
-  } else if (waveNum <= 3) {
-    for (const id of theme.early) pushUnique(id);
-    if (chosenIds.length === 0) {
-      pushUnique('0019');
-      pushUnique('0074');
-    }
-  } else if (waveNum <= 7) {
-    for (const id of theme.early) pushUnique(id);
-    pushUnique(theme.mid[waveNum % theme.mid.length]);
-    if (waveNum >= 6) {
-      pushUnique(theme.late[waveNum % theme.late.length]);
-    }
-    if (chosenIds.length === 0) {
-      pushUnique('0020');
-      pushUnique('0051');
-    }
-  } else if (progress <= 0.25) {
-    pushUnique(theme.early[waveNum % theme.early.length]);
-    pushUnique(theme.early[(waveNum + 1) % theme.early.length]);
-    pushUnique(theme.early[(waveNum + 2) % theme.early.length]);
-  } else if (progress <= 0.6) {
-    pushUnique(theme.mid[waveNum % theme.mid.length]);
-    pushUnique(theme.early[waveNum % theme.early.length]);
-    pushUnique(theme.mid[(waveNum + 2) % theme.mid.length]);
-    if (waveNum % 5 === 0) {
-      pushUnique(theme.late[waveNum % theme.late.length]);
-    }
-  } else {
-    pushUnique(theme.late[waveNum % theme.late.length]);
-    pushUnique(theme.mid[waveNum % theme.mid.length]);
-    pushUnique(theme.late[(waveNum + 1) % theme.late.length]);
-    if (progress > 0.8) {
-      pushUnique(theme.boss[waveNum % theme.boss.length]);
-    }
-  }
-
-  const spawns: WaveSpawnGroup[] = chosenIds.map((speciesId, idx) => {
-    const isBossSpecies = theme.boss.includes(speciesId);
-    const baseCount = isBossSpecies
-      ? Math.max(2, Math.floor(1 + waveNum * 0.16))
-      : Math.max(3, Math.floor(4 + waveNum * 0.45) - idx * 2);
-    return {
-      speciesId,
-      count: Math.max(2, baseCount),
-      side: 'both',
-      intervalMs: isBossSpecies
-        ? Math.max(1400, intervalBase + 900)
-        : Math.max(650, intervalBase + idx * 220),
-      delayMs: idx * 900,
-    };
-  });
-
-  const bossIdx = Math.max(0, Math.floor(waveNum / 10) - 1) % theme.boss.length;
-  const flagshipBossId = theme.boss[bossIdx];
-  if (isBossWave && flagshipBossId && ENEMY_SPECIES[flagshipBossId]) {
-    spawns.unshift({
-      speciesId: flagshipBossId,
-      count: 1,
-      side: 'both',
-      intervalMs: 1500,
-      delayMs: 1500,
-      isBoss: true,
-    });
-  }
-
-  const leadName = ENEMY_SPECIES[chosenIds[0]]?.name ?? 'Frontier';
-  const title =
-    waveNum === maxWaves
-      ? `Wave ${waveNum}: ${theme.label} Finale`
-      : isBossWave
-        ? `Wave ${waveNum}: ${leadName} Siege`
-        : `Wave ${waveNum}: ${leadName} Assault`;
-  const names = chosenIds.map((id) => ENEMY_SPECIES[id]?.name ?? id).join(', ');
-
-  return {
-    wave: waveNum,
-    title,
-    desc: `${theme.label} wave featuring ${names}.`,
-    spawns,
-  };
-}
-
 /**
- * Optional per-map wave overrides so future maps can customize specific
- * difficulties while falling back to their `waveTheme` progression.
+ * Waves for a run. There is one map and difficulties only change multipliers,
+ * so every combination currently shares `WAVE_DEFINITIONS`.
  */
-export const MAP_WAVE_OVERRIDES: Partial<
-  Record<string, Partial<Record<RunDifficulty, WaveDefinition[]>>>
-> = {};
-
-export function getWavesForRun(
+export const getWavesForRun: (
   mapId: string,
   difficulty: RunDifficulty,
-): WaveDefinition[] {
-  const override = MAP_WAVE_OVERRIDES[mapId]?.[difficulty];
-  if (override && override.length > 0) {
-    return override;
-  }
-
-  const maxWaves = RUN_DIFFICULTY_BY_ID[difficulty].maxWaves;
-  const theme = MAP_BY_ID[mapId]?.waveTheme ?? DEFAULT_THEME;
-  const waves: WaveDefinition[] = [];
-
-  for (let w = 1; w <= maxWaves; w++) {
-    if (mapId === 'viridian_outpost' && w <= WAVE_DEFINITIONS.length) {
-      const base = WAVE_DEFINITIONS[w - 1];
-      if (w === 10) {
-        waves.push({
-          ...base,
-          spawns: [
-            {
-              speciesId: '0076',
-              count: 1,
-              side: 'both',
-              intervalMs: 1500,
-              delayMs: 1500,
-              isBoss: true,
-            },
-            ...base.spawns,
-          ],
-        });
-      } else {
-        waves.push(base);
-      }
-    } else {
-      waves.push(buildThemedWave(w, maxWaves, theme));
-    }
-  }
-
-  return waves;
-}
+) => WaveDefinition[] = () => [...WAVE_DEFINITIONS];

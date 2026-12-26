@@ -1,10 +1,13 @@
+import { getActiveSpeciesFields } from './activeKits';
 import { GEN1_ENEMIES, GEN1_POKEMON } from './gen1';
 import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from './items';
 import {
+  BossId,
   EnemySpecies,
   HeldItemSpec,
   PokemonSpecies,
   RewardOption,
+  RunAct,
   StructureKind,
   StructureSpec,
 } from '../types';
@@ -20,16 +23,77 @@ export interface WaveSpawnGroup {
 
 export interface WaveDefinition {
   wave: number;
+  act?: RunAct;
+  bossId?: BossId;
+  /** Per-wave enemy HP multiplier, applied on top of the difficulty multiplier. */
+  hpMult?: number;
   title: string;
   desc: string;
   spawns: WaveSpawnGroup[];
 }
 
-export const INITIAL_ACTIVE_IDS: string[] = ['0007', '0004', '0001'];
+/** Recommended first team: exactly 10 draft points, five units, storm-flavoured. */
+export const INITIAL_ACTIVE_IDS: string[] = [
+  '0007', // Squirtle
+  '0025', // Pikachu
+  '0074', // Geodude
+  '0001', // Bulbasaur
+  '0016', // Pidgey
+];
 export const INITIAL_RESERVE_IDS: string[] = [];
-export const STARTER_UNLOCKED_IDS: string[] = ['0007', '0004', '0001'];
+/** Unlocked on every save. Together they can start every build archetype. */
+export const STARTER_UNLOCKED_IDS: string[] = [
+  '0001', // Bulbasaur
+  '0004', // Charmander
+  '0007', // Squirtle
+  '0016', // Pidgey
+  '0025', // Pikachu
+  '0035', // Clefairy
+  '0063', // Abra
+  '0074', // Geodude
+  '0092', // Gastly
+];
 
-export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
+/**
+ * Draft costs and rarities tuned for the 10-point draft, applied over the
+ * species data. Base forms cost 1-3 (heavyweights 4) and evolving always costs
+ * more than the form before it.
+ */
+const ROSTER_TUNING: Record<
+  string,
+  Partial<Pick<PokemonSpecies, 'atk' | 'draftCost' | 'rarity'>>
+> = {
+  '0001': { draftCost: 2 }, // Bulbasaur
+  '0002': { draftCost: 3 }, // Ivysaur
+  '0007': { draftCost: 2 }, // Squirtle
+  '0008': { draftCost: 3 }, // Wartortle
+  '0010': { atk: 14 }, // Caterpie
+  '0011': { atk: 14, draftCost: 2 }, // Metapod
+  '0012': { atk: 22, draftCost: 3 }, // Butterfree
+  '0063': { draftCost: 2 }, // Abra
+  '0066': { draftCost: 2 }, // Machop
+  '0092': { draftCost: 2 }, // Gastly
+  '0093': { draftCost: 3 }, // Haunter
+  '0113': { draftCost: 3 }, // Chansey
+  '0131': { draftCost: 4 }, // Lapras
+  '0448': { rarity: 'Rare' }, // Lucario
+};
+
+/**
+ * ATK by range, over the species data. Every tile of range multiplies how much
+ * of a route a Pokémon covers, so reach costs power.
+ */
+const RANGE_ATK_MULT: Record<number, number> = {
+  1: 1.75,
+  2: 1.45,
+  3: 1,
+  4: 0.7,
+};
+
+/** Melee attacks lunge: a fighter that only hits its neighbours stands idle. */
+const MIN_RANGE = 2;
+
+const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
   ...GEN1_POKEMON,
   '0448': {
     id: '0448',
@@ -45,40 +109,31 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     moveRange: 3,
     ultMax: 100,
     ultAutoDefault: true,
-    passiveDesc: 'Every 4th attack is a guaranteed critical strike.',
     basicDesc: 'Delivers a focused melee Aura Strike.',
     ultName: 'Aura Storm',
-    ultDesc: 'Unleashes a high-damage AoE aura slash.',
     basicVfx: 'melee/dagger-slash',
     impactVfx: 'explosions/small-explosion',
     ultVfx: 'melee/sword-combo',
     isMelee: true,
-    branches: [
-      {
-        id: 'lucario_mega',
-        name: 'Mega Aura',
-        desc: '+30% ATK, +30% Ult damage, +20% crit chance.',
-        atkMult: 1.3,
-        ultMult: 1.3,
-        special: 'crit_boost',
-      },
-      {
-        id: 'lucario_sphere',
-        name: 'Aura Sphere',
-        desc: '+1 Range and attacks chain 40% damage.',
-        rangeBonus: 1,
-        special: 'chain_hit',
-      },
-      {
-        id: 'lucario_steel',
-        name: 'Bullet Punch',
-        desc: '+25% Attack Speed and +15% Max HP.',
-        attackIntervalMult: 0.8,
-        hpMult: 1.15,
-      },
-    ],
+    ...getActiveSpeciesFields('0448'),
   },
 };
+
+export const POKEMON_SPECIES: Record<string, PokemonSpecies> =
+  Object.fromEntries(
+    Object.entries(BASE_POKEMON_SPECIES).map(([id, base]) => {
+      const sp = { ...base, ...ROSTER_TUNING[id] };
+      return [
+        id,
+        {
+          ...sp,
+          range: Math.max(MIN_RANGE, sp.range),
+          atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
+          unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
+        },
+      ];
+    }),
+  );
 
 export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0019': {
@@ -262,7 +317,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   },
   '0023': GEN1_ENEMIES['0023'],
   '0024': GEN1_ENEMIES['0024'],
-  '0066': GEN1_ENEMIES['0066'],
+  '0066': { ...GEN1_ENEMIES['0066'], wallDmgMult: 2 },
   '0068': GEN1_ENEMIES['0068'],
   '0111': GEN1_ENEMIES['0111'],
   '0112': GEN1_ENEMIES['0112'],
@@ -272,8 +327,39 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0123': GEN1_ENEMIES['0123'],
   '0142': GEN1_ENEMIES['0142'],
   '0093': GEN1_ENEMIES['0093'],
-  '0094': GEN1_ENEMIES['0094'],
+  // Only fought as bosses, so their base stats are set for those fights.
+  '0094': { ...GEN1_ENEMIES['0094'], maxHp: 560, speed: 1.7 },
   '0109': GEN1_ENEMIES['0109'],
+  '0010': GEN1_ENEMIES['0010'],
+  '0011': GEN1_ENEMIES['0011'],
+  '0013': GEN1_ENEMIES['0013'],
+  '0017': GEN1_ENEMIES['0017'],
+  '0027': GEN1_ENEMIES['0027'],
+  '0028': GEN1_ENEMIES['0028'],
+  '0043': GEN1_ENEMIES['0043'],
+  '0046': GEN1_ENEMIES['0046'],
+  '0055': GEN1_ENEMIES['0055'],
+  '0058': GEN1_ENEMIES['0058'],
+  '0059': GEN1_ENEMIES['0059'],
+  '0060': GEN1_ENEMIES['0060'],
+  '0061': GEN1_ENEMIES['0061'],
+  '0064': GEN1_ENEMIES['0064'],
+  '0067': GEN1_ENEMIES['0067'],
+  '0077': GEN1_ENEMIES['0077'],
+  '0078': GEN1_ENEMIES['0078'],
+  '0100': GEN1_ENEMIES['0100'],
+  '0104': GEN1_ENEMIES['0104'],
+  '0121': GEN1_ENEMIES['0121'],
+  '0126': GEN1_ENEMIES['0126'],
+  '0148': GEN1_ENEMIES['0148'],
+  '0150': {
+    ...GEN1_ENEMIES['0150'],
+    maxHp: 1000,
+    atk: 32,
+    speed: 1.4,
+    movementType: 'ground',
+    wallDmgMult: 3,
+  },
 };
 
 export const HELD_ITEMS: Record<string, HeldItemSpec> = HELD_ITEM_CATALOG;
@@ -282,7 +368,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   wood_wall: {
     kind: 'wood_wall',
     name: 'Wooden Barricade',
-    cost: 20,
+    cost: 15,
     maxHp: 120,
     blocksGround: true,
     consumable: false,
@@ -291,7 +377,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   stone_wall: {
     kind: 'stone_wall',
     name: 'Stone Wall',
-    cost: 50,
+    cost: 40,
     maxHp: 300,
     blocksGround: true,
     consumable: false,
@@ -300,16 +386,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   thorn_wall: {
     kind: 'thorn_wall',
     name: 'Thorn Barricade',
-    cost: 40,
+    cost: 35,
     maxHp: 180,
     blocksGround: true,
     consumable: false,
-    desc: 'Reflects 50% of incoming melee/wall-breaker damage back to attackers.',
+    desc: 'Deals 50% of every hit it takes back to the attacker.',
   },
   flame_brazier: {
     kind: 'flame_brazier',
     name: 'Flame Brazier',
-    cost: 55,
+    cost: 45,
     maxHp: 140,
     blocksGround: true,
     consumable: false,
@@ -318,7 +404,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   berry_bush: {
     kind: 'berry_bush',
     name: 'Berry Bush',
-    cost: 70,
+    cost: 55,
     maxHp: 150,
     blocksGround: false,
     consumable: false,
@@ -327,7 +413,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   tempo_shrine: {
     kind: 'tempo_shrine',
     name: 'Tempo Shrine',
-    cost: 80,
+    cost: 65,
     maxHp: 120,
     blocksGround: false,
     consumable: false,
@@ -336,7 +422,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   honey_trap: {
     kind: 'honey_trap',
     name: 'Honey Trap',
-    cost: 35,
+    cost: 25,
     maxHp: 80,
     blocksGround: false,
     consumable: false,
@@ -345,16 +431,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   lightning_rod: {
     kind: 'lightning_rod',
     name: 'Lightning Rod',
-    cost: 65,
+    cost: 50,
     maxHp: 160,
     blocksGround: false,
     consumable: false,
-    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 12 Electric dmg + 1.8s slow.',
+    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 24 Electric dmg + 1.8s slow.',
   },
   barrel: {
     kind: 'barrel',
     name: 'Explosive Barrel',
-    cost: 30,
+    cost: 25,
     maxHp: 40,
     blocksGround: false,
     consumable: true,
@@ -362,394 +448,15 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   },
 };
 
+/** Global relics. Class upgrades are added per team by `generateRewardChoices`. */
 export const REWARD_POOL: RewardOption[] = [
-  {
-    id: 'sharp_claws',
-    kind: 'upgrade',
-    rarity: 'Uncommon',
-    title: 'Sharp Claws',
-    desc: '+25% ATK for all allied Pokémon.',
-  },
-  {
-    id: 'quick_charge',
-    kind: 'upgrade',
-    rarity: 'Uncommon',
-    title: 'Quick Charge',
-    desc: '+30% Ultimate charge rate for all allied Pokémon.',
-  },
-  {
-    id: 'thick_hide',
-    kind: 'upgrade',
-    rarity: 'Uncommon',
-    title: 'Thick Hide',
-    desc: '+30% Max HP for all allied Pokémon.',
-  },
   ...Object.values(ARTIFACT_CATALOG).map((a) => ({
     id: a.id,
+    tags: a.tags,
     kind: 'artifact' as const,
     rarity: a.rarity,
     title: a.name,
     desc: a.desc,
     targetClass: a.targetClass,
   })),
-];
-
-export const WAVE_DEFINITIONS: WaveDefinition[] = [
-  {
-    wave: 1,
-    title: 'Wave 1: Frontier Skirmish',
-    desc: 'Rattata runners and Geodude wall-breakers advance from both flanks.',
-    spawns: [
-      {
-        speciesId: '0019',
-        count: 6,
-        side: 'both',
-        intervalMs: 1400,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0074',
-        count: 3,
-        side: 'both',
-        intervalMs: 2800,
-        delayMs: 2500,
-      },
-    ],
-  },
-  {
-    wave: 2,
-    title: 'Wave 2: Ground Skirmish',
-    desc: 'Ekans flankers and Machop wall-bruisers join Rattata along the lanes.',
-    spawns: [
-      {
-        speciesId: '0019',
-        count: 7,
-        side: 'both',
-        intervalMs: 1150,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0023',
-        count: 4,
-        side: 'west',
-        intervalMs: 1600,
-        delayMs: 1400,
-      },
-      {
-        speciesId: '0066',
-        count: 3,
-        side: 'east',
-        intervalMs: 2200,
-        delayMs: 2000,
-      },
-    ],
-  },
-  {
-    wave: 3,
-    title: 'Wave 3: Bastion Siege',
-    desc: 'Armored Rhyhorn and Geodude march with Rattata and Ekans packs.',
-    spawns: [
-      {
-        speciesId: '0019',
-        count: 9,
-        side: 'both',
-        intervalMs: 1050,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0074',
-        count: 4,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 1200,
-      },
-      {
-        speciesId: '0111',
-        count: 2,
-        side: 'both',
-        intervalMs: 2600,
-        delayMs: 2200,
-      },
-      {
-        speciesId: '0023',
-        count: 4,
-        side: 'both',
-        intervalMs: 1700,
-        delayMs: 1800,
-      },
-    ],
-  },
-  {
-    wave: 4,
-    title: 'Wave 4: Tunnel Vanguard',
-    desc: 'Diglett begin burrowing under walls alongside Raticate and Geodude.',
-    spawns: [
-      {
-        speciesId: '0019',
-        count: 8,
-        side: 'both',
-        intervalMs: 950,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0020',
-        count: 4,
-        side: 'both',
-        intervalMs: 2000,
-        delayMs: 1500,
-      },
-      {
-        speciesId: '0050',
-        count: 3,
-        side: 'both',
-        intervalMs: 2400,
-        delayMs: 1800,
-      },
-      {
-        speciesId: '0074',
-        count: 4,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 2200,
-      },
-    ],
-  },
-  {
-    wave: 5,
-    title: 'Wave 5: Subterranean Ambush',
-    desc: 'Dugtrio and Diglett tunnel beneath barricades while Arbok pressures the front.',
-    spawns: [
-      {
-        speciesId: '0050',
-        count: 4,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0051',
-        count: 2,
-        side: 'west',
-        intervalMs: 2800,
-        delayMs: 1800,
-      },
-      {
-        speciesId: '0024',
-        count: 3,
-        side: 'east',
-        intervalMs: 2200,
-        delayMs: 1600,
-      },
-      {
-        speciesId: '0020',
-        count: 6,
-        side: 'both',
-        intervalMs: 1450,
-        delayMs: 1000,
-      },
-    ],
-  },
-  {
-    wave: 6,
-    title: 'Wave 6: Granite Breakers',
-    desc: 'Heavy Graveler and Rhyhorn smash through walls while Dugtrio tunnel below.',
-    spawns: [
-      {
-        speciesId: '0075',
-        count: 4,
-        side: 'both',
-        intervalMs: 2500,
-        delayMs: 800,
-      },
-      {
-        speciesId: '0111',
-        count: 4,
-        side: 'both',
-        intervalMs: 2200,
-        delayMs: 1200,
-      },
-      {
-        speciesId: '0020',
-        count: 7,
-        side: 'both',
-        intervalMs: 1200,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0051',
-        count: 3,
-        side: 'both',
-        intervalMs: 2300,
-        delayMs: 1800,
-      },
-    ],
-  },
-  {
-    wave: 7,
-    title: 'Wave 7: Tectonic Surge',
-    desc: 'Onix tunnel beneath barricades backed by Machop, Arbok, and Graveler.',
-    spawns: [
-      {
-        speciesId: '0095',
-        count: 2,
-        side: 'both',
-        intervalMs: 3200,
-        delayMs: 1200,
-      },
-      {
-        speciesId: '0051',
-        count: 4,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 800,
-      },
-      {
-        speciesId: '0075',
-        count: 5,
-        side: 'both',
-        intervalMs: 2000,
-        delayMs: 1600,
-      },
-      {
-        speciesId: '0024',
-        count: 5,
-        side: 'both',
-        intervalMs: 1700,
-        delayMs: 0,
-      },
-    ],
-  },
-  {
-    wave: 8,
-    title: 'Wave 8: Skyfall Swarm',
-    desc: 'Aerial waves arrive! Zubat, Spearow, Magnemite, Gastly, and Koffing swoop over walls.',
-    spawns: [
-      {
-        speciesId: '0041',
-        count: 5,
-        side: 'both',
-        intervalMs: 1400,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0021',
-        count: 4,
-        side: 'both',
-        intervalMs: 1500,
-        delayMs: 800,
-      },
-      {
-        speciesId: '0081',
-        count: 3,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 1400,
-      },
-      {
-        speciesId: '0092',
-        count: 3,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 1800,
-      },
-      {
-        speciesId: '0109',
-        count: 3,
-        side: 'both',
-        intervalMs: 2300,
-        delayMs: 2200,
-      },
-    ],
-  },
-  {
-    wave: 9,
-    title: 'Wave 9: Evolved Vanguard',
-    desc: 'Golbat, Fearow, Haunter, Magneton, and Dugtrio escalate the assault.',
-    spawns: [
-      {
-        speciesId: '0042',
-        count: 4,
-        side: 'both',
-        intervalMs: 1800,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0022',
-        count: 3,
-        side: 'both',
-        intervalMs: 2000,
-        delayMs: 1000,
-      },
-      {
-        speciesId: '0093',
-        count: 3,
-        side: 'both',
-        intervalMs: 2100,
-        delayMs: 1400,
-      },
-      {
-        speciesId: '0051',
-        count: 4,
-        side: 'both',
-        intervalMs: 2000,
-        delayMs: 2000,
-      },
-      {
-        speciesId: '0082',
-        count: 3,
-        side: 'both',
-        intervalMs: 2400,
-        delayMs: 1600,
-      },
-    ],
-  },
-  {
-    wave: 10,
-    title: 'Wave 10: Final Bastion Stand',
-    desc: 'Golem juggernauts, Magneton artillery, and Crobat elites lead an all-out evolved assault.',
-    spawns: [
-      {
-        speciesId: '0020',
-        count: 10,
-        side: 'both',
-        intervalMs: 900,
-        delayMs: 0,
-      },
-      {
-        speciesId: '0076',
-        count: 3,
-        side: 'both',
-        intervalMs: 3800,
-        delayMs: 1500,
-      },
-      {
-        speciesId: '0169',
-        count: 3,
-        side: 'both',
-        intervalMs: 2600,
-        delayMs: 1800,
-      },
-      {
-        speciesId: '0051',
-        count: 4,
-        side: 'both',
-        intervalMs: 1900,
-        delayMs: 2400,
-      },
-      {
-        speciesId: '0075',
-        count: 6,
-        side: 'both',
-        intervalMs: 1900,
-        delayMs: 2800,
-      },
-      {
-        speciesId: '0082',
-        count: 3,
-        side: 'both',
-        intervalMs: 2400,
-        delayMs: 2000,
-      },
-    ],
-  },
 ];

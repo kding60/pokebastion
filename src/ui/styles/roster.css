@@ -1,0 +1,483 @@
+/* Draft and Pokédex share the card grid and the detail pane. */
+
+.draft-dialog,
+.pokedex-dialog {
+  height: 100%;
+  max-height: 780px;
+  overflow: hidden;
+}
+
+.draft-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+}
+
+.draft-main,
+.mon-detail {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.draft-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Room for focus rings inside the scroller. */
+  padding: 3px;
+}
+
+.draft-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.tray-slots {
+  display: flex;
+  gap: 6px;
+}
+
+.tray-slot {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+
+  &.is-empty {
+    border: 1px dashed var(--border-hi);
+  }
+
+  button {
+    position: relative;
+    display: block;
+    padding: 2px;
+    border: 2px solid var(--gold);
+    border-radius: 10px;
+    background: #0f141a;
+
+    i {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #3a424d;
+      font-style: normal;
+      line-height: 17px;
+      text-align: center;
+    }
+
+    &:hover i {
+      background: #a8352d;
+    }
+  }
+}
+
+.budget {
+  display: grid;
+  gap: 4px;
+}
+
+.budget-pips {
+  display: flex;
+  gap: 3px;
+
+  i {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--gold);
+
+    &.is-spent {
+      background: #3a424d;
+    }
+  }
+}
+
+.coverage {
+  display: grid;
+  gap: 6px;
+
+  > div {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+
+  dt {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  dd,
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+}
+
+.cov-class {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px dashed #414b57;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  &.is-on {
+    border: 1px solid #3d6a48;
+    background: #1c3324;
+    color: #d3f7da;
+  }
+}
+
+.cov-threat {
+  position: relative;
+  border-radius: 6px;
+
+  img {
+    opacity: 0.55;
+  }
+
+  i {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #3a424d;
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+  }
+
+  &.is-on {
+    img {
+      opacity: 1;
+    }
+
+    i {
+      background: #1f7a35;
+    }
+  }
+}
+
+.mon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.mon-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 4px 7px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-alt);
+  text-align: center;
+
+  &:hover {
+    border-color: var(--border-hi);
+    background: #2a323d;
+  }
+
+  &.is-inspected {
+    border-color: var(--accent);
+  }
+
+  &.is-picked {
+    border-color: var(--gold);
+    background: #332c13;
+  }
+
+  &.is-over {
+    background: none;
+
+    .mon-cost {
+      background: #5b2020;
+      color: #ffd9d5;
+    }
+
+    img {
+      opacity: 0.55;
+    }
+  }
+
+  &.is-locked {
+    background: none;
+    color: var(--muted);
+
+    img {
+      filter: grayscale(1) brightness(0.65);
+    }
+  }
+}
+
+.mon-cost {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  left: 5px;
+  min-width: 20px;
+  border-radius: 5px;
+  background: #42360f;
+  color: var(--gold);
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.mon-star {
+  position: absolute;
+  /* Above the picture, whose filter would lift it over the badge. */
+  z-index: 1;
+  top: 5px;
+  right: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(13 17 23 / 0.85);
+  color: #c5cfda;
+  font-size: 11px;
+}
+
+.mon-ready {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 18px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #231c05;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.mon-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mon-class {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+
+  svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+.show-locked {
+  align-self: flex-start;
+}
+
+.mon-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 3px 6px 3px 18px;
+  border-left: 1px solid var(--border);
+
+  > h3 {
+    font-size: 14px;
+  }
+}
+
+.mon-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  h2 {
+    margin-bottom: 4px;
+    font-size: 18px;
+
+    .rarity {
+      font-size: 13px;
+    }
+  }
+
+  .poke-icon-wrap.lg {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+.mon-note {
+  color: var(--muted);
+
+  &.is-warn {
+    color: var(--amber);
+  }
+}
+
+.snowflake-svg {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+}
+
+/* --- Pokédex -------------------------------------------------------------- */
+
+.dex-universal b {
+  color: var(--gold);
+}
+
+.dex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+
+  select {
+    min-height: 32px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel-alt);
+    color: var(--text);
+  }
+}
+
+.dex-progress {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.shard-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #0f141a;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--gold);
+  }
+}
+
+.potential {
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  ol {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 12px;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    gap: 6px;
+    color: var(--muted);
+
+    &.is-reached {
+      color: var(--text);
+    }
+  }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .draft-dialog,
+  .pokedex-dialog {
+    max-height: none;
+  }
+
+  .draft-body {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 10px;
+  }
+
+  .mon-detail {
+    padding-left: 10px;
+  }
+
+  .tray-slot {
+    width: 40px;
+    height: 40px;
+
+    .poke-icon-wrap.lg {
+      width: 32px;
+      height: 32px;
+    }
+  }
+
+  .draft-main {
+    gap: 8px;
+  }
+
+  .cov-class span,
+  .mon-class {
+    display: none;
+  }
+
+  .coverage > div {
+    grid-template-columns: 78px 1fr;
+  }
+
+  .mon-grid {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 6px;
+  }
+}
+
+@media (max-width: 620px) {
+  .draft-dialog,
+  .pokedex-dialog {
+    overflow-y: auto;
+  }
+
+  .draft-body {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+
+  .mon-detail {
+    padding: 10px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

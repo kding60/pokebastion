@@ -1,3 +1,22 @@
+import {
+  describeEffects,
+  describeStats,
+  pluralizeClass,
+} from '../engine/effectText';
+import {
+  ap,
+  around,
+  chainTo,
+  charge,
+  empower,
+  neighbours,
+  on,
+  others,
+  rule,
+  self,
+  status,
+  target,
+} from '../engine/effectTypes';
 import { MinorUpgradeSpec, PokemonClass, PokemonSubclass } from '../types';
 
 export interface ClassDefinition {
@@ -146,269 +165,216 @@ export const SUBCLASS_DEFINITIONS: Record<PokemonSubclass, SubclassDefinition> =
     },
   };
 
+type UpgradeData = Omit<MinorUpgradeSpec, 'desc'>;
+
 /**
- * Class- and subclass-scoped minor upgrades (30 total: 2 per class + 1 per subclass).
- * Dual-class Pokémon can draw from both of their class pools.
+ * Class upgrades: three per class, each one a rule for every Pokémon of that
+ * class. Dual-class Pokémon draw from both pools.
  */
-export const CLASS_MINOR_UPGRADES: MinorUpgradeSpec[] = [
-  // Defender (2 class + 3 subclass)
+const UPGRADE_DATA: UpgradeData[] = [
+  // Defender
   {
     id: 'defender_iron_plate',
+    tags: ['fortress'],
     title: 'Iron Plating',
-    desc: 'All Defenders gain +20% Max HP and +5 DEF.',
     targetClass: 'Defender',
-    hpMult: 1.2,
     defBonus: 5,
-  },
-  {
-    id: 'defender_stalwart_stance',
-    title: 'Stalwart Stance',
-    desc: 'All Defenders gain +15% ATK and +4 DEF.',
-    targetClass: 'Defender',
-    atkMult: 1.15,
-    defBonus: 4,
-  },
-  {
-    id: 'defender_bastion_core',
-    title: 'Bastion Bulwark',
-    desc: 'Bastion Defenders gain +25% Max HP.',
-    targetClass: 'Defender',
-    targetSubclass: 'Bastion',
-    hpMult: 1.25,
+    effects: [
+      on('damaged', [{ do: 'damage', amount: { damage: 0.5 }, to: target }], {
+        when: [{ if: 'byMelee' }],
+      }),
+    ],
   },
   {
     id: 'defender_wallguard_mortar',
+    tags: ['fortress'],
     title: 'Reinforced Mortar',
-    desc: 'Wallguard Defenders gain +8 DEF and +10% Max HP.',
     targetClass: 'Defender',
-    targetSubclass: 'Wallguard',
-    defBonus: 8,
-    hpMult: 1.1,
+    effects: [{ mod: 'guard', covers: 'structures', pct: 0.3, radius: 1 }],
   },
   {
-    id: 'defender_juggernaut_fury',
-    title: 'Juggernaut Counter',
-    desc: 'Juggernaut Defenders gain +20% ATK and +12% Attack Speed.',
+    id: 'defender_hold_the_line',
+    tags: ['battery'],
+    title: 'Hold the Line',
     targetClass: 'Defender',
-    targetSubclass: 'Juggernaut',
-    atkMult: 1.2,
-    attackIntervalMult: 0.89,
+    effects: [
+      on('damaged', [charge(4)], { when: [{ if: 'stationary', ms: 3000 }] }),
+    ],
   },
 
-  // Brawler (2 class + 3 subclass)
-  {
-    id: 'brawler_heavy_knuckles',
-    title: 'Heavy Knuckles',
-    desc: 'All Brawlers gain +20% ATK.',
-    targetClass: 'Brawler',
-    atkMult: 1.2,
-  },
+  // Brawler
   {
     id: 'brawler_combat_tempo',
+    tags: ['blink'],
     title: 'Combat Tempo',
-    desc: 'All Brawlers gain +15% Attack Speed and +10% Max HP.',
     targetClass: 'Brawler',
-    attackIntervalMult: 0.87,
-    hpMult: 1.1,
-  },
-  {
-    id: 'brawler_duelist_edge',
-    title: 'Duelist Focus',
-    desc: 'Duelist Brawlers gain +25% ATK.',
-    targetClass: 'Brawler',
-    targetSubclass: 'Duelist',
-    atkMult: 1.25,
+    effects: [on('moved', [empower(2, 0.5)])],
   },
   {
     id: 'brawler_cleave_reach',
     title: 'Sweeping Arc',
-    desc: 'Cleave Brawlers gain +15% ATK and +15% Max HP.',
     targetClass: 'Brawler',
-    targetSubclass: 'Cleave',
-    atkMult: 1.15,
-    hpMult: 1.15,
+    effects: [
+      on('hit', [{ do: 'damage', amount: { damage: 0.6 }, to: others(1) }], {
+        everyN: 3,
+      }),
+    ],
   },
   {
-    id: 'brawler_interceptor_stride',
-    title: 'Interceptor Stride',
-    desc: 'Interceptor Brawlers gain +15% Attack Speed.',
+    id: 'brawler_finisher',
+    tags: ['blink'],
+    title: 'Finisher',
     targetClass: 'Brawler',
-    targetSubclass: 'Interceptor',
-    attackIntervalMult: 0.87,
+    effects: [
+      on('kill', [{ do: 'heal', maxHp: 0.06, to: self }, empower(1, 0.4)]),
+    ],
   },
 
-  // Marksman (2 class + 3 subclass)
+  // Marksman
   {
     id: 'marksman_eagle_eye',
     title: 'Eagle Eye',
-    desc: 'All Marksmen gain +1 Range.',
     targetClass: 'Marksman',
     rangeBonus: 1,
-  },
-  {
-    id: 'marksman_fletched_bolts',
-    title: 'Fletched Bolts',
-    desc: 'All Marksmen gain +18% ATK.',
-    targetClass: 'Marksman',
-    atkMult: 1.18,
-  },
-  {
-    id: 'marksman_sniper_scope',
-    title: 'Sniper Scope',
-    desc: 'Sniper Marksmen gain +1 Range and +15% ATK.',
-    targetClass: 'Marksman',
-    targetSubclass: 'Sniper',
-    rangeBonus: 1,
-    atkMult: 1.15,
+    effects: [
+      { mod: 'damage', pct: 0.1, when: [{ if: 'targetFarther', tiles: 4 }] },
+    ],
   },
   {
     id: 'marksman_rapid_volley',
     title: 'Rapid Volley',
-    desc: 'Rapid-Fire Marksmen gain +22% Attack Speed.',
     targetClass: 'Marksman',
-    targetSubclass: 'Rapid-Fire',
-    attackIntervalMult: 0.82,
+    effects: [
+      on(
+        'hit',
+        [{ do: 'damage', amount: { damage: 0.7 }, to: chainTo(2, 3) }],
+        {
+          everyN: 4,
+        },
+      ),
+    ],
   },
   {
-    id: 'marksman_artillery_shells',
-    title: 'Heavy Shells',
-    desc: 'Artillery Marksmen gain +22% ATK and +15% Ult charge rate.',
+    id: 'marksman_rain_marker',
+    tags: ['storm'],
+    title: 'Rain Marker',
     targetClass: 'Marksman',
-    targetSubclass: 'Artillery',
-    atkMult: 1.22,
-    ultChargeMult: 1.15,
+    effects: [on('hit', [status('soaked', 1, around(1))], { everyN: 4 })],
   },
 
-  // Blaster (2 class + 3 subclass)
+  // Blaster
   {
     id: 'blaster_volatile_spark',
+    tags: ['battery'],
     title: 'Volatile Spark',
-    desc: 'All Blasters gain +18% ATK and +15% Ult charge rate.',
     targetClass: 'Blaster',
-    atkMult: 1.18,
-    ultChargeMult: 1.15,
-  },
-  {
-    id: 'blaster_quick_cast',
-    title: 'Quick Cast',
-    desc: 'All Blasters gain +15% Attack Speed.',
-    targetClass: 'Blaster',
-    attackIntervalMult: 0.87,
-  },
-  {
-    id: 'blaster_aoe_overload',
-    title: 'Elemental Overload',
-    desc: 'Elemental AoE Blasters gain +22% ATK.',
-    targetClass: 'Blaster',
-    targetSubclass: 'Elemental AoE',
-    atkMult: 1.22,
-  },
-  {
-    id: 'blaster_chain_arc',
-    title: 'Conductive Arc',
-    desc: 'Chain Blasters gain +1 Range and +12% Attack Speed.',
-    targetClass: 'Blaster',
-    targetSubclass: 'Chain',
-    rangeBonus: 1,
-    attackIntervalMult: 0.89,
+    effects: [on('kill', [charge(10)], { when: [{ if: 'byUlt' }] })],
   },
   {
     id: 'blaster_status_potency',
+    tags: ['toxic'],
     title: 'Lingering Affliction',
-    desc: 'Status Blasters gain +20% Ult charge rate and +10% ATK.',
     targetClass: 'Blaster',
-    targetSubclass: 'Status',
-    ultChargeMult: 1.2,
-    atkMult: 1.1,
+    effects: [
+      rule('statusDurationPct', 0.3),
+      rule('burnMaxStacks', 2),
+      rule('poisonMaxStacks', 2),
+    ],
+  },
+  {
+    id: 'blaster_conductive_arc',
+    tags: ['storm'],
+    title: 'Conductive Arc',
+    targetClass: 'Blaster',
+    effects: [rule('conductRadius', 1), rule('conductPct', 0.15)],
   },
 
-  // Support (2 class + 3 subclass)
-  {
-    id: 'support_soothing_aura',
-    title: 'Soothing Aura',
-    desc: 'All Supports gain +20% Max HP and +20% Ult charge rate.',
-    targetClass: 'Support',
-    hpMult: 1.2,
-    ultChargeMult: 1.2,
-  },
+  // Support
   {
     id: 'support_field_presence',
+    tags: ['fortress'],
     title: 'Field Presence',
-    desc: 'All Supports gain +1 Range and +4 DEF.',
     targetClass: 'Support',
-    rangeBonus: 1,
-    defBonus: 4,
-  },
-  {
-    id: 'support_healer_grace',
-    title: 'Restorative Grace',
-    desc: 'Healer Supports gain +25% Ult charge rate and +15% Max HP.',
-    targetClass: 'Support',
-    targetSubclass: 'Healer',
-    ultChargeMult: 1.25,
-    hpMult: 1.15,
+    effects: [on('ultCast', [{ do: 'repair', maxHp: 0.2, radius: 3 }])],
   },
   {
     id: 'support_buffer_banner',
     title: 'Rallying Banner',
-    desc: 'Buffer Supports gain +15% Attack Speed and +15% ATK.',
     targetClass: 'Support',
-    targetSubclass: 'Buffer',
-    attackIntervalMult: 0.87,
-    atkMult: 1.15,
+    effects: [
+      on('ultCast', [
+        {
+          do: 'buff',
+          stat: 'speed',
+          pct: 0.25,
+          ms: 5000,
+          to: neighbours(2),
+        },
+      ]),
+    ],
   },
   {
     id: 'support_tactician_mind',
+    tags: ['battery'],
     title: 'Tactician Insight',
-    desc: 'Tactician Supports gain +25% Ult charge rate.',
     targetClass: 'Support',
-    targetSubclass: 'Tactician',
-    ultChargeMult: 1.25,
+    effects: [on('ultCast', [charge(10)], { who: 'ally', within: 2 })],
   },
 
-  // Specialist (2 class + 3 subclass)
+  // Specialist
   {
     id: 'specialist_nimble_step',
+    tags: ['blink'],
     title: 'Nimble Step',
-    desc: 'All Specialists gain +10% Attack Speed.',
     targetClass: 'Specialist',
-    attackIntervalMult: 0.91,
+    effects: [
+      on('moved', [ap(1)], { perWave: 1 }),
+      on('moved', [
+        { do: 'buff', stat: 'speed', pct: 0.3, ms: 4000, to: self },
+      ]),
+    ],
   },
   {
     id: 'specialist_trapper_craft',
+    tags: ['toxic'],
     title: "Trapper's Craft",
-    desc: 'All Specialists gain +15% ATK and +15% Ult charge rate.',
     targetClass: 'Specialist',
-    atkMult: 1.15,
-    ultChargeMult: 1.15,
+    effects: [
+      on('hit', [{ do: 'hazard', kind: 'toxic_spikes', at: 'event' }], {
+        everyN: 6,
+      }),
+    ],
   },
   {
-    id: 'specialist_hazard_stock',
-    title: 'Dense Hazards',
-    desc: 'Hazard Setter Specialists gain +20% Ult charge rate and +1 Range.',
+    id: 'specialist_opportunist',
+    title: 'Opportunist',
     targetClass: 'Specialist',
-    targetSubclass: 'Hazard Setter',
-    ultChargeMult: 1.2,
-    rangeBonus: 1,
-  },
-  {
-    id: 'specialist_displacer_force',
-    title: 'Kinetic Force',
-    desc: 'Displacer Specialists gain +20% ATK and +10% Max HP.',
-    targetClass: 'Specialist',
-    targetSubclass: 'Displacer',
-    atkMult: 1.2,
-    hpMult: 1.1,
-  },
-  {
-    id: 'specialist_ambusher_blink',
-    title: 'Shadow Blink',
-    desc: 'Ambusher Specialists gain +18% Attack Speed.',
-    targetClass: 'Specialist',
-    targetSubclass: 'Ambusher',
-    attackIntervalMult: 0.85,
+    effects: [
+      {
+        mod: 'damage',
+        pct: 0.1,
+        count: { per: 'targetStatuses' },
+        max: 0.4,
+      },
+    ],
   },
 ];
+
+export const CLASS_MINOR_UPGRADES: MinorUpgradeSpec[] = UPGRADE_DATA.map(
+  (upgrade) => ({
+    ...upgrade,
+    desc: [
+      upgrade.defBonus || upgrade.rangeBonus
+        ? `${pluralizeClass(upgrade.targetClass)} get ${describeStats(upgrade)}`
+        : '',
+      describeEffects(upgrade.effects ?? [], {
+        ownerClass: upgrade.targetClass,
+      }),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  }),
+);
 
 export const CLASS_MINOR_UPGRADE_MAP: Record<string, MinorUpgradeSpec> =
   Object.fromEntries(CLASS_MINOR_UPGRADES.map((u) => [u.id, u]));

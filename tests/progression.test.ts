@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SUBCLASS_DEFINITIONS } from '../src/data/classes';
-import { POKEMON_SPECIES } from '../src/data/pokemon';
+import { ACTIVE_SPECIES_IDS } from '../src/data/roster';
 import {
   ACHIEVEMENTS,
+  DEFEAT_SQUAD_SHARDS_MAX,
   EGG_DUPLICATE_SHARDS,
   EGG_HATCH_RATES,
-  FIRST_CLEAR_EGGS,
   MAX_POTENTIAL,
   PITY_WIN_THRESHOLD,
   POTENTIAL_TIER_DESCRIPTIONS,
@@ -19,6 +19,7 @@ import {
   getSpeciesRarity,
   getUnlockShardCost,
   pickSpeciesForEgg,
+  resolveHatchRarity,
   rollEggRarity,
 } from '../src/engine/progression';
 import { createDefaultSave, unlockPokemon } from '../src/engine/save';
@@ -72,16 +73,22 @@ describe('Progression Constants & Helpers', () => {
     });
 
     const p3 = getPotentialBonuses(3, 'Sniper');
-    expect(p3.hpMult).toBe(1.12);
-    expect(p3.atkMult).toBe(1.12);
-    expect(p3.attackIntervalMult).toBeCloseTo(1 / 1.15);
-    expect(p3.killGoldMult).toBe(1.15);
-    expect(p3.startingUltRatio).toBe(0);
+    expect(p3.hpMult).toBe(1.04);
+    expect(p3.atkMult).toBe(1.04);
+    expect(p3.attackIntervalMult).toBe(1);
+    expect(p3.killGoldMult).toBe(1.1);
+    expect(p3.startingUltRatio).toBe(0.25);
     expect(p3.subclassPassive).toBeNull();
 
     const p5 = getPotentialBonuses(5, 'Sniper');
-    expect(p5.startingUltRatio).toBe(0.4);
+    expect(p5.startingUltRatio).toBe(0.5);
     expect(p5.subclassPassive).toBe('Sniper');
+  });
+
+  it('keeps maxed Potential to a small edge: under 10% more DPS and HP', () => {
+    const maxed = getPotentialBonuses(MAX_POTENTIAL);
+    expect(maxed.atkMult / maxed.attackIntervalMult).toBeLessThan(1.1);
+    expect(maxed.hpMult).toBeLessThan(1.1);
   });
 
   it('has egg hatch rates summing to 100% for every egg tier', () => {
@@ -95,44 +102,64 @@ describe('Progression Constants & Helpers', () => {
   it('rolls egg rarities deterministically with custom rng', () => {
     expect(rollEggRarity('common', () => 0)).toBe('Common');
     expect(rollEggRarity('common', () => 0.65)).toBe('Uncommon');
-    expect(rollEggRarity('common', () => 0.999)).toBe('Legendary');
+    expect(rollEggRarity('common', () => 0.999)).toBe('Epic');
 
     expect(rollEggRarity('rare', () => 0)).toBe('Uncommon');
     expect(rollEggRarity('rare', () => 0.45)).toBe('Rare');
-    expect(rollEggRarity('rare', () => 0.98)).toBe('Legendary');
+    expect(rollEggRarity('rare', () => 0.98)).toBe('Epic');
 
     expect(rollEggRarity('master', () => 0.5)).toBe('Epic');
-    expect(rollEggRarity('master', () => 0.8)).toBe('Legendary');
+    expect(rollEggRarity('master', () => 0.8)).toBe('Epic');
   });
 
-  it('picks unowned species first for eggs and falls back when all of that rarity are owned', () => {
-    const save = createDefaultSave([]);
-    const legendaryIds = Object.keys(POKEMON_SPECIES).filter(
+  it.each(['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const)(
+    'hatches only active species for a %s roll, unowned first',
+    (rolled) => {
+      const paid = resolveHatchRarity(rolled);
+      const bucket = [...ACTIVE_SPECIES_IDS].filter(
+        (id) => getSpeciesRarity(id) === paid,
+      );
+      expect(bucket.length).toBeGreaterThan(1);
+
+      const save = createDefaultSave([]);
+      const last = bucket[bucket.length - 1];
+      for (const id of bucket) if (id !== last) unlockPokemon(save, id);
+      expect(pickSpeciesForEgg(rolled, save, () => 0)).toBe(last);
+      expect(pickSpeciesForEgg(rolled, save, () => 0.999)).toBe(last);
+
+      unlockPokemon(save, last);
+      expect(bucket).toContain(pickSpeciesForEgg(rolled, save, () => 0.5));
+    },
+  );
+
+  it('pays an empty rarity as the next one down, and shows it in the hatch rates', () => {
+    const hasLegendary = [...ACTIVE_SPECIES_IDS].some(
       (id) => getSpeciesRarity(id) === 'Legendary',
     );
-    expect(legendaryIds.length).toBeGreaterThan(1);
-
-    // Unlock all legendaries except the last one
-    for (let i = 0; i < legendaryIds.length - 1; i++) {
-      unlockPokemon(save, legendaryIds[i]);
+    expect(hasLegendary).toBe(false);
+    expect(resolveHatchRarity('Legendary')).toBe('Epic');
+    expect(resolveHatchRarity('Rare')).toBe('Rare');
+    for (const rates of Object.values(EGG_HATCH_RATES)) {
+      expect(rates.Legendary).toBe(0);
     }
-    const lastUnowned = legendaryIds[legendaryIds.length - 1];
-    expect(pickSpeciesForEgg('Legendary', save, () => 0)).toBe(lastUnowned);
-
-    // Now unlock the last one too -> falls back to picking from all legendaries
-    unlockPokemon(save, lastUnowned);
-    const picked = pickSpeciesForEgg('Legendary', save, () => 0);
-    expect(legendaryIds).toContain(picked);
+    expect(EGG_HATCH_RATES.master.Epic).toBe(100);
   });
 
-  it('defines shard rewards, first-clear eggs, pity threshold, and achievements', () => {
+  it('defines shard rewards, pity threshold, and one build achievement per tag', () => {
     expect(RECRUIT_SHARDS).toBe(5);
-    expect(VICTORY_SQUAD_SHARDS).toBe(5);
+    expect(VICTORY_SQUAD_SHARDS).toBeGreaterThan(DEFEAT_SQUAD_SHARDS_MAX);
     expect(PITY_WIN_THRESHOLD).toBe(4);
     expect(EGG_DUPLICATE_SHARDS.Common).toBe(10);
     expect(EGG_DUPLICATE_SHARDS.Legendary).toBe(40);
-    expect(FIRST_CLEAR_EGGS.Beginner).toEqual({ rare: 1 });
-    expect(FIRST_CLEAR_EGGS.Expert).toEqual({ master: 1, rare: 1 });
-    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(
+      ACHIEVEMENTS.length,
+    );
+    expect(ACHIEVEMENTS.flatMap((a) => a.build?.tag ?? []).sort()).toEqual([
+      'battery',
+      'blink',
+      'fortress',
+      'storm',
+      'toxic',
+    ]);
   });
 });
