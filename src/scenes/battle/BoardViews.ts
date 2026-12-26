@@ -2,21 +2,38 @@ import Phaser from 'phaser';
 import type { SimHazard, SimProjectile, SimStructure } from '../../engine/sim';
 import { tileCenterX, tileCenterY } from '../../engine/sim/geometry';
 import { TILE_SIZE } from '../../types';
+import { is25dTheme } from '../artTheme';
+import {
+  ensureWallTexture,
+  isConnectedWallKind,
+  WALL_E,
+  WALL_N,
+  WALL_S,
+  WALL_TEX_SIZE,
+  WALL_W,
+} from './wallTiles';
 
 const BAR_WIDTH = 34;
 
 class StructureView {
   private readonly sprite: Phaser.GameObjects.Image;
+  private readonly shadow?: Phaser.GameObjects.Ellipse;
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
+  private readonly enhanced25d: boolean;
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     private readonly structure: SimStructure,
   ) {
-    this.sprite = scene.add
-      .image(0, 0, `tex:${structure.data.kind}`)
-      .setDisplaySize(TILE_SIZE, TILE_SIZE);
+    this.enhanced25d = is25dTheme();
+    if (this.enhanced25d) {
+      this.shadow = scene.add
+        .ellipse(0, 0, TILE_SIZE * 0.92, TILE_SIZE * 0.42, 0x0b1220, 0.34)
+        .setDepth(2.1);
+    }
+    this.sprite = scene.add.image(0, 0, `tex:${structure.data.kind}`);
+    this.applySpriteScale(false);
     this.hpBarBg = scene.add.rectangle(0, 0, 36, 4, 0x0f172a, 0.85).setDepth(7);
     this.hpBarFill = scene.add
       .rectangle(0, 0, BAR_WIDTH, 2, 0x38bdf8, 1)
@@ -24,22 +41,47 @@ class StructureView {
       .setDepth(7);
   }
 
-  render(): void {
+  private applySpriteScale(connectedWall: boolean): void {
+    if (connectedWall) {
+      this.sprite
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(WALL_TEX_SIZE, WALL_TEX_SIZE);
+    } else if (this.enhanced25d) {
+      this.sprite.setOrigin(0.5, 0.68).setDisplaySize(40, 40);
+    } else {
+      this.sprite.setOrigin(0.5, 0.5).setDisplaySize(TILE_SIZE, TILE_SIZE);
+    }
+  }
+
+  render(wallMask: number): void {
     const { kind, gx, gy, hp, maxHp, ruined } = this.structure.data;
     const x = tileCenterX(gx);
     const y = tileCenterY(gy);
-    const texture = ruined ? 'tex:ruined' : `tex:${kind}`;
+    const useConnectedWall =
+      this.enhanced25d && !ruined && isConnectedWallKind(kind);
+    const texture = useConnectedWall
+      ? ensureWallTexture(this.scene, kind, wallMask)
+      : ruined
+        ? 'tex:ruined'
+        : `tex:${kind}`;
     if (this.sprite.texture.key !== texture) {
-      this.sprite.setTexture(texture).setDisplaySize(TILE_SIZE, TILE_SIZE);
+      this.sprite.setTexture(texture);
+      this.applySpriteScale(useConnectedWall);
     }
-    this.sprite.setPosition(x, y).setDepth(4 + gy * 0.1);
-    this.hpBarBg.setPosition(x, y + 20);
-    this.hpBarFill.setPosition(x - 17, y + 20).setVisible(!ruined);
+    const yOff = useConnectedWall ? 0 : this.enhanced25d ? 6 : 0;
+    this.sprite.setPosition(x, y + yOff).setDepth(4 + gy * 0.1);
+    this.shadow
+      ?.setPosition(x, y + 11)
+      .setVisible(!ruined && !useConnectedWall);
+    const showHpBar = !ruined && (!useConnectedWall || hp < maxHp);
+    this.hpBarBg.setPosition(x, y + 20).setVisible(showHpBar);
+    this.hpBarFill.setPosition(x - 17, y + 20).setVisible(showHpBar);
     this.hpBarFill.width = BAR_WIDTH * Phaser.Math.Clamp(hp / maxHp, 0, 1);
   }
 
   destroy(): void {
     this.sprite.destroy();
+    this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
   }
@@ -47,6 +89,7 @@ class StructureView {
 
 export class StructureViews {
   private readonly views = new Map<SimStructure, StructureView>();
+  private readonly wallCoords = new Set<number>();
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -56,13 +99,27 @@ export class StructureViews {
       view.destroy();
       this.views.delete(structure);
     }
+    this.wallCoords.clear();
+    for (const s of structures) {
+      if (!s.data.ruined && isConnectedWallKind(s.data.kind)) {
+        this.wallCoords.add((s.data.gy << 8) | s.data.gx);
+      }
+    }
     for (const structure of structures) {
       let view = this.views.get(structure);
       if (!view) {
         view = new StructureView(this.scene, structure);
         this.views.set(structure, view);
       }
-      view.render();
+      let mask = 0;
+      const { gx, gy, kind, ruined } = structure.data;
+      if (!ruined && isConnectedWallKind(kind)) {
+        if (this.wallCoords.has(((gy - 1) << 8) | gx)) mask |= WALL_N;
+        if (this.wallCoords.has((gy << 8) | (gx + 1))) mask |= WALL_E;
+        if (this.wallCoords.has(((gy + 1) << 8) | gx)) mask |= WALL_S;
+        if (this.wallCoords.has((gy << 8) | (gx - 1))) mask |= WALL_W;
+      }
+      view.render(mask);
     }
   }
 }

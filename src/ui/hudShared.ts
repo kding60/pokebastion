@@ -1,6 +1,7 @@
 import { CLASS_MINOR_UPGRADES } from '../data/classes';
 import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from '../data/items';
 import { POKEMON_SPECIES, REWARD_POOL } from '../data/pokemon';
+import { getActiveArtTheme, THEMED_STRUCTURE_KINDS } from '../scenes/artTheme';
 import { TARGET_PRIORITY_LABELS } from '../engine/combat';
 import { getBranchCost } from '../engine/rules';
 import {
@@ -54,16 +55,24 @@ export const TOOL_SHORT_NAME: Record<ToolId, string> = {
   barrel: 'Bomb Barrel',
 };
 
+function renderToolIcon(kind: ToolId): string {
+  const theme = getActiveArtTheme();
+  if (theme !== 'classic' && THEMED_STRUCTURE_KINDS.has(kind)) {
+    return `<img src="assets/themes/${theme}/${kind}.png" width="26" height="26" style="object-fit:contain" alt="" />`;
+  }
+  return `<img src="assets/structures/${kind}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
+}
+
 export const TOOL_ICONS: Record<ToolId, string> = {
-  wood_wall: `<img src="assets/structures/wood_wall.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  stone_wall: `<img src="assets/structures/stone_wall.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  thorn_wall: `<img src="assets/structures/thorn_wall.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  flame_brazier: `<img src="assets/structures/flame_brazier.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  berry_bush: `<img src="assets/structures/berry_bush.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  tempo_shrine: `<img src="assets/structures/tempo_shrine.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  honey_trap: `<img src="assets/structures/honey_trap.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  lightning_rod: `<img src="assets/structures/lightning_rod.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
-  barrel: `<img src="assets/structures/barrel.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`,
+  wood_wall: renderToolIcon('wood_wall'),
+  stone_wall: renderToolIcon('stone_wall'),
+  thorn_wall: renderToolIcon('thorn_wall'),
+  flame_brazier: renderToolIcon('flame_brazier'),
+  berry_bush: renderToolIcon('berry_bush'),
+  tempo_shrine: renderToolIcon('tempo_shrine'),
+  honey_trap: renderToolIcon('honey_trap'),
+  lightning_rod: renderToolIcon('lightning_rod'),
+  barrel: renderToolIcon('barrel'),
 };
 
 export const REWARD_BY_ID: Record<string, RewardOption> = Object.fromEntries([
