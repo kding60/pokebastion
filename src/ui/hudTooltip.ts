@@ -12,6 +12,8 @@ const GAP = 8;
 export class HudTooltip {
   private readonly el: HTMLElement;
   private anchor: HTMLElement | null = null;
+  /** Where the last press was, to tell a moved pointer from a moved page. */
+  private press = { x: -1, y: -1 };
 
   constructor(private readonly getSnapshot: () => GameSnapshot | null) {
     this.el = document.createElement('div');
@@ -19,6 +21,7 @@ export class HudTooltip {
     this.el.setAttribute('role', 'tooltip');
     this.el.hidden = true;
     document.body.appendChild(this.el);
+    document.addEventListener('pointerdown', this.onPointerDown, true);
     document.addEventListener('pointerover', this.onPointerOver);
     document.addEventListener('focusin', this.onFocusIn);
     document.addEventListener('focusout', this.onFocusOut);
@@ -26,7 +29,9 @@ export class HudTooltip {
   }
 
   public destroy(): void {
+    document.removeEventListener('pointerdown', this.onPointerDown, true);
     document.removeEventListener('pointerover', this.onPointerOver);
+    document.removeEventListener('pointermove', this.onPointerOver);
     document.removeEventListener('focusin', this.onFocusIn);
     document.removeEventListener('focusout', this.onFocusOut);
     document.removeEventListener('scroll', this.onScroll, true);
@@ -49,10 +54,23 @@ export class HudTooltip {
     this.show(this.anchor);
   }
 
+  private readonly onPointerDown = (ev: PointerEvent): void => {
+    this.press = { x: ev.clientX, y: ev.clientY };
+  };
+
   private readonly onPointerOver = (ev: PointerEvent): void => {
     if (ev.pointerType === 'touch') return;
     const target = this.findAnchor(ev.target);
     if (target === this.anchor) return;
+    // The click opened something under a resting pointer. Nobody pointed at
+    // it, so wait for the pointer to move.
+    if (target && ev.clientX === this.press.x && ev.clientY === this.press.y) {
+      this.hide();
+      document.addEventListener('pointermove', this.onPointerOver, {
+        once: true,
+      });
+      return;
+    }
     if (target) this.show(target);
     else this.hide();
   };

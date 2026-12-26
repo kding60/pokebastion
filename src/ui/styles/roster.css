@@ -29,57 +29,59 @@
   padding: 3px;
 }
 
-.draft-tray {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 18px;
-}
-
 .tray-slots {
   display: flex;
   gap: 6px;
 }
 
 .tray-slot {
-  width: 52px;
-  height: 52px;
-  border-radius: 10px;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
 
   &.is-empty {
     border: 1px dashed var(--border-hi);
   }
 
+  .poke-icon-wrap.lg {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+  }
+
   button {
     position: relative;
     display: block;
-    padding: 2px;
-    border: 2px solid var(--gold);
-    border-radius: 10px;
-    background: #0f141a;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
 
     i {
       position: absolute;
-      top: -6px;
-      right: -6px;
+      top: -5px;
+      right: -5px;
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: #3a424d;
+      background: #a8352d;
       font-style: normal;
       line-height: 17px;
       text-align: center;
     }
 
-    &:hover i {
-      background: #a8352d;
+    /* A pointer sees the cross on the one it is about to remove. */
+    @media (hover: hover) {
+      &:not(:hover, :focus-visible) i {
+        opacity: 0;
+      }
     }
   }
 }
 
 .budget {
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .budget-pips {
@@ -87,8 +89,8 @@
   gap: 3px;
 
   i {
-    width: 14px;
-    height: 10px;
+    width: 10px;
+    height: 6px;
     border-radius: 2px;
     background: var(--gold);
 
@@ -100,82 +102,72 @@
 
 .coverage {
   display: grid;
-  gap: 6px;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 12px 24px;
+  margin-top: 6px;
 
   > div {
     display: grid;
-    grid-template-columns: 92px 1fr;
-    align-items: center;
-    gap: 8px;
+    align-content: start;
+    gap: 6px;
   }
 
-  dt {
+  h3 {
+    font-size: 13px;
+  }
+
+  p {
     color: var(--muted);
-    font-size: 12px;
+  }
+}
+
+.coverage-empty {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.gaps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+
+  > span {
+    flex: none;
   }
 
-  dd,
   ul {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 5px;
   }
+
+  li {
+    display: flex;
+    border-radius: 5px;
+  }
 }
 
-.cov-class {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border: 1px dashed #414b57;
-  border-radius: 5px;
-  color: var(--muted);
-  font-size: 12px;
+.fact-list {
+  display: grid;
+  gap: 3px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 4px;
+  }
 
   svg {
-    width: 12px;
-    height: 12px;
+    flex: none;
+    width: 14px;
+    height: 14px;
   }
 
-  &.is-on {
-    border: 1px solid #3d6a48;
-    background: #1c3324;
-    color: #d3f7da;
-  }
-}
-
-.cov-threat {
-  position: relative;
-  border-radius: 6px;
-
-  img {
-    opacity: 0.55;
-  }
-
-  i {
-    position: absolute;
-    right: -4px;
-    bottom: -4px;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #3a424d;
-    font-size: 10px;
-    font-style: normal;
-    font-weight: 700;
-    line-height: 15px;
-    text-align: center;
-  }
-
-  &.is-on {
-    img {
-      opacity: 1;
-    }
-
-    i {
-      background: #1f7a35;
-    }
+  b {
+    color: var(--muted);
+    font-weight: 600;
   }
 }
 
@@ -183,6 +175,18 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 8px;
+}
+
+/* Fewer cards than the Pokédex, so they can be larger. */
+@media (min-width: 901px) and (min-height: 521px) {
+  .draft-dialog .mon-grid {
+    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+
+    .poke-icon-wrap.lg {
+      width: 60px;
+      height: 60px;
+    }
+  }
 }
 
 .mon-card {
@@ -205,23 +209,24 @@
 
   &.is-inspected {
     border-color: var(--accent);
+    background: #2a323d;
   }
 
   &.is-picked {
     border-color: var(--gold);
-    background: #332c13;
+
+    .mon-cost {
+      background: var(--gold);
+      color: #231c05;
+    }
   }
 
   &.is-over {
     background: none;
-
-    .mon-cost {
-      background: #5b2020;
-      color: #ffd9d5;
-    }
+    color: var(--muted);
 
     img {
-      opacity: 0.55;
+      opacity: 0.45;
     }
   }
 
@@ -242,8 +247,7 @@
   left: 5px;
   min-width: 20px;
   border-radius: 5px;
-  background: #42360f;
-  color: var(--gold);
+  background: #0f141a;
   font-weight: 700;
   line-height: 20px;
 }
@@ -296,12 +300,28 @@
 
 .show-locked {
   align-self: flex-start;
+  min-height: 32px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-weight: 600;
+
+  &::before {
+    content: '▸ ';
+  }
+
+  &[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+
+  &:hover {
+    color: var(--text);
+  }
 }
 
 .mon-detail {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   padding: 3px 6px 3px 18px;
   border-left: 1px solid var(--border);
 
@@ -316,33 +336,96 @@
   gap: 12px;
 
   h2 {
-    margin-bottom: 4px;
     font-size: 18px;
-
-    .rarity {
-      font-size: 13px;
-    }
   }
 
   .poke-icon-wrap.lg {
-    width: 56px;
-    height: 56px;
+    width: 64px;
+    height: 64px;
   }
+}
+
+.mon-meta {
+  margin-bottom: 5px;
+  color: var(--muted);
 }
 
 .mon-note {
-  color: var(--muted);
+  color: var(--amber);
+}
 
-  &.is-warn {
-    color: var(--amber);
+.stat-meters {
+  display: grid;
+  gap: 4px;
+
+  > div {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    align-items: center;
+  }
+
+  dt {
+    color: var(--muted);
+  }
+
+  dd {
+    display: grid;
+    grid-template-columns: 1fr 36px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  b {
+    text-align: right;
+  }
+
+  .meter {
+    height: 5px;
+    border-radius: 3px;
+    background: #0f141a;
+  }
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: #8b98a6;
   }
 }
 
-.snowflake-svg {
-  display: block;
-  width: 100%;
-  max-width: 260px;
-  margin: 0 auto;
+/* The pane is one text, so its parts are not boxed again. */
+.mon-detail {
+  .kit {
+    gap: 8px;
+  }
+
+  .kit dt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .branch-cards {
+    gap: 12px;
+  }
+
+  .branch-card {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+
+    h3 {
+      font-size: 13px;
+    }
+
+    p {
+      width: 100%;
+      color: #c5cfda;
+    }
+  }
 }
 
 /* --- Pokédex -------------------------------------------------------------- */
@@ -435,26 +518,16 @@
   }
 
   .tray-slot {
-    width: 40px;
-    height: 40px;
-
-    .poke-icon-wrap.lg {
-      width: 32px;
-      height: 32px;
-    }
+    width: 38px;
+    height: 38px;
   }
 
   .draft-main {
     gap: 8px;
   }
 
-  .cov-class span,
   .mon-class {
     display: none;
-  }
-
-  .coverage > div {
-    grid-template-columns: 78px 1fr;
   }
 
   .mon-grid {
@@ -467,6 +540,27 @@
   .draft-dialog,
   .pokedex-dialog {
     overflow-y: auto;
+  }
+
+  .budget-pips {
+    display: none;
+  }
+
+  .draft-footer {
+    column-gap: 12px;
+  }
+
+  .draft-footer .footer-actions {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .coverage {
+    grid-template-columns: 1fr 1fr;
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
   }
 
   .draft-body {

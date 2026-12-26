@@ -13,13 +13,10 @@ import { ACTIVE_SPECIES, CLASS_ORDER } from '../draftPlan';
 import {
   escapeHtml,
   pct,
-  renderBranchCards,
-  renderClassBadge,
-  renderDraftSnowflake,
-  renderKit,
   renderPokeIcon,
   renderRarity,
-  renderSpeciesTypeBadges,
+  renderSpeciesHead,
+  renderSpeciesSheet,
 } from '../hudShared';
 import { renderDialog } from './dialog';
 
@@ -103,12 +100,16 @@ function renderCard(
   inspected: boolean,
 ): string {
   const ready = canAfford(p);
+  // Only progress is worth a badge; nothing yet is the normal case.
+  const badge = p.unlocked
+    ? p.potential > 0 && `★${p.potential}`
+    : p.shards > 0 && `${p.shards}/${p.nextCost}`;
   const status = p.unlocked
     ? `potential ${p.potential} of ${MAX_POTENTIAL}`
     : `locked, ${p.shards} of ${p.nextCost} shards`;
   return `
     <button type="button" class="mon-card ${p.unlocked ? '' : 'is-locked'} ${inspected ? 'is-inspected' : ''}" data-action="inspect-pokedex" data-id="${sp.id}" aria-pressed="${inspected}" aria-label="${escapeHtml(sp.name)}, ${status}${ready ? ', ready to spend shards' : ''}">
-      <span class="mon-star">${p.unlocked ? `★${p.potential}` : `${p.shards}/${p.nextCost}`}</span>
+      ${badge ? `<span class="mon-star">${badge}</span>` : ''}
       ${ready ? '<span class="mon-ready" aria-hidden="true">!</span>' : ''}
       ${renderPokeIcon(sp.id, 'lg')}
       <span class="mon-name">${escapeHtml(sp.name)}</span>
@@ -119,20 +120,10 @@ function renderCard(
 function renderDetail(sp: PokemonSpecies, p: Progress): string {
   return `
     <aside class="mon-detail" data-key="${sp.id}" aria-label="${escapeHtml(sp.name)}">
-      <div class="mon-detail-head">
-        ${renderPokeIcon(sp.id, 'lg')}
-        <div>
-          <h2>${escapeHtml(sp.name)} ${renderRarity(getSpeciesRarity(sp.id))}</h2>
-          <div class="chip-row">${renderClassBadge(sp.pokeClass)}${renderSpeciesTypeBadges(sp.id)}</div>
-        </div>
-      </div>
-      <p class="mon-note">Costs ${sp.draftCost} ${sp.draftCost === 1 ? 'point' : 'points'} to draft.</p>
+      ${renderSpeciesHead(sp, `${renderRarity(getSpeciesRarity(sp.id))}, ${sp.draftCost} ${sp.draftCost === 1 ? 'point' : 'points'} to draft`)}
       ${renderProgress(sp.id, p)}
       ${renderPotentialTiers(sp, p)}
-      ${renderKit(sp)}
-      <h3>Specialisations</h3>
-      ${renderBranchCards(sp)}
-      ${renderDraftSnowflake(sp)}
+      ${renderSpeciesSheet(sp)}
     </aside>
   `;
 }

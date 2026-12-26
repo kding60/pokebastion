@@ -161,108 +161,75 @@ export function renderPokeIcon(
   `;
 }
 
-interface SnowflakeAxis {
+interface StatScale {
   label: string;
   getValue: (s: PokemonSpecies) => number;
   format: (v: number) => string;
+  min: number;
+  max: number;
 }
 
-const SNOWFLAKE_AXES: SnowflakeAxis[] = [
-  { label: 'HP', getValue: (s) => s.maxHp, format: (v) => `${Math.round(v)}` },
-  { label: 'ATK', getValue: (s) => s.atk, format: (v) => `${Math.round(v)}` },
-  {
-    label: 'SPD',
-    getValue: (s) => (s.attackIntervalMs > 0 ? 1000 / s.attackIntervalMs : 0),
-    format: (v) => `${v.toFixed(2)}/s`,
-  },
-  { label: 'RNG', getValue: (s) => s.range, format: (v) => `${v}` },
-  { label: 'DEF', getValue: (s) => s.def, format: (v) => `${Math.round(v)}` },
-];
-
-const SNOWFLAKE_CX = 170;
-const SNOWFLAKE_CY = 135;
-const SNOWFLAKE_R_MAX = 80;
-
-const pt = (r: number, angle: number): [number, number] => [
-  SNOWFLAKE_CX + r * Math.cos(angle),
-  SNOWFLAKE_CY + r * Math.sin(angle),
-];
-
 const ALL_SPECIES = Object.values(POKEMON_SPECIES);
-const SNOWFLAKE_BOUNDS = SNOWFLAKE_AXES.map((ax) => {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const s of ALL_SPECIES) {
-    const v = ax.getValue(s);
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  return { min, max };
-});
 
-const SNOWFLAKE_STEP = (2 * Math.PI) / SNOWFLAKE_AXES.length;
+function makeScale(
+  label: string,
+  getValue: StatScale['getValue'],
+  format: StatScale['format'] = (v) => `${Math.round(v)}`,
+): StatScale {
+  const values = ALL_SPECIES.map(getValue);
+  return {
+    label,
+    getValue,
+    format,
+    min: Math.min(...values),
+    max: Math.max(...values),
+  };
+}
 
-const SNOWFLAKE_GRID_SVG =
-  [0.25, 0.5, 0.75, 1.0]
-    .map((frac) => {
-      const pts = SNOWFLAKE_AXES.map((_, i) => {
-        const [x, y] = pt(
-          SNOWFLAKE_R_MAX * frac,
-          -Math.PI / 2 + i * SNOWFLAKE_STEP,
-        );
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="#30363d" stroke-width="1" />`;
-    })
-    .join('') +
-  SNOWFLAKE_AXES.map((_, i) => {
-    const [x, y] = pt(SNOWFLAKE_R_MAX, -Math.PI / 2 + i * SNOWFLAKE_STEP);
-    return `<line x1="${SNOWFLAKE_CX}" y1="${SNOWFLAKE_CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#30363d" stroke-width="1" />`;
+const STAT_SCALES: readonly StatScale[] = [
+  makeScale('HP', (s) => s.maxHp),
+  makeScale('ATK', (s) => s.atk),
+  makeScale('DEF', (s) => s.def),
+  makeScale(
+    'Attacks/s',
+    (s) => (s.attackIntervalMs > 0 ? 1000 / s.attackIntervalMs : 0),
+    (v) => v.toFixed(2),
+  ),
+  makeScale('Range', (s) => s.range),
+];
+
+/** Base stats as bars, each measured against the best of all species. */
+function renderStatMeters(sp: PokemonSpecies): string {
+  const rows = STAT_SCALES.map(({ label, getValue, format, min, max }) => {
+    const value = getValue(sp);
+    // Even the lowest value keeps a visible stub.
+    const width = 8 + 0.92 * pct(value - min, max - min);
+    return `<div><dt>${label}</dt><dd><span class="meter" aria-hidden="true"><i style="width:${width.toFixed(0)}%"></i></span><b>${format(value)}</b></dd></div>`;
   }).join('');
+  return `<dl class="stat-meters">${rows}</dl>`;
+}
 
-export function renderDraftSnowflake(sp: PokemonSpecies): string {
-  const normalize = (val: number, min: number, max: number): number =>
-    max <= min ? 0.625 : 0.25 + 0.75 * ((val - min) / (max - min));
-
-  const spPoints: string[] = [];
-  const spDots: string[] = [];
-  const labels: string[] = [];
-
-  SNOWFLAKE_AXES.forEach((ax, i) => {
-    const { min, max } = SNOWFLAKE_BOUNDS[i];
-    const raw = ax.getValue(sp);
-
-    const angle = -Math.PI / 2 + i * SNOWFLAKE_STEP;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-
-    const [spX, spY] = pt(SNOWFLAKE_R_MAX * normalize(raw, min, max), angle);
-    spPoints.push(`${spX.toFixed(1)},${spY.toFixed(1)}`);
-    spDots.push(
-      `<circle cx="${spX.toFixed(1)}" cy="${spY.toFixed(1)}" r="3.2" fill="${escapeHtml(sp.color)}" stroke="#0d1117" stroke-width="1" />`,
-    );
-
-    const [lx, ly] = pt(SNOWFLAKE_R_MAX + 22, angle);
-    const anchor = Math.abs(cos) < 0.1 ? 'middle' : cos > 0 ? 'start' : 'end';
-    const labelY = i === 0 ? ly - 12 : sin > 0.5 ? ly - 1 : ly - 4;
-    const valY = i === 0 ? ly + 4 : sin > 0.5 ? ly + 15 : ly + 12;
-
-    labels.push(
-      `<text x="${lx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" fill="#8b949e" font-size="11" font-weight="700">${ax.label}</text>`,
-      `<text x="${lx.toFixed(1)}" y="${valY.toFixed(1)}" text-anchor="${anchor}" fill="#e6edf3" font-size="13" font-weight="700">${escapeHtml(ax.format(raw))}</text>`,
-    );
-  });
-
-  const color = escapeHtml(sp.color);
+/** Name, class and types at the top of a detail pane. */
+export function renderSpeciesHead(sp: PokemonSpecies, meta: string): string {
   return `
-    <div class="snowflake-wrap">
-      <svg class="snowflake-svg" viewBox="0 0 340 270" role="img" aria-label="${escapeHtml(sp.name)} stat comparison radar">
-        ${SNOWFLAKE_GRID_SVG}
-        <polygon points="${spPoints.join(' ')}" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="2" />
-        ${spDots.join('')}
-        ${labels.join('')}
-      </svg>
+    <div class="mon-detail-head">
+      ${renderPokeIcon(sp.id, 'lg')}
+      <div>
+        <h2>${escapeHtml(sp.name)}</h2>
+        <p class="mon-meta">${meta}</p>
+        <div class="chip-row">${renderClassBadge(sp.pokeClass)}${renderSpeciesTypeBadges(sp.id, false)}</div>
+      </div>
     </div>
+  `;
+}
+
+/** What a species does: stats, moves, then the specialisations to come. */
+export function renderSpeciesSheet(sp: PokemonSpecies): string {
+  return `
+    ${renderStatMeters(sp)}
+    ${renderKit(sp, renderTypeBadge(getSpeciesAttackType(sp.id)))}
+    <h3>Specialisations</h3>
+    ${renderBranchCards(sp)}
   `;
 }
 
@@ -379,11 +346,12 @@ export function renderBranchCards(
 
 export function renderKit(
   sp: Pick<PokemonSpecies, 'passiveDesc' | 'basicDesc' | 'ultName' | 'ultDesc'>,
+  attackBadge = '',
 ): string {
   return `
     <dl class="kit">
       <div><dt>Passive</dt><dd>${renderRuleText(sp.passiveDesc)}</dd></div>
-      <div><dt>Attack</dt><dd>${renderRuleText(sp.basicDesc)}</dd></div>
+      <div><dt>Attack${attackBadge}</dt><dd>${renderRuleText(sp.basicDesc)}</dd></div>
       <div><dt>${escapeHtml(sp.ultName)}</dt><dd>${renderRuleText(sp.ultDesc)}</dd></div>
     </dl>
   `;

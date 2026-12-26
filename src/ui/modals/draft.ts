@@ -14,12 +14,9 @@ import { BUILD_TAG_INFO } from '../glossary';
 import {
   CLASS_ICONS,
   escapeHtml,
-  renderBranchCards,
-  renderClassBadge,
-  renderDraftSnowflake,
-  renderKit,
   renderPokeIcon,
-  renderSpeciesTypeBadges,
+  renderSpeciesHead,
+  renderSpeciesSheet,
   renderTypeBadge,
   speciesName,
 } from '../hudShared';
@@ -63,89 +60,116 @@ function renderRosterCard(
   `;
 }
 
-function renderTray(snap: GameSnapshot, spent: number): string {
+/** The team so far and the way out, in the place of the party bar in a run. */
+function renderFooter(snap: GameSnapshot): string {
   const slots = Array.from({ length: MAX_ACTIVE_UNITS }, (_, i) => {
     const id = snap.draftIds[i];
     if (!id) return '<li class="tray-slot is-empty" aria-hidden="true"></li>';
     const name = escapeHtml(speciesName(id));
     return `<li class="tray-slot"><button type="button" data-action="toggle-draft-card" data-id="${id}" aria-label="Remove ${name}" title="Remove ${name}">${renderPokeIcon(id, 'lg')}<i aria-hidden="true">×</i></button></li>`;
   }).join('');
-  const left = snap.draftBudget - spent;
+  const left = snap.draftBudget - getDraftCost(snap.draftIds);
   const pips = Array.from(
     { length: snap.draftBudget },
-    (_, i) => `<i class="${i < spent ? 'is-spent' : ''}"></i>`,
+    (_, i) => `<i class="${i < left ? '' : 'is-spent'}"></i>`,
   ).join('');
+  const disabled = snap.draftIds.length === 0 ? 'disabled' : '';
   return `
-    <div class="draft-tray">
+    <footer class="modal-footer draft-footer">
       <ul class="tray-slots" aria-label="Your team">${slots}</ul>
-      <div class="budget" role="img" aria-label="${points(spent)} of ${snap.draftBudget} spent"><span class="budget-pips">${pips}</span><b>${points(left)} left</b></div>
-    </div>
+      <div class="budget"><b>${points(left)} left</b><span class="budget-pips" aria-hidden="true">${pips}</span></div>
+      <div class="footer-actions">
+        <button type="button" class="btn btn-quiet" data-action="random-team">Random team</button>
+        <button type="button" class="btn btn-quiet" data-action="clear-draft" ${disabled}>Clear</button>
+        <button type="button" class="btn btn-primary btn-lg" data-action="confirm-draft" ${disabled}>Start run</button>
+      </div>
+    </footer>
   `;
 }
 
+function renderThreats(
+  threats: DraftCoverage['threats'],
+  firstWaves: ReadonlyMap<string, number>,
+): string {
+  const open = threats.filter((t) => !t.answered);
+  if (open.length === 0) {
+    return `<p>Strong against all ${threats.length} early enemies.</p>`;
+  }
+  const icons = open
+    .map(
+      ({ speciesId }) =>
+        `<li tabindex="0" data-tip="enemy:${speciesId}:${firstWaves.get(speciesId)}" aria-label="${escapeHtml(speciesName(speciesId))}">${renderPokeIcon(speciesId)}</li>`,
+    )
+    .join('');
+  return `
+    <p>Strong against ${threats.length - open.length} of ${threats.length} early enemies</p>
+    <div class="gaps"><span>but not</span><ul aria-label="Early enemies nobody is strong against">${icons}</ul></div>
+  `;
+}
+
+/** What the picks add up to. Names what is there and only the gaps that hurt. */
 function renderCoverage(
   cov: DraftCoverage,
   firstWaves: ReadonlyMap<string, number>,
 ): string {
-  const classes = cov.classes
+  if (cov.melee + cov.ranged === 0) {
+    return '<p class="coverage-empty">Pick up to 6 Pokémon. What they cover together shows up here.</p>';
+  }
+  const times = (count: number): string =>
+    count > 1 ? ` <b>×${count}</b>` : '';
+  const roles = cov.classes
+    .filter(({ count }) => count > 0)
     .map(
       ({ id, count }) =>
-        `<li class="cov-class ${count > 0 ? 'is-on' : ''}" title="${id}${count > 0 ? `: ${count}` : ': none'}">${CLASS_ICONS[id]}<span>${id}</span>${count > 1 ? `<b>${count}</b>` : ''}</li>`,
+        `<li>${CLASS_ICONS[id]}<span>${id}${times(count)}</span></li>`,
     )
     .join('');
-  const threats = cov.threats
-    .map(
-      ({ speciesId, answered }) =>
-        `<li class="cov-threat ${answered ? 'is-on' : ''}" tabindex="0" data-tip="enemy:${speciesId}:${firstWaves.get(speciesId)}" aria-label="${escapeHtml(speciesName(speciesId))}: ${answered ? 'covered' : 'nobody is strong against it'}">${renderPokeIcon(speciesId)}<i aria-hidden="true">${answered ? '✓' : '–'}</i></li>`,
-    )
+  const builds = [...cov.buildTags]
+    .sort((a, b) => b.count - a.count)
+    .map(({ tag, count }) => {
+      const info = BUILD_TAG_INFO[tag];
+      return `<li tabindex="0" data-tip="tag:${tag}">${info.icon}<span>${info.name}${times(count)}</span></li>`;
+    })
     .join('');
   return `
-    <dl class="coverage">
-      <div><dt>Classes</dt><dd><ul>${classes}</ul></dd></div>
-      <div><dt>Attacks</dt><dd>${cov.attackTypes.map(renderTypeBadge).join('') || '<span class="muted">Pick someone</span>'}${cov.melee + cov.ranged > 0 ? `<span class="muted">${cov.melee} melee, ${cov.ranged} ranged</span>` : ''}</dd></div>
-      <div><dt>Early enemies</dt><dd><ul>${threats}</ul></dd></div>
-      ${
-        cov.buildTags.length
-          ? `<div><dt>Can build</dt><dd>${cov.buildTags
-              .map(({ tag, count }) => {
-                const info = BUILD_TAG_INFO[tag];
-                return `<span class="build-chip" style="--c:${info.color}" tabindex="0" data-tip="tag:${tag}">${info.icon}${info.name} <b>${count}</b></span>`;
-              })
-              .join('')}</dd></div>`
-          : ''
-      }
-    </dl>
+    <section class="coverage" aria-label="What your team covers">
+      <div>
+        <h3>Attacks</h3>
+        <div class="chip-row">${cov.attackTypes.map(renderTypeBadge).join('')}</div>
+        ${renderThreats(cov.threats, firstWaves)}
+      </div>
+      <div>
+        <h3>Classes</h3>
+        <ul class="fact-list">${roles}</ul>
+        <p>${cov.melee} melee, ${cov.ranged} ranged</p>
+      </div>
+      <div>
+        <h3>Possible builds</h3>
+        <ul class="fact-list">${builds}</ul>
+      </div>
+    </section>
   `;
 }
 
+/** Why the card cannot be picked right now, if it cannot. */
+function getBlocker(snap: GameSnapshot, sp: PokemonSpecies): string {
+  if (!snap.unlockedIds.includes(sp.id)) {
+    return 'Locked. Recruit it during a run or hatch it from an egg to unlock it.';
+  }
+  if (snap.draftIds.includes(sp.id)) return '';
+  if (snap.draftIds.length >= MAX_ACTIVE_UNITS) return 'Your team is full.';
+  const over = getDraftCost(snap.draftIds) + sp.draftCost - snap.draftBudget;
+  return over > 0 ? `You need ${points(over)} more to pick it.` : '';
+}
+
 function renderDetail(snap: GameSnapshot, sp: PokemonSpecies): string {
-  const owned = snap.unlockedIds.includes(sp.id);
-  const picked = snap.draftIds.includes(sp.id);
-  const spent = getDraftCost(snap.draftIds);
-  const over = spent + sp.draftCost - snap.draftBudget;
-  const note = !owned
-    ? 'Locked. Recruit it during a run or hatch it from an egg to unlock it.'
-    : picked
-      ? 'On your team.'
-      : snap.draftIds.length >= MAX_ACTIVE_UNITS
-        ? 'Your team is full.'
-        : over > 0
-          ? `Costs ${points(over)} more than you have left.`
-          : `Costs ${points(sp.draftCost)}.`;
+  const blocker = getBlocker(snap, sp);
+  const cost = `${points(sp.draftCost)}${snap.draftIds.includes(sp.id) ? ', on your team' : ''}`;
   return `
     <aside class="mon-detail" data-key="${sp.id}" aria-label="${escapeHtml(sp.name)}">
-      <div class="mon-detail-head">
-        ${renderPokeIcon(sp.id, 'lg')}
-        <div>
-          <h2>${escapeHtml(sp.name)}</h2>
-          <div class="chip-row">${renderClassBadge(sp.pokeClass)}${renderSpeciesTypeBadges(sp.id)}</div>
-        </div>
-      </div>
-      <p class="mon-note ${owned && !picked && over > 0 ? 'is-warn' : ''}">${note}</p>
-      ${renderKit(sp)}
-      <h3>Specialisations</h3>
-      ${renderBranchCards(sp)}
-      ${renderDraftSnowflake(sp)}
+      ${renderSpeciesHead(sp, cost)}
+      ${blocker ? `<p class="mon-note">${blocker}</p>` : ''}
+      ${renderSpeciesSheet(sp)}
     </aside>
   `;
 }
@@ -154,7 +178,6 @@ export function renderDraftModal(
   snap: GameSnapshot,
   state: DraftViewState,
 ): string {
-  const spent = getDraftCost(snap.draftIds);
   const { owned, locked } = getDraftRoster(snap.unlockedIds);
   const inspected =
     POKEMON_SPECIES[state.inspectedDraftId ?? ''] ??
@@ -173,31 +196,27 @@ export function renderDraftModal(
   }
   const card = (sp: PokemonSpecies): string =>
     renderRosterCard(snap, sp, sp.id === inspected?.id);
-  const empty = snap.draftIds.length === 0;
 
   return `
     <div class="modal-card dialog wide draft-dialog" data-key="draft" role="dialog" aria-modal="true" aria-labelledby="modal-title-draft" tabindex="-1">
       <header class="modal-header">
         <button type="button" class="btn" data-action="back-difficulty-select">Back</button>
         <h1 class="modal-title" id="modal-title-draft">Draft your team</h1>
-        <button type="button" class="btn" data-action="random-team">Random team</button>
-        <button type="button" class="btn" data-action="clear-draft" ${empty ? 'disabled' : ''}>Clear</button>
-        <button type="button" class="btn btn-primary" data-action="confirm-draft" ${empty ? 'disabled' : ''}>Start run</button>
       </header>
       <div class="draft-body">
         <div class="draft-main">
-          ${renderTray(snap, spent)}
-          ${renderCoverage(getDraftCoverage(snap.draftIds, [...firstWaves.keys()]), firstWaves)}
           <div class="mon-grid" data-key="owned" role="group" aria-label="Pokémon you own">${owned.map(card).join('')}</div>
+          ${renderCoverage(getDraftCoverage(snap.draftIds, [...firstWaves.keys()]), firstWaves)}
           ${
             locked.length
-              ? `<button type="button" class="btn show-locked" data-action="toggle-locked" aria-expanded="${state.showLocked}">${state.showLocked ? 'Hide' : 'Show'} ${locked.length} locked</button>
+              ? `<button type="button" class="show-locked" data-action="toggle-locked" aria-expanded="${state.showLocked}">${state.showLocked ? 'Hide' : 'Show'} ${locked.length} locked</button>
                  ${state.showLocked ? `<div class="mon-grid" data-key="locked" role="group" aria-label="Locked Pokémon">${locked.map(card).join('')}</div>` : ''}`
               : ''
           }
         </div>
         ${inspected ? renderDetail(snap, inspected) : ''}
       </div>
+      ${renderFooter(snap)}
     </div>
   `;
 }
