@@ -72,10 +72,10 @@ describe('Status stacks', () => {
     const state = enemyWith({ poison: 8 }, 'weak', 10);
     applyStatus(state, makeStatusApplication('poison', 2, 'strong', 100));
     expect(getStacks(state, 'poison')).toBe(8);
-    expect(getStatusPower(state, 'poison')).toBeCloseTo(6 * 0.6 + 2 * 6, 5);
+    expect(getStatusPower(state, 'poison')).toBeCloseTo(6 * 0.9 + 2 * 9, 5);
 
     applyStatus(state, makeStatusApplication('poison', 4, 'weaker', 1));
-    expect(getStatusPower(state, 'poison')).toBeCloseTo(6 * 0.6 + 2 * 6, 5);
+    expect(getStatusPower(state, 'poison')).toBeCloseTo(6 * 0.9 + 2 * 9, 5);
   });
 
   it('applies rule changes to caps, power and duration', () => {
@@ -91,7 +91,7 @@ describe('Status stacks', () => {
       }),
     );
     expect(app).toMatchObject({ maxStacks: 12, durationMs: 13000 });
-    expect(app.power).toBeCloseTo(9, 5);
+    expect(app.power).toBeCloseTo(13.5, 5);
     const soak = makeStatusApplication(
       'soaked',
       1,
@@ -144,32 +144,32 @@ describe('Status damage', () => {
   it('poisons per tile moved and not while standing still', () => {
     const state = enemyWith({ poison: 5 });
     expect(sum(tickStatuses(state, 2000))).toBe(0);
-    // 5 stacks x 6% of 100 ATK per tile
-    expect(sum(onEnemyTilesMoved(state, 1))).toBe(30);
-    expect(sum(onEnemyTilesMoved(state, 3))).toBe(90);
+    // 5 stacks x 9% of 100 ATK per tile
+    expect(sum(onEnemyTilesMoved(state, 1))).toBe(45);
+    expect(sum(onEnemyTilesMoved(state, 3))).toBe(135);
     expect(sum(onEnemyTilesMoved(state, 0))).toBe(0);
     expect(sum(onEnemyTilesMoved(createStatusState(), 5))).toBe(0);
   });
 
   it('keeps fractions of small hits', () => {
-    const state = enemyWith({ poison: 1 }, 'a', 5); // 0.3 per tile
+    const state = enemyWith({ poison: 1 }, 'a', 5); // 0.45 per tile
     let total = 0;
     for (let i = 0; i < 10; i++) total += sum(onEnemyTilesMoved(state, 1));
-    expect(total).toBe(3);
+    expect(total).toBe(4);
   });
 
   it('credits every Pokémon for its own stacks', () => {
     const state = enemyWith({ poison: 2 }, 'a', 100);
     applyStatus(state, makeStatusApplication('poison', 3, 'b', 200));
     expect(onEnemyTilesMoved(state, 1)).toEqual([
-      { kind: 'poison', sourceUid: 'a', amount: 12 },
-      { kind: 'poison', sourceUid: 'b', amount: 36 },
+      { kind: 'poison', sourceUid: 'a', amount: 18 },
+      { kind: 'poison', sourceUid: 'b', amount: 54 },
     ]);
   });
 
-  it('hurts idle enemies only with the Smoke Ball rule', () => {
+  it('hurts idle enemies once per idle interval', () => {
     const state = enemyWith({ poison: 5 });
-    expect(sum(tickStatuses(state, 1300, { poisonIdleMs: 1200 }))).toBe(30);
+    expect(sum(tickStatuses(state, 1300, { poisonIdleMs: 1200 }))).toBe(45);
     // Moving restarts the idle clock.
     onEnemyTilesMoved(state, 1);
     expect(sum(tickStatuses(state, 1100, { poisonIdleMs: 1200 }))).toBe(0);
@@ -248,7 +248,7 @@ describe('Reactions', () => {
     const state = enemyWith({ soaked: 1 });
     const hit = { element: 'Electric' as const, damage: 50 };
     expect(reactToHit(state, hit).conduct).toEqual({
-      damage: 30,
+      damage: 23,
       radius: 3,
       shock: 0,
     });
@@ -273,9 +273,9 @@ describe('Reactions', () => {
     expect(getStacks(small, 'poison')).toBe(2);
 
     const state = enemyWith({ poison: 5 });
-    // 5 stacks x 6 per tile x 8 tiles
+    // 5 stacks x 9 per tile x 8 tiles
     expect(reactToHit(state, fire).combust).toEqual({
-      damage: 240,
+      damage: 360,
       radius: 1,
       stacks: 5,
     });
@@ -289,7 +289,7 @@ describe('Reactions', () => {
       { element: 'Fire', damage: 1 },
       rules({ combustKeep: 0.5, combustPct: 0.5 }),
     );
-    expect(combust).toMatchObject({ stacks: 4, damage: 288 });
+    expect(combust).toMatchObject({ stacks: 4, damage: 432 });
     expect(getStacks(state, 'poison')).toBe(4);
   });
 

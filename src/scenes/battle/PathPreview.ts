@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { ENEMY_SPECIES, STRUCTURE_SPECS } from '../../data/pokemon';
 import {
-  findNearestBlockingWall,
-  findPathToWall,
-  findWallbreakerPath,
+  isWallbreaker,
+  planGroundRoute,
   type GridPoint,
 } from '../../engine/pathfinding';
 import type { RunState } from '../../engine/sim';
@@ -80,16 +79,24 @@ export class PathPreview {
     const structures = this.previewStructures(state, selection);
     const routes: PreviewRoute[] = [];
     const targetWalls: GridPoint[] = [];
-    const hasWallbreaker = walkers.some((spec) => spec?.wallDmgMult >= 2);
+    const kinds = new Set(walkers.map(isWallbreaker));
     for (const start of state.portals.flatMap((p) => p.cells)) {
-      collectRoutes(
-        state,
-        start,
-        structures,
-        hasWallbreaker,
-        routes,
-        targetWalls,
-      );
+      // Regular routes first: shared stretches keep the regular colour.
+      for (const isBreaker of [false, true]) {
+        // With nothing on the wave list, show the regular route.
+        if (kinds.size > 0 ? !kinds.has(isBreaker) : isBreaker) continue;
+        const route = planGroundRoute(
+          start,
+          state.tiles,
+          structures,
+          isBreaker,
+        );
+        if (!route) continue;
+        const { path, targetWall } = route;
+        const color = targetWall ? WALLBREAKER_COLOR : ROUTE_COLOR;
+        if (path.length > 1) routes.push({ points: path, color });
+        if (targetWall) targetWalls.push(targetWall);
+      }
     }
 
     this.addSegments(routes);
@@ -239,44 +246,4 @@ export function getHoverWall(
     return null;
   }
   return { ...moving, gx, gy };
-}
-
-/** Adds the routes from one portal cell, and the wall they end at if blocked. */
-function collectRoutes(
-  state: RunState,
-  start: GridPoint,
-  structures: GridStructure[],
-  hasWallbreaker: boolean,
-  routes: PreviewRoute[],
-  targetWalls: GridPoint[],
-): void {
-  const addWallRoute = (points: GridPoint[], wall: GridPoint): void => {
-    if (points.length > 1) routes.push({ points, color: WALLBREAKER_COLOR });
-    targetWalls.push(wall);
-  };
-
-  const regular = findWallbreakerPath(start, state.tiles, structures, false);
-  if (regular?.targetWall) {
-    addWallRoute(regular.path, regular.targetWall);
-    return;
-  }
-  if (regular && regular.path.length > 1) {
-    routes.push({ points: regular.path, color: ROUTE_COLOR });
-    if (!hasWallbreaker) return;
-    const breaker = findWallbreakerPath(start, state.tiles, structures, true);
-    if (breaker?.targetWall && breaker.path.length > 1) {
-      addWallRoute(breaker.path, breaker.targetWall);
-    }
-    return;
-  }
-  const wall = findNearestBlockingWall(start, state.tiles, structures);
-  if (!wall) return;
-  const blocked = new Set(
-    structures
-      .filter(
-        (s) => !s.ruined && s.hp > 0 && STRUCTURE_SPECS[s.kind].blocksGround,
-      )
-      .map((s) => keyOf(s.gx, s.gy)),
-  );
-  addWallRoute(findPathToWall(start, wall, state.tiles, blocked), wall);
 }

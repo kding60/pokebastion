@@ -1,19 +1,23 @@
 import { POKEMON_SPECIES } from '../../data/pokemon';
 import { TILE_SIZE, type MovementType } from '../../types';
-import { selectEnemyTarget, type EnemyTargetUnit } from '../combat';
+import {
+  isEnemyInAttackRange,
+  selectEnemyTarget,
+  type EnemyTargetUnit,
+} from '../combat';
 import {
   CORE_CELLS,
   findEnemyPathToTarget,
-  findNearestBlockingWall,
   findPath,
-  findPathToWall,
-  findWallbreakerPath,
+  isStructureTarget,
+  isWallbreaker,
+  planGroundRoute,
   type GridPoint,
 } from '../pathfinding';
 import { isFlyingSpecies } from '../rules';
 import { getMissChance, getMoveFactor, isDisabled } from '../status';
 import { stepBoss } from './bosses';
-import { ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
+import { AGGRO_RADIUS, ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
 import { attackUnit } from './damage';
 import {
   chebyshevDist,
@@ -41,7 +45,13 @@ import {
 } from './state';
 import { applySlow, stepStatuses, stepTileStatuses } from './statuses';
 import { enemyHitsStructure, explodeBarrel } from './structures';
-import type { RunState, SimContext, SimEnemy, SimUnit } from './types';
+import type {
+  RunState,
+  SimContext,
+  SimEnemy,
+  SimStructure,
+  SimUnit,
+} from './types';
 
 /** Shoves are checked this often, so nothing is pushed through an obstacle. */
 const SHOVE_STEP_PX = TILE_SIZE / 2;
@@ -60,6 +70,40 @@ function isTunnelling({ boss }: SimEnemy): boolean {
 
 function ignoresUnits(state: RunState, enemy: SimEnemy): boolean {
   return state.isFinalRush || (enemySpec(enemy).ignoresUnits ?? false);
+}
+
+/**
+ * Whether an enemy can walk straight up to a unit, each step bringing it closer.
+ * If walls or water are in the way, the way round is long: an enemy that set off
+ * on it would lose sight of the unit, turn back, see it again and never get
+ * anywhere.
+ */
+function canWalkUpTo(
+  state: RunState,
+  movementType: MovementType,
+  from: GridPoint,
+  unit: GridPoint,
+): boolean {
+  if (movementType === 'fly') return true;
+  if (manhattanDist(from.gx, from.gy, unit.gx, unit.gy) <= 1) return true;
+  const isOpen = ({ gx, gy }: GridPoint): boolean => {
+    const tile = state.tiles[gy][gx];
+    if (tile === 'water' || tile === 'tree') return false;
+    if (movementType === 'burrow') return true;
+    const structure = getStructureAt(state, gx, gy);
+    return !structure || !isBlockingWall(structure);
+  };
+  const dx = Math.sign(unit.gx - from.gx);
+  const dy = Math.sign(unit.gy - from.gy);
+  return [
+    { gx: from.gx + dx, gy: from.gy },
+    { gx: from.gx, gy: from.gy + dy },
+  ].some(
+    (next) =>
+      (next.gx !== from.gx || next.gy !== from.gy) &&
+      isOpen(next) &&
+      canWalkUpTo(state, movementType, next, unit),
+  );
 }
 
 export function stepEnemies(sim: SimContext, dtMs: number): void {
@@ -118,12 +162,15 @@ function stepEnemy(
     }
   }
 
-  // Units in range -> aggro nearby units -> Core in range -> blocking wall
+  // A wall it has come to break -> units in range -> aggro nearby units -> Core.
+  // Walls first, so they shelter the Pokémon behind them.
+  if (tryAttackBlockingWall(sim, enemy)) return;
   const decision = selectEnemyTarget({
     gx: enemy.gx,
     gy: enemy.gy,
     range: spec.range ?? 1,
-    aggroRadius: 1,
+    aggroRadius: AGGRO_RADIUS,
+    canReach: (unit) => canWalkUpTo(state, movementType, enemy, unit),
     ignoresUnits: ignoresUnits(state, enemy),
     movementType,
     units: livingUnits,
@@ -145,7 +192,6 @@ function stepEnemy(
     ) {
       computeEnemyPath(sim, enemy, aggroUnit, flyBlocked);
     }
-    if (tryAttackBlockingWall(sim, enemy)) return;
     moveEnemyAlongPath(sim, enemy, dtMs, flyBlocked);
     return;
   }
@@ -160,7 +206,8 @@ function stepEnemy(
     return;
   }
 
-  if (tryAttackBlockingWall(sim, enemy)) return;
+  if (tryShootStructure(sim, enemy)) return;
+
   if (enemy.path.length === 0 || enemy.repathTimerMs <= 0) {
     computeEnemyPath(sim, enemy, undefined, flyBlocked);
   }
@@ -202,11 +249,11 @@ export function computeEnemyPath(
 
   let path: GridPoint[] | null;
   if (!aggroUnit && movementType === 'ground') {
-    const route = findWallbreakerPath(
+    const route = planGroundRoute(
       start,
       state.tiles,
       state.structures.map((s) => s.data),
-      spec.wallDmgMult >= 2,
+      isWallbreaker(spec),
     );
     path = route?.path ?? null;
     enemy.targetWallUid = route?.targetWall?.uid ?? null;
@@ -228,28 +275,7 @@ export function computeEnemyPath(
       : findPath(start, state.tiles, blockedWalls, movementType, blockedFlyers);
   }
 
-  if (path && path.length > 0) {
-    enemy.path = path;
-  } else {
-    enemy.path = [start];
-    const wall =
-      movementType === 'ground'
-        ? findNearestBlockingWall(
-            start,
-            state.tiles,
-            state.structures.map((s) => s.data),
-          )
-        : null;
-    if (wall) {
-      enemy.targetWallUid = wall.uid;
-      enemy.path = findPathToWall(
-        start,
-        wall,
-        state.tiles,
-        getBlockedWallKeys(state),
-      );
-    }
-  }
+  enemy.path = path && path.length > 0 ? path : [start];
   skipPassedWaypoint(enemy);
 }
 
@@ -469,7 +495,7 @@ function attackCore(sim: SimContext, enemy: SimEnemy, cell: GridPoint): void {
   });
 }
 
-/** Hits the wall in the way once next to it. True if the enemy is busy with it. */
+/** Hits the wall it is after once next to it. True if the enemy is busy with it. */
 function tryAttackBlockingWall(sim: SimContext, enemy: SimEnemy): boolean {
   if (movementTypeOf(enemy) !== 'ground' || !enemy.targetWallUid) return false;
   const wall = findStructure(sim.state, enemy.targetWallUid);
@@ -477,17 +503,40 @@ function tryAttackBlockingWall(sim: SimContext, enemy: SimEnemy): boolean {
   const { gx, gy } = wall.data;
   if (manhattanDist(enemy.gx, enemy.gy, gx, gy) > 1) return false;
 
-  const tx = tileCenterX(gx);
-  const ty = tileCenterY(gy);
-  if (beginAttack(sim, enemy, tx, ty, 'structure')) {
-    sim.emit({
-      type: 'impact',
-      vfxKey: enemySpec(enemy).hitVfx,
-      x: tx,
-      y: ty,
-      scale: 0.85,
-    });
-    enemyHitsStructure(sim, enemy, wall);
-  }
+  swingAtStructure(sim, enemy, wall);
   return true;
+}
+
+/** Shooters stop to fire at the nearest structure in range. True if they do. */
+function tryShootStructure(sim: SimContext, enemy: SimEnemy): boolean {
+  const range = enemySpec(enemy).range ?? 1;
+  if (range <= 1 || ignoresUnits(sim.state, enemy)) return false;
+  let nearest: SimStructure | null = null;
+  let nearestDist = Infinity;
+  for (const struct of sim.state.structures) {
+    const { gx, gy } = struct.data;
+    if (!isStructureTarget(struct.data)) continue;
+    if (!isEnemyInAttackRange(enemy.gx, enemy.gy, gx, gy, range)) continue;
+    const dist = Math.hypot(gx - enemy.gx, gy - enemy.gy);
+    if (dist < nearestDist) {
+      nearest = struct;
+      nearestDist = dist;
+    }
+  }
+  if (!nearest) return false;
+  swingAtStructure(sim, enemy, nearest);
+  return true;
+}
+
+function swingAtStructure(
+  sim: SimContext,
+  enemy: SimEnemy,
+  struct: SimStructure,
+): void {
+  const tx = tileCenterX(struct.data.gx);
+  const ty = tileCenterY(struct.data.gy);
+  if (!beginAttack(sim, enemy, tx, ty, 'structure')) return;
+  deliverAttack(sim, enemy, tx, ty, 0.85, () =>
+    enemyHitsStructure(sim, enemy, struct),
+  );
 }

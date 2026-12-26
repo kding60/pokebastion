@@ -108,7 +108,8 @@ npm run dev       # Start local dev server at http://localhost:5173
 
 ```bash
 npm run balance -- --runs 100 --difficulty normal --bot tactician
-npm run balance -- --bot tactician --tag all   # win rate of each build
+npm run balance -- --bot expert --tag all      # win rate of each build, played well
+npm run balance -- --check                     # about a minute; fails when win rates are off target
 npm run balance -- --help
 ```
 

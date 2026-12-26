@@ -158,7 +158,7 @@ export interface BuildRules extends StatusRules {
   overflowRadius: number;
   /** Bonus for chain and arc damage. */
   chainPct: number;
-  /** 0 = off. Poison ticks on enemies that stand still. Relics only. */
+  /** How often Poison ticks on enemies that stand still. Relics only. */
   poisonIdleMs: number;
   /** Share of structure damage split with connected walls. Relics only. */
   structureShare: number;

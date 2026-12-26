@@ -35,15 +35,15 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 2,
     act: 1,
-    hpMult: 1,
+    hpMult: 1.42,
     title: 'Wave 2: Wall Breakers',
-    desc: 'Geodude tear through structures. Keep walls inside your attack range.',
+    desc: 'Geodude and Machop tear through structures. Keep walls inside your attack range.',
     spawns: [group('0074', 3, 3000), group('0066', 3, 2600, 1500)],
   },
   {
     wave: 3,
     act: 1,
-    hpMult: 1,
+    hpMult: 1.9,
     title: 'Wave 3: First Spark',
     desc: 'Poison packs hold the ground while one Magnemite shoots from 3 tiles away. More will follow.',
     spawns: [
@@ -55,7 +55,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 4,
     act: 1,
-    hpMult: 1,
+    hpMult: 2.1,
     title: 'Wave 4: Under the Wall',
     desc: 'Diglett and Sandshrew tunnel below barricades while Poliwag rush above them.',
     spawns: [
@@ -68,7 +68,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
     wave: 5,
     act: 1,
     bossId: 'onix_tunneler',
-    hpMult: 1,
+    hpMult: 1.92,
     title: 'Wave 5: Onix, the Tunneler',
     desc: 'Onix undermines your walls, then rests exposed. Diglett and Geodude open the way.',
     spawns: [
@@ -82,7 +82,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 6,
     act: 2,
-    hpMult: 1.15,
+    hpMult: 2.8,
     title: 'Wave 6: The Flock',
     desc: 'Everything flies. Walls do nothing, and three Magnemite pick off anyone standing still.',
     spawns: [
@@ -95,7 +95,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 7,
     act: 2,
-    hpMult: 1.15,
+    hpMult: 3.4,
     title: 'Wave 7: Heavy Shells',
     desc: 'Slow, tough and hard on walls. A long route buys the time to grind them down.',
     spawns: [
@@ -107,7 +107,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 8,
     act: 2,
-    hpMult: 1.4,
+    hpMult: 3.85,
     title: 'Wave 8: The Swarm',
     desc: 'Dozens of small bugs and Voltorb arrive packed together. Area damage and reactions shine.',
     spawns: [
@@ -119,7 +119,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 9,
     act: 2,
-    hpMult: 1.45,
+    hpMult: 3.5,
     title: 'Wave 9: Lights in the Fog',
     desc: 'Gastly and Magnemite fire over a Cubone screen while Haunter dive in. Spend AP to stay out of reach.',
     spawns: [
@@ -133,7 +133,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
     wave: 10,
     act: 2,
     bossId: 'gengar_curse',
-    hpMult: 1.5,
+    hpMult: 3.0,
     title: 'Wave 10: Gengar, the Curse',
     desc: 'Gengar curses your strongest Pokémon until it moves. Save AP for it.',
     spawns: [
@@ -148,7 +148,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 11,
     act: 3,
-    hpMult: 1.55,
+    hpMult: 3.75,
     title: 'Wave 11: Wildfire Dash',
     desc: 'Fire runners sprint for the Core. Slow them or stop them early; Water attacks hit hardest.',
     spawns: [
@@ -161,7 +161,7 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 12,
     act: 3,
-    hpMult: 1.6,
+    hpMult: 3.35,
     title: 'Wave 12: Flood and Tunnel',
     desc: 'Water runners above, Dugtrio below, and one Crobat that ignores your team and dives at the Core.',
     spawns: [
@@ -175,20 +175,20 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
   {
     wave: 13,
     act: 3,
-    hpMult: 1.5,
+    hpMult: 2.95,
     title: 'Wave 13: Iron Column',
     desc: 'Rhydon, Graveler and Machoke break the front while Magneton shell it from 4 tiles.',
     spawns: [
       group('0067', 4, 2400),
       group('0075', 3, 3500, 1500),
-      group('0082', 4, 3000, 4000),
+      group('0082', 3, 3000, 4000),
       group('0112', 1, 1500, 6000),
     ],
   },
   {
     wave: 14,
     act: 3,
-    hpMult: 1.6,
+    hpMult: 2.9,
     title: 'Wave 14: Everything at Once',
     desc: 'Runners, tunnelers, casters and Crobat divers in one push. No single answer covers it.',
     spawns: [
@@ -197,14 +197,14 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
       group('0051', 3, 3000, 2500),
       group('0093', 3, 3000, 4000),
       group('0059', 2, 5000, 5000),
-      group('0169', 3, 3500, 7000),
+      group('0169', 2, 4500, 7000),
     ],
   },
   {
     wave: 15,
     act: 3,
     bossId: 'mewtwo_barrier',
-    hpMult: 1.6,
+    hpMult: 2.65,
     title: 'Wave 15: Mewtwo, the Final Trial',
     desc: 'Break the barrier with reactions, and keep someone back for when Mewtwo changes sides.',
     spawns: [
@@ -218,6 +218,20 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
 ];
 
 export const RUN_WAVE_COUNT = WAVE_DEFINITIONS.length;
+
+const WAVES_PER_ACT = 5;
+const ACT_COUNT = Math.ceil(RUN_WAVE_COUNT / WAVES_PER_ACT);
+
+/** 0 for waves 1-5, 1 for 6-10, 2 from there. */
+export function getActIndex(wave: number): number {
+  const act = Math.floor((Math.max(1, wave) - 1) / WAVES_PER_ACT);
+  return Math.min(act, ACT_COUNT - 1);
+}
+
+/** Whether an act starts with this wave, not counting the first. */
+export function isNewAct(wave: number): boolean {
+  return wave > 1 && getActIndex(wave) !== getActIndex(wave - 1);
+}
 
 export interface RunDifficultySpec {
   id: RunDifficulty;
@@ -244,11 +258,11 @@ export const RUN_DIFFICULTIES: readonly RunDifficultySpec[] = [
       'Softer enemies and a sturdy Core. Learn the waves and the bosses.',
     maxWaves: RUN_WAVE_COUNT,
     coreMaxHp: 1200,
-    startingGold: 190,
-    bountyMult: 1.1,
-    enemyHpMult: 0.8,
-    enemyAtkMult: 0.8,
-    enemySpeedMult: 0.95,
+    startingGold: 180,
+    bountyMult: 1.05,
+    enemyHpMult: 0.56,
+    enemyAtkMult: 0.9,
+    enemySpeedMult: 0.97,
   },
   {
     id: 'normal',
@@ -270,12 +284,12 @@ export const RUN_DIFFICULTIES: readonly RunDifficultySpec[] = [
     subtitle:
       'Tougher enemies and tighter gold. Bring a build that works together.',
     maxWaves: RUN_WAVE_COUNT,
-    coreMaxHp: 800,
-    startingGold: 140,
-    bountyMult: 0.9,
-    enemyHpMult: 1.3,
-    enemyAtkMult: 1.2,
-    enemySpeedMult: 1.05,
+    coreMaxHp: 900,
+    startingGold: 150,
+    bountyMult: 0.95,
+    enemyHpMult: 1.12,
+    enemyAtkMult: 1.1,
+    enemySpeedMult: 1.03,
   },
   {
     id: 'expert',
@@ -284,12 +298,12 @@ export const RUN_DIFFICULTIES: readonly RunDifficultySpec[] = [
     subtitle:
       'For a grown collection and a sharp build. Mistakes reach the Core.',
     maxWaves: RUN_WAVE_COUNT,
-    coreMaxHp: 650,
-    startingGold: 120,
-    bountyMult: 0.85,
-    enemyHpMult: 1.65,
-    enemyAtkMult: 1.4,
-    enemySpeedMult: 1.1,
+    coreMaxHp: 800,
+    startingGold: 140,
+    bountyMult: 0.9,
+    enemyHpMult: 1.25,
+    enemyAtkMult: 1.2,
+    enemySpeedMult: 1.06,
   },
 ];
 

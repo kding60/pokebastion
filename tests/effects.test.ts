@@ -520,8 +520,8 @@ describe('Actions', () => {
         ),
         'damage',
       )[0].amount;
-    expect(move(2)).toBe(100); // 50% + 2 x 25%
-    expect(move(20)).toBe(250); // 50% + the 200% cap
+    expect(move(2)).toBe(300); // 200% + 2 x 50%
+    expect(move(20)).toBe(600); // 200% + the 400% cap
 
     const ironBall = compileTeam({ members: [], artifacts: ['iron_ball'] });
     const [burst] = resolveEvent(
@@ -575,10 +575,10 @@ describe('Actions', () => {
       ledger,
     );
     expect(ofType(requests, 'readyAttack')).toHaveLength(1);
-    const damages = [1, 2, 3].map(
+    const damages = [1, 2, 3, 4].map(
       () => resolveHit(team, basic(target), b, ledger).damage,
     );
-    expect(damages).toEqual([95, 95, 50]);
+    expect(damages).toEqual([110, 110, 110, 50]);
   });
 
   it('caps stacked empowerment', () => {
@@ -624,8 +624,8 @@ describe('Actions', () => {
     for (let i = 0; i < 6; i++) resolveEvent(team, move, b, ledger);
     const none = getStatMods(base, 'a', b, createEffectLedger());
     const mods = getStatMods(team, 'a', b, ledger);
-    expect(mods.speedPct - none.speedPct).toBeCloseTo(0.6, 5);
-    expect(mods.atkPct - none.atkPct).toBeCloseTo(0.4, 5);
+    expect(mods.speedPct - none.speedPct).toBeCloseTo(1, 5);
+    expect(mods.atkPct - none.atkPct).toBeCloseTo(1, 5);
 
     const timed = teamWith({
       on: 'moved',
@@ -677,7 +677,7 @@ describe('Actions', () => {
       createEffectLedger(),
     );
     expect(ofType(requests, 'freeUlt')).toEqual([
-      { type: 'freeUlt', unitUid: 'c', power: 0.5, depth: 1 },
+      { type: 'freeUlt', unitUid: 'c', power: 0.75, depth: 1 },
     ]);
   });
 });
@@ -699,7 +699,7 @@ describe('Direct hits', () => {
     const first = resolveHit(team, basic(t, hit), b, createEffectLedger());
     expect(first.reactions).toEqual(['conduct']);
     expect(ofType(first.requests, 'damage')).toEqual([
-      expect.objectContaining({ enemyUid: 'n', amount: 30, kind: 'reaction' }),
+      expect.objectContaining({ enemyUid: 'n', amount: 23, kind: 'reaction' }),
     ]);
     // The same Ult hitting the neighbour does not arc back.
     const second = resolveHit(team, basic(near, hit), b, createEffectLedger());
@@ -723,7 +723,7 @@ describe('Direct hits', () => {
     );
     expect(ofType(requests, 'damage')[0]).toMatchObject({
       enemyUid: 'f',
-      amount: 39,
+      amount: 30,
     });
     expect(
       ofType(requests, 'status').find((r) => r.enemyUid === 'f')?.application,
@@ -745,8 +745,8 @@ describe('Direct hits', () => {
     expect(
       ofType(requests, 'damage').map((r) => [r.enemyUid, r.amount]),
     ).toEqual([
-      ['t', 240],
-      ['n', 240],
+      ['t', 360],
+      ['n', 360],
     ]);
   });
 
@@ -864,7 +864,7 @@ describe('Guards and walls', () => {
     });
     expect(team.units.a.rules.poisonMaxStacks).toBe(12);
     expect(team.units.b.rules.poisonMaxStacks).toBe(12);
-    expect(team.rules.poisonIdleMs).toBe(1200);
+    expect(team.rules.poisonIdleMs).toBe(600);
     expect(team.units.b.triggers.damaged?.length ?? 0).toBeGreaterThan(
       team.units.a.triggers.damaged?.length ?? 0,
     );

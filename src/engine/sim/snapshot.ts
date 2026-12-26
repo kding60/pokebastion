@@ -3,7 +3,7 @@ import { DRAFT_BUDGET, getShopRerollCost } from '../rules';
 import { buildPokemonProgressMap, getUnlockedIds } from '../save';
 import { computeLiveStats } from './stats';
 import type { RunState, SimContext, SimUnit } from './types';
-import { getClosingPortal } from './wave';
+import { getClosingPortal } from '../pathfinding';
 
 /** Snapshot fields that belong to the UI session rather than to the run. */
 export type UiSnapshotKeys =
@@ -47,7 +47,7 @@ function countPendingSpawns(state: RunState): GameSnapshot['pendingSpawns'] {
 
 export function buildRunSnapshot(sim: SimContext): RunSnapshot {
   const { state, save } = sim;
-  const closingId = getClosingPortal(state)?.id;
+  const closingId = getClosingPortal(state.wave, state.portals)?.id;
   return {
     phase: state.phase,
     wave: state.wave,

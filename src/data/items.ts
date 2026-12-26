@@ -5,6 +5,7 @@ import {
   empower,
   empowered,
   neighbours,
+  nextTo,
   on,
   others,
   rule,
@@ -205,7 +206,7 @@ const HELD_ITEM_DATA: Record<string, ItemData> = {
     name: 'Eviolite',
     rarity: 'Rare',
     spriteSlug: 'eviolite',
-    cost: 135,
+    cost: 110,
     hpMult: 1.15,
     defBonus: 8,
     special: 'eviolite_unevolved',
@@ -387,7 +388,7 @@ const RELIC_DATA: Record<string, RelicData> = {
     name: 'Smoke Ball',
     rarity: 'Uncommon',
     spriteSlug: 'smoke-ball',
-    effects: [rule('poisonIdleMs', 1200)],
+    effects: [rule('poisonIdleMs', 600)],
   },
   toxic_orb: {
     tags: ['toxic'],
@@ -401,7 +402,7 @@ const RELIC_DATA: Record<string, RelicData> = {
     name: 'Flame Orb',
     rarity: 'Rare',
     spriteSlug: 'flame-orb',
-    effects: [rule('combustKeep', 0.5)],
+    effects: [rule('combustKeep', 0.5), rule('combustPct', 0.3)],
   },
 
   // Fortress
@@ -411,7 +412,10 @@ const RELIC_DATA: Record<string, RelicData> = {
     rarity: 'Uncommon',
     spriteSlug: 'hard-stone',
     ruleDesc: 'Structures have +40% max HP.',
-    effects: [rule('structureShare', 0.5)],
+    effects: [
+      rule('structureShare', 0.5),
+      { mod: 'stat', stat: 'atk', pct: 0.12, when: [nextTo('wall')] },
+    ],
   },
   sticky_barb: {
     tags: ['fortress'],

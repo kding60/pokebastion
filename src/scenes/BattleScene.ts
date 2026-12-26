@@ -6,7 +6,7 @@ import {
   STRUCTURE_SPECS,
 } from '../data/pokemon';
 import { TARGET_PRIORITIES } from '../engine/combat';
-import type { GridPoint } from '../engine/pathfinding';
+import { getClosingPortal, type GridPoint } from '../engine/pathfinding';
 import {
   hatchEggFromSave,
   loadPlayerSave,
@@ -40,7 +40,6 @@ import {
   setStatus,
   speciesName,
 } from '../engine/sim/state';
-import { getClosingPortal } from '../engine/sim/wave';
 import {
   type ContextInspectTarget,
   type EggHatchResult,
@@ -332,7 +331,7 @@ export class BattleScene extends Phaser.Scene {
       this,
       state.portals,
       this.portalVisuals,
-      getClosingPortal(state)?.id,
+      getClosingPortal(state.wave, state.portals)?.id,
       {
         hasFly: movements.includes('fly'),
         hasBurrow: movements.includes('burrow'),

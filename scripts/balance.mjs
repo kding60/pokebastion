@@ -1,5 +1,6 @@
 // Plays many bot runs on the real simulation and prints a balance report.
 // Usage: npm run balance -- --runs 200 --difficulty normal --bot tactician
+// With --check it plays a fixed set of runs and fails when balance is off target.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
 const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
-const BOTS = ['passive', 'static', 'tactician'];
+const BOTS = ['passive', 'static', 'tactician', 'expert'];
 const TAGS = ['storm', 'toxic', 'fortress', 'blink', 'battery'];
 const COLLECTIONS = ['starter', 'full'];
 const RUNS_PER_BATCH = 5;
@@ -19,14 +20,18 @@ const HELP = `Usage: npm run balance -- [options]
   --runs N          runs per bot, difficulty and --tag (default 300)
   --difficulty D    ${DIFFICULTIES.join(', ')}; comma-separated (default all)
   --bot B           ${BOTS.join(', ')}; comma-separated (default all)
-  --tag T           build the tactician follows: ${TAGS.join(', ')},
-                    or all; comma-separated (default: it picks one per run)
+  --tag T           build the tactician and expert follow: ${TAGS.join(', ')},
+                    or all; comma-separated (default: tacticians take turns,
+                    experts pick the best one for their draft)
   --collection C    draft from a "starter" save or the "full" roster (default starter)
   --potential N     Potential stars on every species, 0-5 (default 0)
   --seed N          first seed; the same seeds give the same report (default 1)
   --min-runs N      hide choices seen in fewer runs (default 10)
   --jobs N          worker processes (default: half the CPU cores)
-  --json FILE       also write the summary and every run as JSON`;
+  --json FILE       also write the summary and every run as JSON
+  --check           play a fixed set of runs instead (about a minute) and exit
+                    with an error when win rates are outside the targets;
+                    only --seed and --jobs apply`;
 
 const self = fileURLToPath(import.meta.url);
 
@@ -65,6 +70,7 @@ function readOptions() {
         'min-runs': { type: 'string', default: '10' },
         jobs: { type: 'string' },
         json: { type: 'string' },
+        check: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },
     }).values;
@@ -149,7 +155,9 @@ async function main() {
     DIFFICULTIES,
   )) {
     for (const bot of readList('bot', options.bot, BOTS)) {
-      for (const tag of bot === 'tactician' ? tags : [null]) {
+      for (const tag of bot === 'tactician' || bot === 'expert'
+        ? tags
+        : [null]) {
         for (let i = 0; i < runs; i++) {
           const seed = firstSeed + i;
           queue.push({ difficulty, bot, tag, seed, collection, potential });
@@ -164,7 +172,7 @@ async function main() {
     await build({
       stdin: {
         contents:
-          "export * from './src/engine/balanceSim'; export * from './src/engine/balanceReport';",
+          "export * from './src/engine/balanceSim'; export * from './src/engine/balanceReport'; export * from './src/engine/balanceCheck';",
         resolveDir: path.resolve(path.dirname(self), '..'),
       },
       bundle: true,
@@ -173,13 +181,22 @@ async function main() {
       outfile: bundlePath,
       logLevel: 'error',
     });
+    const { summarizeRuns, formatBalanceReport, planCheck, checkBalance } =
+      await import(pathToFileURL(bundlePath).href);
     const startedAt = Date.now();
-    const records = await playAll(bundlePath, queue, jobs);
+    const records = await playAll(
+      bundlePath,
+      options.check ? planCheck(firstSeed) : queue,
+      jobs,
+    );
     const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
 
-    const { summarizeRuns, formatBalanceReport } = await import(
-      pathToFileURL(bundlePath).href
-    );
+    if (options.check) {
+      const { isOk, report } = checkBalance(records);
+      console.log(`${report}\n\n${records.length} runs in ${seconds} s.`);
+      if (!isOk) process.exitCode = 1;
+      return;
+    }
     const summary = summarizeRuns(records);
     console.log(formatBalanceReport(summary, minRuns));
     console.log(

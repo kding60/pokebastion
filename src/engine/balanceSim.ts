@@ -14,10 +14,10 @@ import {
   computeUnitMaxHp,
 } from './combat';
 import type { EffectTrace } from './effects';
-import { getEnemySpawnStats, getWaveTotals } from './rules';
+import { BUILD_TAGS, getEnemySpawnStats, getWaveTotals } from './rules';
 import { createDefaultSave, type PlayerSave } from './save';
 import { createSeededRng, RunSim, SIM_STEP_MS, type SimHooks } from './sim';
-import { type BotKind, createBot, draftTeam } from './sim/bots';
+import { type BotKind, createBot } from './sim/bots';
 
 /**
  * Balance testing. Bots play whole runs on the same simulation the game uses,
@@ -107,7 +107,10 @@ export interface RunOptions {
   bot: BotKind;
   difficulty: RunDifficulty;
   seed: number;
-  /** The build a tactician follows. It picks one itself when this is left out. */
+  /**
+   * The build to follow. When left out, tacticians take turns by seed and
+   * experts choose with their draft.
+   */
   tag?: BuildTag | null;
   collection?: Collection;
   /** Potential stars on every unlocked species. */
@@ -217,11 +220,13 @@ export function simulateRun(options: RunOptions): RunRecord {
   });
   sim.openDifficultySelect();
   sim.selectDifficulty(difficulty);
-  const tag = options.bot === 'tactician' ? (options.tag ?? null) : null;
-  draftTeam(sim, botRng, tag);
+  const tag =
+    options.tag ??
+    (options.bot === 'tactician' ? BUILD_TAGS[seed % BUILD_TAGS.length] : null);
+  const bot = createBot(options.bot, botRng, tag);
+  bot.draft(sim);
   sim.confirmDraft();
 
-  const bot = createBot(options.bot, botRng, tag);
   // Re-read on every use: commands and steps change it behind TypeScript's back.
   const phase = (): string => sim.state.phase;
   while (phase() === 'PREP') {
@@ -292,6 +297,7 @@ export interface GroupSummary {
 
 /** How runs that went for one build did. */
 export interface TagSummary {
+  bot: BotKind;
   difficulty: RunDifficulty;
   tag: BuildTag;
   runs: number;
@@ -371,13 +377,14 @@ function standardError(values: readonly number[]): number {
 }
 
 function summarizeTags(runs: readonly RunRecord[]): TagSummary[] {
-  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.tag}`);
+  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.bot}:${r.tag}`);
   return groups.flatMap((group) => {
-    const [{ difficulty, tag }] = group;
+    const [{ bot, difficulty, tag }] = group;
     if (!tag) return [];
     const waves = group.map((r) => r.wavesCleared);
     return [
       {
+        bot,
         difficulty,
         tag,
         runs: group.length,

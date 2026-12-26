@@ -1,4 +1,5 @@
 import { STRUCTURE_SPECS } from '../data/pokemon';
+import { getActIndex, isNewAct } from '../data/waves';
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -503,14 +504,22 @@ export function findPath(
   );
 }
 
+/** Enemies that hit structures at least this hard count as wall-breakers. */
+const WALLBREAKER_MIN_MULT = 2;
+
+export function isWallbreaker(spec: { wallDmgMult: number }): boolean {
+  return spec.wallDmgMult >= WALLBREAKER_MIN_MULT;
+}
+
 /**
- * Tile-equivalent traversal penalty for a standing wall when pathing a wallbreaker.
- * Scales with remaining HP so tougher or double-layered walls deter breaches,
- * while long mazes or weakened walls invite wallbreakers to smash through.
+ * How many tiles of detour an enemy accepts before it goes through a standing
+ * wall instead. Grows with the wall's remaining HP, and adds up over layers, so
+ * a maze works while a long way round a thin wall does not. For a fresh wooden
+ * barricade ground enemies walk 5 extra tiles; wall-breakers only 2.
  */
-export function getWallTraversalCost(hp: number, isWallbreaker = true): number {
+export function getWallTraversalCost(hp: number, isBreaker = true): number {
   const clamped = Math.max(0, hp);
-  return isWallbreaker ? 2 + clamped / 25 : 6 + clamped / 15;
+  return isBreaker ? 1 + clamped / 120 : 4 + clamped / 80;
 }
 
 export interface WallbreakerPathResult {
@@ -521,13 +530,13 @@ export interface WallbreakerPathResult {
 /**
  * 8-directional A* for ground enemies that prefers open paths around walls,
  * but will breach a wall if the open detour is too far (Clash of Clans style).
- * Wallbreakers (`isWallbreaker = true`) have a lower wall cost than regular ground units.
+ * Wallbreakers (`isBreaker = true`) have a lower wall cost than regular ground units.
  */
 export function findWallbreakerPath(
   start: GridPoint,
   tiles: TileKind[][],
   structures: readonly GridStructure[],
-  isWallbreaker = true,
+  isBreaker = true,
 ): WallbreakerPathResult | null {
   const wallMap = new Map<number, GridStructure>();
   const wallCostMask = new Float64Array(GRID_COLS * GRID_ROWS);
@@ -535,7 +544,7 @@ export function findWallbreakerPath(
     if (!s.ruined && s.hp > 0 && STRUCTURE_SPECS[s.kind].blocksGround) {
       const idx = s.gy * GRID_COLS + s.gx;
       wallMap.set(idx, s);
-      wallCostMask[idx] = getWallTraversalCost(s.hp, isWallbreaker);
+      wallCostMask[idx] = getWallTraversalCost(s.hp, isBreaker);
     }
   }
 
@@ -575,6 +584,90 @@ export function findWallbreakerPath(
     }
   }
   return { path, targetWall: null };
+}
+
+/** How far off its route a wall-breaker goes to smash a structure. */
+const BREAKER_SEEK_RADIUS = 2;
+const BREAKER_SEEK_STEPS = 3;
+
+/** What enemies attack on purpose. Traps go off when they walk in. */
+export function isStructureTarget(s: GridStructure): boolean {
+  return (
+    !s.ruined && s.hp > 0 && s.kind !== 'barrel' && s.kind !== 'honey_trap'
+  );
+}
+
+/** Bends a wall-breaker's route to the first structure standing close to it. */
+function seekStructureNearRoute(
+  route: WallbreakerPathResult,
+  tiles: TileKind[][],
+  structures: readonly GridStructure[],
+): WallbreakerPathResult {
+  const bait = structures.filter(isStructureTarget);
+  if (bait.length === 0) return route;
+  const blocked = new Set(
+    bait
+      .filter((s) => STRUCTURE_SPECS[s.kind].blocksGround)
+      .map((s) => `${s.gx},${s.gy}`),
+  );
+  for (let i = 0; i < route.path.length; i++) {
+    const from = route.path[i];
+    let best: { path: GridPoint[]; target: GridStructure } | null = null;
+    for (const target of bait) {
+      const dist = Math.max(
+        Math.abs(target.gx - from.gx),
+        Math.abs(target.gy - from.gy),
+      );
+      if (dist > BREAKER_SEEK_RADIUS) continue;
+      const path = findPathToWall(from, target, tiles, blocked);
+      const steps = path.length - 1;
+      const isReached = path.every(
+        (p, j) =>
+          j === 0 ||
+          Math.abs(p.gx - path[j - 1].gx) + Math.abs(p.gy - path[j - 1].gy) ===
+            1,
+      );
+      if (!isReached || steps > BREAKER_SEEK_STEPS) continue;
+      if (!best || steps < best.path.length - 1) best = { path, target };
+    }
+    if (best) {
+      return {
+        path: [...route.path.slice(0, i), ...best.path],
+        targetWall: best.target,
+      };
+    }
+  }
+  return route;
+}
+
+/**
+ * The way a ground enemy takes from `start`, and the structure it stops to
+ * break, if any. The simulation and the PREP preview both use this, so what the
+ * preview draws is what enemies do.
+ */
+export function planGroundRoute(
+  start: GridPoint,
+  tiles: TileKind[][],
+  structures: readonly GridStructure[],
+  isBreaker: boolean,
+): WallbreakerPathResult | null {
+  const route = findWallbreakerPath(start, tiles, structures, isBreaker);
+  if (route) {
+    return isBreaker ? seekStructureNearRoute(route, tiles, structures) : route;
+  }
+  const wall = findNearestBlockingWall(start, tiles, structures);
+  if (!wall) return null;
+  const blocked = new Set(
+    structures
+      .filter(
+        (s) => !s.ruined && s.hp > 0 && STRUCTURE_SPECS[s.kind].blocksGround,
+      )
+      .map((s) => `${s.gx},${s.gy}`),
+  );
+  return {
+    path: findPathToWall(start, wall, tiles, blocked),
+    targetWall: wall,
+  };
 }
 
 /**
@@ -679,7 +772,7 @@ function bfs4(
 export function findNearestBlockingWall(
   start: GridPoint,
   tiles: TileKind[][],
-  structures: GridStructure[],
+  structures: readonly GridStructure[],
 ): GridStructure | null {
   if (!inBounds(start.gx, start.gy)) return null;
 
@@ -790,6 +883,21 @@ export function isPortalBufferTile(
   return false;
 }
 
+/** By act. Portals hold for an act and change when the next one starts. */
+const PORTAL_COUNTS = [2, 3, 3];
+const PORTAL_SPANS = [2, 3, 3];
+
+/** The portal that closes on the next wave to make room for another. */
+export function getClosingPortal(
+  wave: number,
+  portals: readonly SpawnPortal[],
+): SpawnPortal | undefined {
+  return isNewAct(wave + 1) &&
+    portals.length >= PORTAL_COUNTS[getActIndex(wave + 1)]
+    ? portals[0]
+    : undefined;
+}
+
 function buildPortalCandidates(
   wave: number,
   tiles: TileKind[][],
@@ -814,7 +922,7 @@ function buildPortalCandidates(
 
   return (side: PortalSide): GridPoint[][] => {
     const groups: GridPoint[][] = [];
-    const span = wave >= 2 ? 3 : 2;
+    const span = PORTAL_SPANS[getActIndex(wave)];
     if (side === 'west' || side === 'east') {
       const gx = side === 'west' ? 0 : GRID_COLS - 1;
       for (let y = 2; y <= GRID_ROWS - 2 - span; y++) {
@@ -858,8 +966,8 @@ function shuffledSides(rng: () => number): PortalSide[] {
 }
 
 /**
- * Rolls 2 (Waves 1-2) or 3 (Wave 3+) randomized 2-3 tile spawn portals along
- * the outer map borders, avoiding trees, water, core, and standing structures.
+ * Rolls the act's portals (2 in act 1, 3 after that) on different sides of the
+ * outer map border, avoiding trees, water, core, and standing structures.
  */
 export function rollWavePortals(
   wave: number,
@@ -868,7 +976,7 @@ export function rollWavePortals(
   rng: () => number = Math.random,
 ): SpawnPortal[] {
   const candidatesForSide = buildPortalCandidates(wave, tiles, structures);
-  const targetCount = wave >= 3 ? 3 : 2;
+  const targetCount = PORTAL_COUNTS[getActIndex(wave)];
   const portals: SpawnPortal[] = [];
   for (const side of shuffledSides(rng)) {
     if (portals.length >= targetCount) break;
@@ -890,9 +998,9 @@ export function rollWavePortals(
 }
 
 /**
- * Rolling 1-portal rotation: keeps portals fixed on even waves, expands to 3
- * portals on Wave 3 without moving existing ones, and on odd waves >= 5 drops
- * the oldest portal (`currentPortals[0]`) and opens 1 new portal.
+ * Keeps the portals for a whole act, so building towards a route pays off. One
+ * thing changes on each act's first wave: a third portal opens in act 2, and in
+ * act 3 the oldest closes while another opens.
  */
 export function rotateWavePortals(
   wave: number,
@@ -904,15 +1012,10 @@ export function rotateWavePortals(
   if (wave <= 1 || currentPortals.length === 0) {
     return rollWavePortals(wave, tiles, structures, rng);
   }
-  if (wave % 2 === 0) {
-    return [...currentPortals];
-  }
+  if (!isNewAct(wave)) return [...currentPortals];
 
-  const targetCount = wave >= 3 ? 3 : 2;
-  const kept =
-    currentPortals.length < targetCount
-      ? [...currentPortals]
-      : currentPortals.slice(1);
+  const closing = getClosingPortal(wave - 1, currentPortals);
+  const kept = currentPortals.filter((p) => p !== closing);
   const usedSides = new Set(kept.map((p) => p.side));
   const candidatesForSide = buildPortalCandidates(wave, tiles, structures);
   const sides = shuffledSides(rng);

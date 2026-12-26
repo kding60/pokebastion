@@ -237,7 +237,7 @@ const UPGRADE_DATA: UpgradeData[] = [
     targetClass: 'Marksman',
     rangeBonus: 1,
     effects: [
-      { mod: 'damage', pct: 0.2, when: [{ if: 'targetFarther', tiles: 4 }] },
+      { mod: 'damage', pct: 0.1, when: [{ if: 'targetFarther', tiles: 4 }] },
     ],
   },
   {

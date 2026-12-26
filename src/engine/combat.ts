@@ -476,6 +476,8 @@ export interface SelectEnemyTargetInput {
   gy: number;
   range?: number;
   aggroRadius?: number;
+  /** Whether a unit in the aggro radius can be walked up to. */
+  canReach?: (unit: EnemyTargetUnit) => boolean;
   ignoresUnits?: boolean;
   movementType?: MovementType;
   units: readonly EnemyTargetUnit[];
@@ -533,7 +535,8 @@ function pickNearestLowestHpUnit(
  * 1) Unless `ignoresUnits`, prioritize living units within 1 cell over the Core.
  * 2) If a Core cell is in attack range, attack it (unless overridden by step 1).
  * 3) Unless `ignoresUnits`, attack nearest (then lowest HP) living unit in attack range,
- *    or aggro onto nearest living unit within `aggroRadius` (default 1 cell).
+ *    or aggro onto the nearest living unit it can reach within `aggroRadius`
+ *    (default 1 cell).
  */
 export function selectEnemyTarget(
   input: SelectEnemyTargetInput,
@@ -602,7 +605,8 @@ export function selectEnemyTarget(
       (u) =>
         (canTargetFlying || !u.isFlying) &&
         Math.max(Math.abs(u.gx - input.gx), Math.abs(u.gy - input.gy)) <=
-          aggroRadius,
+          aggroRadius &&
+        (input.canReach?.(u) ?? true),
     );
     if (aggroUnit) {
       return {

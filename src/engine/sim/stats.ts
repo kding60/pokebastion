@@ -72,7 +72,7 @@ export function computeStructureMaxHp(
   sim: SimContext,
   kind: StructureKind,
 ): number {
-  return getEffectiveStructureMaxHp(kind, sim.state.artifacts);
+  return getEffectiveStructureMaxHp(kind, sim.state.artifacts, sim.state.wave);
 }
 
 function isNearWaterOrStructure(

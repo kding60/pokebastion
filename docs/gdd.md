@@ -97,7 +97,7 @@ Their general behavior:
 3. Attack Pokémon or structures when their behavior or circumstances require it.
 4. Continue toward the core when a valid route is available.
 
-Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path (splitting evenly across tied routes), detouring around walls unless all routes are blocked or a detour exceeds ~2.5× straight-line distance. Enemies stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
+Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path and walk around a wall as long as the way round is short. Each wall has a price in extra tiles, which grows with the HP it has left: about 5 tiles for a fresh Barricade and 8 for a Stone Wall. When the detour costs more than the walls in the way, they stop and break through. Prices add up over layers, so a maze still works, while a single thin wall does not send anyone across the map. **Wall-breakers** pay a much lower price and also turn aside to smash structures up to 2 tiles from their route. Ranged enemies shoot structures in reach, but only when no Pokémon is. Enemies turn on Pokémon within 2 tiles that they can walk straight up to. Otherwise they stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
 
 ### When All Routes Are Blocked
 
@@ -135,12 +135,12 @@ Construction is one of the game's central mechanics. Players can build defensive
 
 Walls are used to manipulate enemy movement and create defensive chokepoints. Walls persist throughout the entire run unless destroyed. Different wall types have different durability, costs, and defensive properties.
 
-| Wall              | Cost  | Role                                     |
-| ----------------- | ----- | ---------------------------------------- |
-| **Barricade**     | `₽20` | Cheap way to bend a path                 |
-| **Thorn Wall**    | `₽40` | Reflects damage back to melee attackers  |
-| **Stone Wall**    | `₽50` | High durability, holds a chokepoint      |
-| **Flame Brazier** | `₽55` | Blocks and burns the enemies touching it |
+| Wall              | Cost  | Role                                      |
+| ----------------- | ----- | ----------------------------------------- |
+| **Barricade**     | `₽15` | Cheap way to bend a path                  |
+| **Thorn Wall**    | `₽35` | Returns half of every hit to the attacker |
+| **Stone Wall**    | `₽40` | High durability, holds a chokepoint       |
+| **Flame Brazier** | `₽45` | Blocks and burns the enemies touching it  |
 
 ### Wall Durability
 
@@ -152,6 +152,8 @@ Players can:
 - Construct new walls in different locations.
 
 Repairing walls requires Pokédollars.
+
+Structures grow with the enemies: their HP, damage, and healing are 1.5× the base values in act 2 and 2× in act 3, for those already standing too.
 
 ### Persistent Fortifications
 
@@ -169,11 +171,11 @@ Pokémon stay the main source of damage. Structures shape terrain, support the t
 
 | Structure         | Cost  | Function                                                         |
 | ----------------- | ----- | ---------------------------------------------------------------- |
-| **Berry Bush**    | `₽70` | Heals the Pokémon next to it                                     |
-| **Tempo Shrine**  | `₽80` | Charges the Ults of the Pokémon next to it                       |
-| **Honey Trap**    | `₽35` | Slows ground enemies and burrowers that cross it                 |
-| **Lightning Rod** | `₽65` | Zaps and slows flying enemies nearby                             |
-| **Bomb Barrel**   | `₽30` | One-time blast, set off by the player or by an enemy breaking it |
+| **Berry Bush**    | `₽55` | Heals the Pokémon next to it                                     |
+| **Tempo Shrine**  | `₽65` | Charges the Ults of the Pokémon next to it                       |
+| **Honey Trap**    | `₽25` | Slows ground enemies and burrowers that cross it                 |
+| **Lightning Rod** | `₽50` | Zaps and slows flying enemies nearby                             |
+| **Bomb Barrel**   | `₽25` | One-time blast, set off by the player or by an enemy breaking it |
 
 A structure at zero HP shows a **ruined state** and does nothing until it is repaired in prep. A Bomb Barrel is gone once it explodes.
 
@@ -297,13 +299,13 @@ A Pokémon's class does not need to be determined exclusively by its elemental t
 
 Statuses stack, expire, and remember who applied them, so their damage, kills, and Ult charge go to the right Pokémon.
 
-| Status     | Effect                                            |
-| ---------- | ------------------------------------------------- |
-| **Burn**   | Damage over time per stack                        |
-| **Poison** | Damage per stack for every tile the enemy travels |
-| **Soaked** | Slightly slower; conducts Electric                |
-| **Chill**  | Slower per stack; freezes at 5 stacks             |
-| **Shock**  | Short stuns at an interval                        |
+| Status     | Effect                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------- |
+| **Burn**   | Damage over time per stack                                                              |
+| **Poison** | Damage per stack for every tile the enemy travels, or every 1.5 seconds it stands still |
+| **Soaked** | Slightly slower; conducts Electric                                                      |
+| **Chill**  | Slower per stack; freezes at 5 stacks                                                   |
+| **Shock**  | Short stuns at an interval                                                              |
 
 Two statuses, or a status and the right attack type, set off a reaction:
 
@@ -339,7 +341,7 @@ Movement action points are a **shared team resource** (one unified AP pool rathe
 The system:
 
 - The team starts with **8 AP** and can hold **10**.
-- **Between waves:** +3 AP after each wave. Unused AP carries over up to the cap.
+- **Between waves:** +4 AP after each wave. Unused AP carries over up to the cap.
 - **During combat:** +1 AP per 6 enemy kills. Blink branches and relics refund more, with a cap per wave.
 
 There is no additional movement cooldown. Movement is limited by available AP, not by a separate cooldown timer. This creates a long-term resource decision: reposition aggressively now or preserve mobility for later waves.
@@ -436,9 +438,9 @@ Waves are **written by hand**, not generated. With one map, each wave can teach 
 - **One idea per wave,** named in its title and description, such as _Under the Wall_ (burrowers) or _The Swarm_ (area damage).
 - **Warnings before tests.** A new kind of threat first shows up alone, one or more waves before it comes in numbers.
 - **Bosses on waves 5, 10, and 15** (see [section 12](#12-boss-encounters)).
-- **A steady climb.** Total enemy HP rises every wave. A boss wave is a spike, and the wave after it may be a little easier.
+- **A steady climb.** Total enemy HP rises every wave. A boss wave is a spike, and the wave after it may be a little easier. When a boss falls, the Core gets back 25% of its HP.
 
-The preparation phase shows the next wave, its open portals, and who on the team beats it. The portals change from wave to wave, so a defense has to cover more than one side.
+The preparation phase shows the next wave, its open portals, and who on the team beats it. The portals stay for a whole act, so a defense is worth building: 2 in act 1, 3 in acts 2 and 3. When an act ends, one portal closes and another side opens, which the game announces a wave ahead.
 
 If the last enemies of a wave hold out for too long, they stop fighting and rush the Core, so no wave can stall.
 
@@ -480,7 +482,7 @@ Branches, relics, held items, and class upgrades carry one or more **build tags*
 | ------------ | --------------------------------------------------------------------------------------- |
 | **Storm**    | Soak a crowd, then chain Electric through all of it                                     |
 | **Toxic**    | Poison pays per tile walked, so long wall routes do the damage; Fire cashes the rest in |
-| **Fortress** | Walls guard, reflect, and freeze, and Pokémon next to them grow stronger                |
+| **Fortress** | Walls guard, reflect, and freeze, and Pokémon hit harder for each wall next to them     |
 | **Blink**    | Each move in combat empowers the next hits; kills refund AP                             |
 | **Battery**  | Spare Ult charge flows to neighbours, and Ults set off Ults                             |
 
@@ -584,7 +586,7 @@ Boss encounters should reward players who adapted their team and battlefield rat
 
 ## One Good Map First
 
-The game has one map: **Viridian Outpost**, a forest clearing with two moats and wide building lanes around the Pokémon Center. One map lets the waves, bosses, and economy be tuned against known ground, and gives the player something to master. Variety comes from the draft, the rewards, and the portals.
+The game has one map: **Viridian Outpost**, a forest clearing with two moats and wide building lanes around the Pokémon Center. One map lets the waves, bosses, and economy be tuned against known ground, and gives the player something to master. Variety comes from the draft, the rewards, and the portals, which are rolled for each act.
 
 Three earlier maps (Cerulean Creek, Lavender Hollow, Victory Road) were taken out. Their preview images are still in `public/assets/maps/` and their layouts in the git history, so they can come back once the first map is good.
 
@@ -757,22 +759,23 @@ The most important design objective is to make the interaction between Pokémon 
 
 ## Implemented
 
-- **Battlefield:** One map (`Viridian Outpost`), a `28×18` grid with a `2×2` Core and spawn portals on changing sides (`src/data/maps.ts`).
-- **Pathfinding:** 8-directional A* for `ground`, `burrow` (under walls), and `fly` (over walls and water) enemies (`src/engine/pathfinding.ts`). Enemies break the nearest wall when every route is sealed. Dashed previews during `PREP`, also while hovering with a wall. No building on the border or in front of portals.
+- **Battlefield:** One map (`Viridian Outpost`), a `28×18` grid with a `2×2` Core (`src/data/maps.ts`). 2 spawn portals in act 1 and 3 after that; they hold for an act, and one changes sides when the next one starts.
+- **Pathfinding:** 8-directional A* for `ground`, `burrow` (under walls), and `fly` (over walls and water) enemies (`src/engine/pathfinding.ts`). Enemies break through walls when the way round costs more tiles than the walls are worth, and wall-breakers seek structures near their route. The preview and the simulation share `planGroundRoute`. Dashed previews during `PREP`, also while hovering with a wall. No building on the border or in front of portals.
 - **Roster:** 30 lines with 68 species (`src/data/roster.ts`), 9 of them unlocked from the start. 10-point draft, 6 active and 3 reserve Pokémon. 6 classes and 18 subclasses. The other Gen 1 species are dormant.
 - **Specializations:** 3 per line, same price, each changes a rule (`src/data/branches.ts`).
 - **Items:** 24 held items (up to 3 per Pokémon), 27 relics, and 18 class upgrades (`src/data/items.ts`, `src/data/classes.ts`).
 - **Builds:** Storm, Toxic, Fortress, Blink, and Battery. `tests/builds.test.ts` keeps at least 4 lines and 3 relics behind each.
+- **Range:** Every Pokémon reaches at least 2 tiles, because fighters lunge. ATK falls with range (×1.75 for melee, ×0.7 at 4 tiles), since reach multiplies how long a Pokémon has a target.
 - **Statuses and reactions:** Burn, Poison, Soaked, Chill, and Shock; Conduct, Combust, Steam, and Shatter (`src/engine/status.ts`). `src/engine/effects.ts` resolves the effects of kits, branches, relics, items, and upgrades, and `src/engine/sim/effectHooks.ts` puts them into play. `tests/sim/coverage.test.ts` checks that every one of them does something in a fight.
 - **Waves:** 15 hand-written waves in 3 acts (`src/data/waves.ts`), 4 difficulties that differ by multipliers only, and a final rush 45 seconds after the last spawn.
 - **Bosses:** Onix (wave 5), Gengar (10), and Mewtwo (15), each with its own mechanic (`src/engine/sim/bosses.ts`).
 - **Shop and rewards:** Shop in every `PREP`, restocked each wave, with paid rerolls. Three reward cards per wave, one always a relic or class upgrade.
-- **Structures (9):** `wood_wall` (`₽20`), `stone_wall` (`₽50`), `thorn_wall` (`₽40`), `flame_brazier` (`₽55`), `berry_bush` (`₽70`), `tempo_shrine` (`₽80`), `honey_trap` (`₽35`), `lightning_rod` (`₽65`), and `barrel` (`₽30`), with free moving in `PREP`, a `70%` sell refund scaled by remaining HP, ruined state, and repairs at `50%` of the cost.
-- **Combat and AP:** `8` AP at the start, `10` at most, `+3` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
+- **Structures (9):** `wood_wall` (`₽15`), `stone_wall` (`₽40`), `thorn_wall` (`₽35`), `flame_brazier` (`₽45`), `berry_bush` (`₽55`), `tempo_shrine` (`₽65`), `honey_trap` (`₽25`), `lightning_rod` (`₽50`), and `barrel` (`₽25`), 1.5× as strong in act 2 and 2× in act 3, with free moving in `PREP`, a `70%` sell refund scaled by remaining HP, ruined state, and repairs at `50%` of the cost.
+- **Combat and AP:** `8` AP at the start, `10` at most, `+4` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
 - **Help for new players:** First steps next to the first wave, a guide, a card for each new enemy, boss cards with the mechanic and its counter, and a notice when a portal opens or closes.
 - **Leaving a run:** Runs are not saved. Abandoning one asks first and pays the same as a defeat on that wave.
 - **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.
-- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets three kinds of bot play it. The best of them follows a build, so the report can compare the five (`--tag all`).
+- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets four kinds of bot play it. Two of them follow a build, an average player and an expert, so the report can compare the five (`--tag all`). `npm run balance -- --check` compares win rates with the targets.
 
 ## Planned
 

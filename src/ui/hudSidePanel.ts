@@ -166,7 +166,7 @@ function renderFirstSteps(snap: GameSnapshot): string {
       <header class="card-head"><h2>First steps</h2><button type="button" class="btn btn-xs" data-action="open-guide">Open the guide</button></header>
       <ol>
         <li>Enemies follow the dashed lines to your Core. Select a Pokémon, then a tile next to a line. Moving is free until the wave starts.</li>
-        <li>Put a wall on a line to send enemies the long way round, past your team.</li>
+        <li>Put a wall on a line: enemies walk round it, or stop to break it if the way round is long.</li>
         <li>The ★ on a portrait opens its specialisations, which change how it fights.</li>
       </ol>
     </section>

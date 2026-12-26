@@ -8,7 +8,7 @@ import {
   getShopRerollCost,
   RARE_CANDY_COST,
 } from '../../src/engine/rules';
-import { getClosingPortal } from '../../src/engine/sim/wave';
+import { getClosingPortal } from '../../src/engine/pathfinding';
 import {
   addUnit,
   createBattle,
@@ -199,14 +199,16 @@ describe('drafting', () => {
 describe('portals in the snapshot', () => {
   it('marks the one that closes after this wave', () => {
     const sim = createPrepSim();
-    for (const wave of [1, 4, 6]) {
+    for (const wave of [1, 6, 10]) {
       sim.state.wave = wave;
       const { portals } = sim.snapshot();
       expect(portals.map((p) => p.id)).toEqual(
         sim.state.portals.map((p) => p.id),
       );
       expect(portals.filter((p) => p.closing).map((p) => p.id)).toEqual(
-        [getClosingPortal(sim.state)?.id].filter(Boolean),
+        [getClosingPortal(sim.state.wave, sim.state.portals)?.id].filter(
+          Boolean,
+        ),
       );
     }
   });

@@ -1,17 +1,24 @@
+import { isNewAct } from '../../data/waves';
 import { applyRunDefeatRewards, applyRunVictoryRewards } from '../save';
 import {
+  getBossCoreRepair,
   getWaveClearGold,
   pickShopItemIds,
   SHOP_OFFER_COUNT,
   WAVE_AP_RECOVERY,
 } from '../rules';
 import { computeStartingUlt } from '../combat';
-import { rollWavePortals, rotateWavePortals } from '../pathfinding';
+import {
+  getClosingPortal,
+  rollWavePortals,
+  rotateWavePortals,
+} from '../pathfinding';
 import { gainAp, healUnit } from './damage';
 import { endWaveHazards } from './hazards';
 import { rollRewardChoices } from './rewards';
 import { buildSpawnQueue } from './spawning';
 import { currentWaveDef, potentialOf, setStatus } from './state';
+import { recalcAllMaxHp } from './stats';
 import type { RunState, SimContext } from './types';
 import { settleUnits } from './units';
 
@@ -90,12 +97,18 @@ export function completeWave(sim: SimContext): void {
     winRun(sim);
     return;
   }
+  const repaired = currentWaveDef(state)?.bossId
+    ? getBossCoreRepair(state.coreHp, state.coreMaxHp)
+    : 0;
+  state.coreHp += repaired;
   state.rewardRerollsUsed = 0;
   state.rewardChoices = rollRewardChoices(sim);
   state.phase = 'REWARD';
   setStatus(
     sim,
-    `Wave ${state.wave} cleared! +₽${clearGold}, +${WAVE_AP_RECOVERY} AP. Choose a reward.`,
+    `Wave ${state.wave} cleared! +₽${clearGold}, +${WAVE_AP_RECOVERY} AP.` +
+      (repaired > 0 ? ` The Core recovers ${repaired} HP.` : '') +
+      ' Choose a reward.',
   );
 }
 
@@ -189,23 +202,20 @@ export function advanceToNextPrep(sim: SimContext, prefix: string): void {
     state.structures.map((s) => s.data),
     sim.rng,
   );
+  // Structures grow with the act, see `getStructurePower`.
+  if (isNewAct(state.wave)) recalcAllMaxHp(sim);
   restockShop(sim);
 
   const added = state.portals.find((p) => !prevIds.has(p.id));
-  const fading = getClosingPortal(state);
+  const fading = getClosingPortal(state.wave, state.portals);
   const hint = added
     ? ` New ${added.side} portal opened!`
     : fading
-      ? ` (${fading.side} portal fades next wave)`
-      : '';
+      ? ` The ${fading.side} portal closes after this wave.`
+      : isNewAct(state.wave + 1)
+        ? ' Another portal opens after this wave.'
+        : '';
   setStatus(sim, `${prefix} Prepare for Wave ${state.wave}!${hint}`);
-}
-
-/** The portal that will close before the next wave, if any. */
-export function getClosingPortal(
-  state: RunState,
-): RunState['portals'][number] | undefined {
-  return state.wave >= 4 && state.wave % 2 === 0 ? state.portals[0] : undefined;
 }
 
 export function restockShop(sim: SimContext): void {

@@ -44,7 +44,7 @@ export const STATUS_SPECS: Record<StatusKind, StatusSpec> = {
     adjective: 'Poisoned',
     maxStacks: 8,
     durationMs: 10000,
-    powerRatio: 0.06,
+    powerRatio: 0.09,
     slowPerStack: 0,
   },
   soaked: {
@@ -75,6 +75,8 @@ export const STATUS_SPECS: Record<StatusKind, StatusSpec> = {
 
 export const STATUS_TUNING = {
   burnTickMs: 500,
+  /** An enemy standing still takes one tile of Poison this often. */
+  poisonIdleMs: 1500,
   /** Shock stuns once per interval, longer with more stacks. */
   shockIntervalMs: 1500,
   shockStunMsPerStack: 150,
@@ -94,7 +96,7 @@ export const STATUS_TUNING = {
 
 export const REACTION_TUNING = {
   conductRadius: 3,
-  conductPct: 0.6,
+  conductPct: 0.45,
   /** Combust needs this many Poison stacks, so small doses are not wasted. */
   combustMinStacks: 3,
   combustRadius: 1,
@@ -621,7 +623,7 @@ const sec = (ms: number): string => `${Number((ms / 1000).toFixed(2))}s`;
 /** Tooltip text for each status, built from the tuning table. */
 export const STATUS_GLOSSARY: Record<StatusKind, string> = {
   burn: `Each stack deals ${pct(STATUS_SPECS.burn.powerRatio)} of the applier's ATK per second. Lasts ${sec(STATUS_SPECS.burn.durationMs)}, up to ${STATUS_SPECS.burn.maxStacks} stacks.`,
-  poison: `Each stack deals ${pct(STATUS_SPECS.poison.powerRatio)} of the applier's ATK for every tile the enemy travels. Lasts ${sec(STATUS_SPECS.poison.durationMs)}, up to ${STATUS_SPECS.poison.maxStacks} stacks.`,
+  poison: `Each stack deals ${pct(STATUS_SPECS.poison.powerRatio)} of the applier's ATK for every tile the enemy travels, or every ${sec(STATUS_TUNING.poisonIdleMs)} it stands still. Lasts ${sec(STATUS_SPECS.poison.durationMs)}, up to ${STATUS_SPECS.poison.maxStacks} stacks.`,
   soaked: `Slows by ${pct(STATUS_SPECS.soaked.slowPerStack)} and conducts Electric hits. Lasts ${sec(STATUS_SPECS.soaked.durationMs)}.`,
   chill: `Slows by ${pct(STATUS_SPECS.chill.slowPerStack)} per stack. ${STATUS_TUNING.freezeStacks} stacks freeze the enemy for ${sec(STATUS_TUNING.freezeMs)}. Bosses are slowed instead of stopped.`,
   shock: `Stuns for ${sec(STATUS_TUNING.shockStunMsPerStack)} per stack every ${sec(STATUS_TUNING.shockIntervalMs)}. Up to ${STATUS_SPECS.shock.maxStacks} stacks. Bosses are stunned for ${pct(STATUS_TUNING.bossStunDuration)} of that time.`,

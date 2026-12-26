@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_CATALOG } from '../src/data/maps';
 import { POKEMON_SPECIES } from '../src/data/pokemon';
 import { RUN_DIFFICULTIES } from '../src/data/waves';
+import { checkBalance, planCheck } from '../src/engine/balanceCheck';
 import { formatBalanceReport } from '../src/engine/balanceReport';
 import {
   computeSpeciesEfficiency,
@@ -10,6 +11,7 @@ import {
   simulateRun,
   summarizeRuns,
 } from '../src/engine/balanceSim';
+import { BUILD_TAGS } from '../src/engine/rules';
 import { BOT_KINDS, type BotKind } from '../src/engine/sim/bots';
 import type { RunDifficulty } from '../src/types';
 
@@ -112,14 +114,102 @@ describe('bots on the real simulation', () => {
     expect(branches.length).toBeGreaterThan(0);
     expect(fitting.length).toBeGreaterThan(branches.length / 2);
   });
+});
 
-  it('gets further when playing better and on easier settings', () => {
-    const passive = meanWavesCleared(playAll('passive', 'normal'));
-    const easy = meanWavesCleared(playAll('tactician', 'easy'));
-    const expert = meanWavesCleared(playAll('tactician', 'expert'));
-    const normal = meanWavesCleared(tactician);
-    expect(normal).toBeGreaterThan(passive);
-    expect(easy).toBeGreaterThan(expert);
+/**
+ * Wide guardrails that catch a broken balance, not a slightly worse one. The
+ * targets themselves are checked by `npm run balance -- --check`.
+ */
+describe('balance guardrails', () => {
+  const playBuilds = (
+    bot: BotKind,
+    difficulty: RunDifficulty,
+    seeds: readonly number[],
+  ): RunRecord[] =>
+    BUILD_TAGS.flatMap((tag) =>
+      seeds.map((seed) => simulateRun({ bot, difficulty, seed, tag })),
+    );
+  const wins = (runs: readonly RunRecord[]): number =>
+    runs.filter((r) => r.didWin).length;
+
+  const easy = playBuilds('expert', 'easy', [1]);
+  const normal = playBuilds('expert', 'normal', [1, 2]);
+  const hard = playBuilds('expert', 'hard', [1]);
+  const expert = playBuilds('expert', 'expert', [1]);
+
+  it('makes each difficulty harder than the one before', () => {
+    const waves = [easy, normal, hard, expert].map(meanWavesCleared);
+    for (let i = 1; i < waves.length; i++) {
+      expect(waves[i], RUN_DIFFICULTIES[i].id).toBeLessThan(waves[i - 1]);
+    }
+  });
+
+  it('can be won on easy and is no walkover on expert', () => {
+    expect(wins(easy)).toBeGreaterThanOrEqual(4);
+    expect(wins(expert)).toBeLessThanOrEqual(1);
+    expect(meanWavesCleared(expert)).toBeGreaterThan(4);
+  });
+
+  it('rewards better play', () => {
+    const waves = [
+      normal,
+      playAll('tactician', 'normal'),
+      playAll('static', 'normal'),
+      playAll('passive', 'normal'),
+    ].map(meanWavesCleared);
+    for (let i = 1; i < waves.length; i++) {
+      expect(waves[i], `bot ${i}`).toBeLessThan(waves[i - 1]);
+    }
+  });
+
+  it('leaves no build behind', () => {
+    for (const tag of BUILD_TAGS) {
+      const own = normal.filter((r) => r.tag === tag);
+      expect(meanWavesCleared(own), tag).toBeGreaterThan(
+        meanWavesCleared(normal) - 4,
+      );
+    }
+  });
+
+  it('finishes every wave', () => {
+    const runs = [...easy, ...normal, ...hard, ...expert];
+    expect(runs.filter((r) => r.isStuck)).toEqual([]);
+  });
+});
+
+describe('balance --check', () => {
+  const play = (didWin: (i: number) => boolean): RunRecord[] =>
+    planCheck(1).map(({ bot, difficulty, seed, tag }, i) => ({
+      bot,
+      difficulty,
+      seed,
+      tag: tag ?? null,
+      didWin: didWin(i),
+      isStuck: false,
+      wave: 15,
+      maxWaves: 15,
+      wavesCleared: didWin(i) ? 15 : 14,
+      goldLeft: 0,
+      coreHpRatio: 0,
+      kills: 0,
+      apSpent: 0,
+      damageBySpecies: {},
+      offered: {},
+      picked: {},
+      acquired: [],
+    }));
+
+  it('fails when win rates are off target and says where', () => {
+    const { isOk, report } = checkBalance(play(() => true));
+    expect(isOk).toBe(false);
+    const lines = report.split('\n').slice(1);
+    expect(lines[0]).toMatch(/ok$/);
+    expect(lines[1]).toMatch(/FAILED: wins 100%/);
+  });
+
+  it('fails when one wave ends too many runs', () => {
+    const { report } = checkBalance(play((i) => i % 2 === 0));
+    expect(report).toMatch(/wave 15 ends 50% of runs/);
   });
 });
 
@@ -185,14 +275,14 @@ describe('summarizeRuns', () => {
     ]);
   });
 
-  it('reports each build a tactician went for', () => {
+  it('reports each build a bot went for', () => {
     const storm: RunRecord = { ...late, bot: 'tactician', tag: 'storm' };
     const wonStorm: RunRecord = { ...won, bot: 'tactician', tag: 'storm' };
     const summary = summarizeRuns([early, storm, wonStorm]);
     expect(summary.tags).toMatchObject([
       { tag: 'storm', runs: 2, winRate: 0.5, meanWavesCleared: 12 },
     ]);
-    expect(formatBalanceReport(summary, 1)).toContain('BUILDS (tactician)');
+    expect(formatBalanceReport(summary, 1)).toContain('BUILDS');
   });
 
   it('formats a report with readable names', () => {

@@ -58,6 +58,7 @@ pokebastion/
 │   │   └── waves.ts              # The 15 waves and RUN_DIFFICULTIES multipliers
 │   ├── engine/                   # Pure TypeScript rules (zero Phaser imports)
 │   │   ├── sim/                  # The whole run, headless: state, commands, combat, events, hooks, bots
+│   │   ├── balanceCheck.ts       # Target win rates and the check behind npm run balance -- --check
 │   │   ├── balanceReport.ts      # Text tables for npm run balance
 │   │   ├── balanceSim.ts         # Plays bot runs and sums them up; static balance audits
 │   │   ├── combat.ts             # Damage, armor/DEF, crit, AoE/status helpers
@@ -66,7 +67,7 @@ pokebastion/
 │   │   ├── effects.ts            # Compiles a team and resolves its effects into requests
 │   │   ├── kitText.ts            # Writes passive and Ult text from kit data
 │   │   ├── kits.ts               # Species passive kits, auras, ultimates, and HAZARD_SPECS
-│   │   ├── pathfinding.ts        # 8-dir A* (ground/burrow/fly + unit walking), wall fallback, portals, no-build rules
+│   │   ├── pathfinding.ts        # 8-dir A* (ground/burrow/fly + unit walking), breaking through walls, portals, no-build rules
 │   │   ├── progression.ts        # Shard costs, Potential ★0–★5, Egg rates, Achievements
 │   │   ├── rules.ts              # Draft, plain stats, costs, wave totals, reward and shop rolls
 │   │   ├── save.ts               # localStorage PlayerSave serialization, egg hatching, run rewards
@@ -100,7 +101,7 @@ pokebastion/
 │       └── styles/               # HUD CSS by area, imported from src/styles.css
 └── tests/
     ├── sim/                      # Tests the simulation: combat, effects, build combos, effect coverage, bosses, run flow
-    ├── balance.test.ts           # Tests the bots, the report and static balance audits
+    ├── balance.test.ts           # Tests the bots, the report, balance guardrails and static audits
     ├── builds.test.ts            # Tests build tags, branches, relic coverage and card text
     ├── classes.test.ts           # Tests class/subclass definitions and upgrades
     ├── combat.test.ts            # Tests pure combat damage, crit, and status math
@@ -111,7 +112,7 @@ pokebastion/
     ├── items.test.ts             # Tests held item and artifact catalogs
     ├── kits.test.ts              # Tests species kits and hazard specs
     ├── maps.test.ts              # Tests map layouts and terrain rules
-    ├── pathfinding.test.ts       # Tests 8-dir A*, unit walking paths, burrow/fly, nearest-wall, no-build buffers
+    ├── pathfinding.test.ts       # Tests 8-dir A*, unit walking paths, burrow/fly, wall costs and wall-breakers, no-build buffers
     ├── perf.test.ts              # Engine performance benchmarks
     ├── progression.test.ts       # Tests shard, Potential ★0–★5, egg, and achievement logic
     ├── rewards.test.ts           # Tests reward cards, shop offers and gold per wave
@@ -150,7 +151,7 @@ flowchart LR
 - **Pointer and HUD text:** A click counts only if it began on the canvas, and leaving the canvas clears the hover. `HoverReadout` sends its line as a `hover-readout` event; the HUD shows it above the party bar.
 - **Leaving a run:** `RunSim.abandonRun` ends it like a defeat, with the same rewards. A run is never saved, so `beforeunload` warns while one is in progress.
 - **Phases:** `HOME` → `DIFFICULTY_SELECT` → `DRAFT` → (`PREP` → `COMBAT` → `REWARD`) × 15 → `VICTORY` or `DEFEAT`. The shop is part of `PREP`.
-- **Pathfinding & Live Previews:** `src/engine/pathfinding.ts` implements 8-directional A* (`findPath`) supporting `ground`, `burrow` (Diglett bypasses walls), and `fly` (Zubat bypasses walls & water), plus `findUnitPath` for player Pokémon (avoids `water`, `tree`, and `core`; it can avoid structures too, but the game lets Pokémon walk through their own walls and past allies). During `PREP`, `PathPreview` computes live dashed path previews from active `SpawnPortal`s to the `2×2` `CORE_CELLS`, including speculative previews when hovering a wall tool.
+- **Pathfinding & Live Previews:** `src/engine/pathfinding.ts` implements 8-directional A* (`findPath`) supporting `ground`, `burrow` (Diglett bypasses walls), and `fly` (Zubat bypasses walls & water), plus `findUnitPath` for player Pokémon (avoids `water`, `tree`, and `core`; it can avoid structures too, but the game lets Pokémon walk through their own walls and past allies). During `PREP`, `PathPreview` computes live dashed path previews from active `SpawnPortal`s to the `2×2` `CORE_CELLS`, including speculative previews when hovering a wall tool. Ground enemies and their previews both follow `planGroundRoute`: standing walls cost extra tiles by their HP (`getWallTraversalCost`), wall-breakers (`isWallbreaker`) pay less and turn aside for structures close to their route. `rollWavePortals` fixes the portals for an act and changes one at each act boundary.
 - **Unit Movement (`PREP` vs `COMBAT`):** `PREP` repositioning is instant and free (`0 AP`). During `COMBAT`, ordering a unit to any reachable tile costs `1 AP` (validated via `findUnitPath` before spending AP) and walks tile-by-tile at `2.5 + moveRange * 1.5` tiles/s. Walking units reserve their destination `moveTarget`, remain targetable while pausing basic attacks/auto-ult, support mid-move redirects from their current tile, and clear movement state on faint or wave end. When a wave ends, `settleUnits` moves anyone standing on a wall or on an ally's tile to the nearest free tile.
 
 ---
@@ -170,7 +171,16 @@ flowchart LR
 
 ### Balance testing
 
-`npm run balance` plays a few hundred runs per difficulty with three bots and prints win rates, the waves runs die on, gold left over, and what each species, branch, relic, upgrade and item was worth. `npm run balance -- --help` lists the options. The `passive` bot only drafts, `static` spends gold and places its team, and `tactician` also moves units in combat and follows one build tag: it prefers that tag's branches, relics and items, closes the ways to the Core with walls for Fortress, stays together for Battery, and jumps at the leading enemy for Blink. `--tag all` plays each build and adds a win rate per tag; without it the bot picks the tag most of its team can specialize in. A choice is compared only with runs that were still alive when it was made. Treat differences below about two standard errors as noise.
+`npm run balance` plays a few hundred runs per difficulty and bot and prints win rates, the waves runs die on, gold left over, and what each species, branch, relic, upgrade and item was worth. `npm run balance -- --help` lists the options. The bots live in `src/engine/sim/bots/` and use only the information and commands a player has:
+
+- `passive` drafts and does nothing else.
+- `static` spends gold and places its team.
+- `tactician` stands for an average player. It also moves units in combat and follows one build tag, but drafts, buys and picks partly at random, so that every option gets tried.
+- `expert` plays to win. `valuation.ts` estimates what a Pokémon with its branch and items adds against the coming enemies; `expertPrep.ts` uses that to price every draft, purchase and reward; `expertCombat.ts` aims its Ults, dodges curses, pulls back the wounded and spends spare AP. Its walls only brace Pokémon that profit from them: it does not build mazes, so it says little about how strong mazes are.
+
+`--tag all` plays each build and adds a win rate per tag. Without it tacticians take turns by seed and experts choose with their draft. `--collection full --potential 5` shows what progression is worth. A choice is compared only with runs that were still alive when it was made. Treat differences below about two standard errors as noise.
+
+`npm run balance -- --check` plays a fixed set of runs in about a minute and exits with an error when a win rate leaves its band, a build falls behind, a wave ends too many runs, or a run gets stuck. The bands are in `balanceCheck.ts`. It is not part of CI: run it after changing numbers. `tests/balance.test.ts` keeps much wider guardrails in `npm test`.
 
 ---
 

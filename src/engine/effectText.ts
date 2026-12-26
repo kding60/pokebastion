@@ -11,7 +11,7 @@ import type {
   TriggeredEffect,
 } from './effectTypes';
 import { isTriggered } from './effectTypes';
-import { STATUS_SPECS } from './status';
+import { STATUS_SPECS, STATUS_TUNING } from './status';
 
 /**
  * Writes card text from effect data. Because every description is generated,
@@ -448,7 +448,7 @@ const RULE_TEXT: Record<keyof BuildRules, (value: number) => string> = {
   overflowRadius: (v) => `{Its} overflow reaches ${tiles(v)} farther.`,
   chainPct: (v) => `{Its} chains and Conduct arcs deal +${pct(v)} damage.`,
   poisonIdleMs: (v) =>
-    `Poison also hurts enemies that stand still, as if they walked 1 tile every ${sec(v)}.`,
+    `Poison hurts enemies that stand still every ${sec(v)} instead of every ${sec(STATUS_TUNING.poisonIdleMs)}.`,
   structureShare: (v) =>
     `${pct(v)} of the damage to a wall is split between the walls touching it.`,
 };

@@ -61,22 +61,37 @@ export const STARTER_UNLOCKED_IDS: string[] = [
  */
 const ROSTER_TUNING: Record<
   string,
-  Partial<Pick<PokemonSpecies, 'draftCost' | 'rarity'>>
+  Partial<Pick<PokemonSpecies, 'atk' | 'draftCost' | 'rarity'>>
 > = {
   '0001': { draftCost: 2 }, // Bulbasaur
   '0002': { draftCost: 3 }, // Ivysaur
   '0007': { draftCost: 2 }, // Squirtle
   '0008': { draftCost: 3 }, // Wartortle
-  '0011': { draftCost: 2 }, // Metapod
-  '0012': { draftCost: 3 }, // Butterfree
+  '0010': { atk: 14 }, // Caterpie
+  '0011': { atk: 14, draftCost: 2 }, // Metapod
+  '0012': { atk: 22, draftCost: 3 }, // Butterfree
   '0063': { draftCost: 2 }, // Abra
   '0066': { draftCost: 2 }, // Machop
   '0092': { draftCost: 2 }, // Gastly
   '0093': { draftCost: 3 }, // Haunter
-  '0113': { draftCost: 4 }, // Chansey
+  '0113': { draftCost: 3 }, // Chansey
   '0131': { draftCost: 4 }, // Lapras
   '0448': { rarity: 'Rare' }, // Lucario
 };
+
+/**
+ * ATK by range, over the species data. Every tile of range multiplies how much
+ * of a route a Pokémon covers, so reach costs power.
+ */
+const RANGE_ATK_MULT: Record<number, number> = {
+  1: 1.75,
+  2: 1.45,
+  3: 1,
+  4: 0.7,
+};
+
+/** Melee attacks lunge: a fighter that only hits its neighbours stands idle. */
+const MIN_RANGE = 2;
 
 const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
   ...GEN1_POKEMON,
@@ -106,14 +121,18 @@ const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
 
 export const POKEMON_SPECIES: Record<string, PokemonSpecies> =
   Object.fromEntries(
-    Object.entries(BASE_POKEMON_SPECIES).map(([id, sp]) => [
-      id,
-      {
-        ...sp,
-        ...ROSTER_TUNING[id],
-        unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
-      },
-    ]),
+    Object.entries(BASE_POKEMON_SPECIES).map(([id, base]) => {
+      const sp = { ...base, ...ROSTER_TUNING[id] };
+      return [
+        id,
+        {
+          ...sp,
+          range: Math.max(MIN_RANGE, sp.range),
+          atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
+          unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
+        },
+      ];
+    }),
   );
 
 export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
@@ -298,7 +317,7 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   },
   '0023': GEN1_ENEMIES['0023'],
   '0024': GEN1_ENEMIES['0024'],
-  '0066': GEN1_ENEMIES['0066'],
+  '0066': { ...GEN1_ENEMIES['0066'], wallDmgMult: 2 },
   '0068': GEN1_ENEMIES['0068'],
   '0111': GEN1_ENEMIES['0111'],
   '0112': GEN1_ENEMIES['0112'],
@@ -308,8 +327,8 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0123': GEN1_ENEMIES['0123'],
   '0142': GEN1_ENEMIES['0142'],
   '0093': GEN1_ENEMIES['0093'],
-  // Only fought as the wave 10 boss, so its base HP is set for that fight.
-  '0094': { ...GEN1_ENEMIES['0094'], maxHp: 620 },
+  // Only fought as bosses, so their base stats are set for those fights.
+  '0094': { ...GEN1_ENEMIES['0094'], maxHp: 560, speed: 1.7 },
   '0109': GEN1_ENEMIES['0109'],
   '0010': GEN1_ENEMIES['0010'],
   '0011': GEN1_ENEMIES['0011'],
@@ -333,7 +352,14 @@ export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
   '0121': GEN1_ENEMIES['0121'],
   '0126': GEN1_ENEMIES['0126'],
   '0148': GEN1_ENEMIES['0148'],
-  '0150': GEN1_ENEMIES['0150'],
+  '0150': {
+    ...GEN1_ENEMIES['0150'],
+    maxHp: 1000,
+    atk: 32,
+    speed: 1.4,
+    movementType: 'ground',
+    wallDmgMult: 3,
+  },
 };
 
 export const HELD_ITEMS: Record<string, HeldItemSpec> = HELD_ITEM_CATALOG;
@@ -342,7 +368,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   wood_wall: {
     kind: 'wood_wall',
     name: 'Wooden Barricade',
-    cost: 20,
+    cost: 15,
     maxHp: 120,
     blocksGround: true,
     consumable: false,
@@ -351,7 +377,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   stone_wall: {
     kind: 'stone_wall',
     name: 'Stone Wall',
-    cost: 50,
+    cost: 40,
     maxHp: 300,
     blocksGround: true,
     consumable: false,
@@ -360,16 +386,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   thorn_wall: {
     kind: 'thorn_wall',
     name: 'Thorn Barricade',
-    cost: 40,
+    cost: 35,
     maxHp: 180,
     blocksGround: true,
     consumable: false,
-    desc: 'Reflects 50% of incoming melee/wall-breaker damage back to attackers.',
+    desc: 'Deals 50% of every hit it takes back to the attacker.',
   },
   flame_brazier: {
     kind: 'flame_brazier',
     name: 'Flame Brazier',
-    cost: 55,
+    cost: 45,
     maxHp: 140,
     blocksGround: true,
     consumable: false,
@@ -378,7 +404,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   berry_bush: {
     kind: 'berry_bush',
     name: 'Berry Bush',
-    cost: 70,
+    cost: 55,
     maxHp: 150,
     blocksGround: false,
     consumable: false,
@@ -387,7 +413,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   tempo_shrine: {
     kind: 'tempo_shrine',
     name: 'Tempo Shrine',
-    cost: 80,
+    cost: 65,
     maxHp: 120,
     blocksGround: false,
     consumable: false,
@@ -396,7 +422,7 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   honey_trap: {
     kind: 'honey_trap',
     name: 'Honey Trap',
-    cost: 35,
+    cost: 25,
     maxHp: 80,
     blocksGround: false,
     consumable: false,
@@ -405,16 +431,16 @@ export const STRUCTURE_SPECS: Record<StructureKind, StructureSpec> = {
   lightning_rod: {
     kind: 'lightning_rod',
     name: 'Lightning Rod',
-    cost: 65,
+    cost: 50,
     maxHp: 160,
     blocksGround: false,
     consumable: false,
-    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 12 Electric dmg + 1.8s slow.',
+    desc: 'Every 2.2s, zaps the nearest flying enemy within 3 tiles for 24 Electric dmg + 1.8s slow.',
   },
   barrel: {
     kind: 'barrel',
     name: 'Explosive Barrel',
-    cost: 30,
+    cost: 25,
     maxHp: 40,
     blocksGround: false,
     consumable: true,
