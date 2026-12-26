@@ -17,7 +17,7 @@ import {
 import { isFlyingSpecies } from '../rules';
 import { getMissChance, getMoveFactor, isDisabled } from '../status';
 import { stepBoss } from './bosses';
-import { ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
+import { AGGRO_RADIUS, ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
 import { attackUnit } from './damage';
 import {
   chebyshevDist,
@@ -158,7 +158,7 @@ function stepEnemy(
     gx: enemy.gx,
     gy: enemy.gy,
     range: spec.range ?? 1,
-    aggroRadius: 2,
+    aggroRadius: AGGRO_RADIUS,
     canReach: (unit) => canStepUpTo(state, enemy, unit),
     ignoresUnits: ignoresUnits(state, enemy),
     movementType,

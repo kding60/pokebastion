@@ -195,9 +195,9 @@ const LINE_BRANCHES: Record<string, Branches> = {
           within: 3,
         }),
         on(
-          'structureBroken',
-          [{ do: 'hazard', kind: 'sticky_web', at: 'event' }],
-          { within: 3 },
+          'interval',
+          [{ do: 'hazard', kind: 'sticky_web', at: 'path', radius: 3 }],
+          { everyMs: 8000 },
         ),
       ],
     ),
@@ -354,7 +354,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'clefairy_metronome',
       'Metronome',
       ['battery'],
-      [on('ultCast', [{ do: 'freeUlt', power: 0.5, radius: 2 }])],
+      [on('ultCast', [{ do: 'freeUlt', power: 0.75, radius: 3 }])],
     ),
     branch(
       'clefairy_moonlit_walls',
@@ -376,7 +376,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       [
         on('moved', [
           { do: 'heal', maxHp: 0.12, to: allies(2) },
-          empower(4, 0.6, neighbours(2)),
+          empower(4, 0.8, neighbours(2)),
         ]),
       ],
     ),
@@ -389,7 +389,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['toxic'],
       [
         on('hit', [status('poison', 1)], { when: [targetHas('burn')] }),
-        on('reaction', [status('burn', 2, others(1))], { reaction: 'combust' }),
+        on('reaction', [status('burn', 1, others(1))], { reaction: 'combust' }),
       ],
     ),
     branch(
@@ -876,9 +876,10 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['fortress'],
       [
         braced,
-        on('structureBroken', [{ do: 'rebuild', hp: 0.4 }], {
+        { mod: 'guard', covers: 'structures', pct: 0.25, radius: 3 },
+        on('structureBroken', [{ do: 'rebuild', hp: 0.6 }], {
           within: 3,
-          cooldownMs: 12000,
+          cooldownMs: 8000,
         }),
       ],
     ),
@@ -1023,8 +1024,8 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['blink'],
       [
         on('moved', [
-          { do: 'buff', stat: 'speed', pct: 0.2, maxStacks: 4, to: self },
-          { do: 'buff', stat: 'atk', pct: 0.15, maxStacks: 4, to: self },
+          { do: 'buff', stat: 'speed', pct: 0.25, maxStacks: 4, to: self },
+          { do: 'buff', stat: 'atk', pct: 0.25, maxStacks: 4, to: self },
         ]),
       ],
     ),

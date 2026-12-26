@@ -46,3 +46,6 @@ export const PREP_INITIAL_POSITIONS: readonly GridPoint[] = [
   { gx: 11, gy: 8 },
   { gx: 16, gy: 9 },
 ];
+
+/** Enemies turn on a Pokémon this close, so that fighters hold a lane. */
+export const AGGRO_RADIUS = 2;

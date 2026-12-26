@@ -61,19 +61,20 @@ export const STARTER_UNLOCKED_IDS: string[] = [
  */
 const ROSTER_TUNING: Record<
   string,
-  Partial<Pick<PokemonSpecies, 'draftCost' | 'rarity'>>
+  Partial<Pick<PokemonSpecies, 'atk' | 'draftCost' | 'rarity'>>
 > = {
   '0001': { draftCost: 2 }, // Bulbasaur
   '0002': { draftCost: 3 }, // Ivysaur
   '0007': { draftCost: 2 }, // Squirtle
   '0008': { draftCost: 3 }, // Wartortle
-  '0011': { draftCost: 2 }, // Metapod
-  '0012': { draftCost: 3 }, // Butterfree
+  '0010': { atk: 14 }, // Caterpie
+  '0011': { atk: 14, draftCost: 2 }, // Metapod
+  '0012': { atk: 22, draftCost: 3 }, // Butterfree
   '0063': { draftCost: 2 }, // Abra
   '0066': { draftCost: 2 }, // Machop
   '0092': { draftCost: 2 }, // Gastly
   '0093': { draftCost: 3 }, // Haunter
-  '0113': { draftCost: 4 }, // Chansey
+  '0113': { draftCost: 3 }, // Chansey
   '0131': { draftCost: 4 }, // Lapras
   '0448': { rarity: 'Rare' }, // Lucario
 };
@@ -88,6 +89,9 @@ const RANGE_ATK_MULT: Record<number, number> = {
   3: 1,
   4: 0.7,
 };
+
+/** Melee attacks lunge: a fighter that only hits its neighbours stands idle. */
+const MIN_RANGE = 2;
 
 const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
   ...GEN1_POKEMON,
@@ -117,16 +121,18 @@ const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
 
 export const POKEMON_SPECIES: Record<string, PokemonSpecies> =
   Object.fromEntries(
-    Object.entries(BASE_POKEMON_SPECIES).map(([id, sp]) => [
-      id,
-      {
-        ...sp,
-        ...ROSTER_TUNING[id],
-        range: Math.max(2, sp.range),
-        atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
-        unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
-      },
-    ]),
+    Object.entries(BASE_POKEMON_SPECIES).map(([id, base]) => {
+      const sp = { ...base, ...ROSTER_TUNING[id] };
+      return [
+        id,
+        {
+          ...sp,
+          range: Math.max(MIN_RANGE, sp.range),
+          atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
+          unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
+        },
+      ];
+    }),
   );
 
 export const ENEMY_SPECIES: Record<string, EnemySpecies> = {
