@@ -68,7 +68,7 @@ flowchart LR
 - [`src/engine/progression.ts`](../src/engine/progression.ts) — Meta-progression constants & helpers: `UNLOCK_SHARD_COST`, `POTENTIAL_UPGRADE_COSTS` (★0–★5), `EGG_HATCH_RATES`, `EGG_DUPLICATE_SHARDS`, `FIRST_CLEAR_EGGS`, `REPEAT_WIN_EGG_DROP_CHANCE`, `PITY_WIN_THRESHOLD`, and `ACHIEVEMENTS`.
 - [`src/engine/save.ts`](../src/engine/save.ts) — `localStorage` save/load (`PlayerSave`), shard & universal shard accounting, egg hatching (`hatchEggFromSave`), and the pay for won and lost runs (`applyRunVictoryRewards`, `applyRunDefeatRewards`).
 - `src/engine/sim/` — `RunSim`, the headless game. Start with `RunSim.ts`, then `types.ts`, `events.ts` and `hooks.ts`. The `effect*.ts` files connect it to the effect engine. See the [architecture overview](architecture.md#the-simulation-srcenginesim).
-- [`src/engine/balanceSim.ts`](../src/engine/balanceSim.ts) — Plays bot runs on `RunSim` for `npm run balance`.
+- [`src/engine/balanceSim.ts`](../src/engine/balanceSim.ts) — Plays bot runs on `RunSim` for `npm run balance`. The bots are in `src/engine/sim/bots/`, the target win rates in `src/engine/balanceCheck.ts`.
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
@@ -99,7 +99,7 @@ flowchart LR
 
 Cards describe themselves. Write effects with the builders in `src/engine/effectTypes.ts`; the card text, the simulation, and the balance bots all read that data. If the effect language cannot say what you need, extend `effectTypes.ts`, `effects.ts`, and `effectText.ts` together, with a test in `tests/effects.test.ts`. A new kind of request also needs a case in `src/engine/sim/effectRequests.ts` and a test in `tests/sim/effects.test.ts`.
 
-After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report. `npm run balance -- --bot tactician --tag all` compares the five builds. `tests/sim/coverage.test.ts` fails if a new effect never does anything in a fight.
+After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report. `npm run balance -- --bot expert --tag all` compares the five builds, and `npm run balance -- --check` tells whether win rates are still on target. `tests/sim/coverage.test.ts` fails if a new effect never does anything in a fight.
 
 ### Add a specialization (branch)
 

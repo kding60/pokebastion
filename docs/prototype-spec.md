@@ -59,7 +59,7 @@ Players start with **4 Active Pokémon** (`Pikachu`, `Charmander`, `Bulbasaur`, 
   - **Standard Ring** (`dist <= moveRange`, Cyan): **1 AP**
   - **Extended Ring** (`moveRange < dist <= 2 * moveRange`, Amber): **2 AP**
 - **Slow-Mo Aiming:** Holding/selecting a Pokémon for movement or manual ultimate during Combat slows time to `0.35×` for comfortable real-time control.
-- **AP Recovery:** `+3 AP` after each wave; `+1 AP` per `6` enemy kills during combat.
+- **AP Recovery:** `+4 AP` after each wave; `+1 AP` per `6` enemy kills during combat.
 
 ---
 
