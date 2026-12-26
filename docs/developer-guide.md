@@ -178,6 +178,8 @@ npm test             # Run all Vitest unit & data-integrity tests
 npm run test:e2e     # Run Playwright E2E tests
 npm run build        # Type-check (tsc) and build production bundle
 npm run balance      # Play bot runs and print a balance report
+npm run check:bundle # Check the size of the built files
+node scripts/screenshots.mjs OUT_DIR  # Screenshots of the built game
 npm run lint         # Run ESLint
 npm run format:check # Check Prettier formatting
 ```
