@@ -50,13 +50,13 @@ import {
   type StructureKind,
   TILE_SIZE,
 } from '../types';
+import { ensureSpeciesSpritesLoaded, loadVfx } from './assetLoading';
 import {
   HazardViews,
   ProjectileViews,
   StructureViews,
 } from './battle/BoardViews';
 import { BossTelegraphs } from './battle/BossTelegraphs';
-import { ensureSpeciesSpritesLoaded } from './BootScene';
 import { CameraController } from './battle/CameraController';
 import { E2E_FAST_WAVES } from './battle/e2eWaves';
 import { EffectsLayer } from './battle/EffectsLayer';
@@ -72,6 +72,7 @@ import {
 } from './battle/selection';
 import { SimEventPresenter } from './battle/SimEventPresenter';
 import { UnitViews } from './battle/UnitViews';
+import { getUpcomingSpriteIds } from './battle/upcomingSprites';
 import {
   CORE_HP_BAR_WIDTH,
   type PortalVisualState,
@@ -83,6 +84,8 @@ import {
 } from './terrainRenderer';
 
 const MAX_FRAME_MS = 50;
+/** Few at a time, to leave room for the pictures of the menus. */
+const BACKGROUND_DOWNLOADS = 6;
 const SLOW_MO_SCALE = 0.35;
 const COMBAT_SNAPSHOT_INTERVAL_MS = 100;
 const ULT_AIM_REFRESH_MS = 100;
@@ -212,7 +215,18 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerupoutside', this.handlePointerUpOutside, this);
     this.input.on('gameout', this.handlePointerLeave, this);
 
+    this.load.maxParallelDownloads = BACKGROUND_DOWNLOADS;
+    // Asks for the sprites of the first waves, so they are ahead in the queue.
     this.restartRun();
+    this.loadInBackground();
+  }
+
+  /** Fetches the rest behind the menus. All of it can be missing for a while. */
+  private loadInBackground(): void {
+    // Music is by far the largest download, so everything else goes first.
+    this.load.once('complete', () => this.sfx.loadBgm());
+    loadVfx(this);
+    this.sfx.loadSfx();
   }
 
   /** The live run, for tests that need to set up a situation. */
@@ -393,16 +407,14 @@ export class BattleScene extends Phaser.Scene {
   private refresh(): void {
     this.refreshBoard();
     this.dropStalePrompt();
-    this.preloadRewardSprites();
+    this.preloadUpcomingSprites();
     this.emitSnapshot();
   }
 
-  /** Fetches what a reward may put on the board while the player decides. */
-  private preloadRewardSprites(): void {
-    if (this.phase !== 'REWARD') return;
-    for (const { speciesId, targetSpeciesId } of this.sim.state.rewardChoices) {
-      const id = targetSpeciesId ?? speciesId;
-      if (id) ensureSpeciesSpritesLoaded(this, id);
+  /** Fetches what may come onto the board, before it does. */
+  private preloadUpcomingSprites(): void {
+    for (const id of getUpcomingSpriteIds(this.sim.state)) {
+      ensureSpeciesSpritesLoaded(this, id);
     }
   }
 

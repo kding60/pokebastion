@@ -39,7 +39,7 @@ declare global {
   }
 }
 
-/** Boot preloads every sprite, which takes a while on CI. */
+/** Starting Phaser takes a while on CI. */
 const BOOT_TIMEOUT = 25_000;
 
 export function attachErrorGuards(page: Page): string[] {
