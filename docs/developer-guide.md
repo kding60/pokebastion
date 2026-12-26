@@ -102,6 +102,8 @@ Cards describe themselves. Write effects with the builders in `src/engine/effect
 
 After any change, run `npm test`. Before you settle on numbers, run `npm run balance` and look up your card in the report. `npm run balance -- --bot expert --tag all` compares the five builds, and `npm run balance -- --check` tells whether win rates are still on target. `tests/sim/coverage.test.ts` fails if a new effect never does anything in a fight.
 
+New pictures and sounds follow the [asset-loading skill](../.claude/skills/asset-loading/SKILL.md), which keeps the first load short.
+
 ### Add a specialization (branch)
 
 Each line has exactly 3 branches in `LINE_BRANCHES` (`src/data/branches.ts`), listed under the id of its base form. To change one, replace its entry:

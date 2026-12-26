@@ -19,6 +19,7 @@ npm test
 npm run build
 npm run test:e2e   # Playwright browser smoke suite (when changing UI, Phaser scenes, or combat flow)
 npm run check:bundle          # after the build, when adding code, data, or styles
+npm run check:assets          # half a minute; when adding or changing files in public/assets
 npm run balance -- --check    # about a minute; when changing numbers, effects, waves, or the bots
 ```
 
@@ -30,6 +31,7 @@ npm run balance -- --check    # about a minute; when changing numbers, effects, 
 Step-by-step instructions for recurring work are in `.claude/skills/`. Read the `SKILL.md` before starting:
 
 - [balance-tuning](.claude/skills/balance-tuning/SKILL.md) — find out why a build, card, or difficulty is too strong or too weak, and fix it.
+- [asset-loading](.claude/skills/asset-loading/SKILL.md) — add images, sprites, or sounds without making the game slower to load.
 - [game-screenshots](.claude/skills/game-screenshots/SKILL.md) — the before and after screenshots that UI changes need.
 
 To add Pokémon, branches, relics, or waves, follow [docs/developer-guide.md, section 4](docs/developer-guide.md#4-adding-content).
@@ -62,6 +64,7 @@ When adding new Pokémon, items, artifacts, maps, or combat mechanics:
    - Match Prettier config: single quotes, semicolons, trailing commas (`.prettierrc`).
 4. **Assets & Data Integrity:**
    - `public/assets/` and its `manifest.json` files are committed. Do not run `scripts/sync-assets.mjs` unless regenerating manifests from local asset packs.
+   - Keep loading fast: compress every new file, and add nothing to `BootScene` that the home screen can appear without. Follow the [asset-loading](.claude/skills/asset-loading/SKILL.md) skill; `npm run check:assets` and `e2e/loading.spec.ts` enforce it.
    - Any species, VFX, or structure changes in `src/data/` must pass `tests/dataIntegrity.test.ts` (`npm test`).
 5. **UI/UX & Phaser Polish Standards:**
    - Follow [docs/agent-guidelines.md](docs/agent-guidelines.md) (synthesizing [`pbakaus/impeccable`](https://github.com/pbakaus/impeccable), [`pmarashian/cursor-agent-skills/phaser-gamedev`](https://github.com/pmarashian/cursor-agent-skills/tree/main/phaser-gamedev), and [`gamedev-skills/awesome-gamedev-agent-skills/game-ui-ux`](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/blob/main/skills/disciplines/game-ui-ux/SKILL.md)).
