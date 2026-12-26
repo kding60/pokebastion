@@ -11,7 +11,7 @@ import {
 import { TILE_SIZE } from '../../types';
 import { GLOSSARY, type GlossaryId } from '../../ui/glossary';
 import { is25dTheme } from '../artTheme';
-import { ensureSpeciesSpritesLoaded } from '../BootScene';
+import { ensureSpeciesSpritesLoaded } from '../assetLoading';
 import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 
 const HIT_FLASH_MS = 90;
@@ -78,7 +78,8 @@ class EnemyView {
         .setDepth(3.75);
     }
     this.sprite = scene.add
-      .sprite(x, y, `pmd:${this.spriteId}:Walk`)
+      .sprite(x, y, '__DEFAULT')
+      .setVisible(false)
       .setScale((spec.spriteScale ?? 1) * (isBoss ? 1.45 : 1))
       .setDepth(6.2);
     this.hpBarBg = scene.add
@@ -99,7 +100,11 @@ class EnemyView {
       .graphics()
       .setDepth(7)
       .setScale(isBoss ? 1.4 : 1);
-    ensureSpeciesSpritesLoaded(scene, this.spriteId);
+    // Hidden until its sheet is there, which it nearly always is by now.
+    ensureSpeciesSpritesLoaded(scene, this.spriteId, () => {
+      if (!this.sprite.active) return;
+      this.sprite.setTexture(`pmd:${this.spriteId}:Walk`).setVisible(true);
+    });
   }
 
   beginStep(): void {

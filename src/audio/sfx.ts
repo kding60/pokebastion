@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { POKEMON_SPECIES } from '../data/pokemon';
+import { startLoading } from '../scenes/assetLoading';
 import type { GamePhase } from '../types';
 
 export type BgmKey = 'bgm_prep' | 'bgm_combat';
@@ -160,19 +161,40 @@ export class SfxPlayer {
   private currentBgmTween: Phaser.Tweens.Tween | null = null;
   private fadingOutBgm: Phaser.Sound.BaseSound | null = null;
   private fadingOutTween: Phaser.Tweens.Tween | null = null;
+  /** What should play but cannot yet: still locked by the browser, or loading. */
   private pendingBgmKey: BgmKey | null = null;
+  private isBgmRequested = false;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.muted = this.readStoredMute();
     this.scene.sound.mute = this.muted;
-    this.scene.sound.once('unlocked', () => {
-      if (this.pendingBgmKey) {
-        const key = this.pendingBgmKey;
-        this.pendingBgmKey = null;
-        this.playBgm(key);
-      }
-    });
+    this.scene.sound.once('unlocked', () => this.playPendingBgm());
     this.scene.events.once('shutdown', () => this.stopBgm(true));
+  }
+
+  /** Fetches the short sounds. Until one is there, `play` skips it. */
+  public loadSfx(): void {
+    for (const [key, path] of Object.entries(SFX_ASSETS)) {
+      this.scene.load.audio(key, path);
+    }
+    startLoading(this.scene);
+  }
+
+  /** Fetches the music, unless the player has muted the game. */
+  public loadBgm(): void {
+    if (this.muted || this.isBgmRequested) return;
+    this.isBgmRequested = true;
+    for (const [key, path] of Object.entries(BGM_ASSETS)) {
+      this.scene.load.once(`filecomplete-audio-${key}`, () =>
+        this.playPendingBgm(),
+      );
+      this.scene.load.audio(key, path);
+    }
+    startLoading(this.scene);
+  }
+
+  private playPendingBgm(): void {
+    if (this.pendingBgmKey) this.playBgm(this.pendingBgmKey);
   }
 
   public isMuted(): boolean {
@@ -184,6 +206,7 @@ export class SfxPlayer {
     this.scene.sound.mute = this.muted;
     this.writeStoredMute(this.muted);
     if (!this.muted) {
+      this.loadBgm();
       this.play('ui_click', 0);
       if (this.currentBgmKey && !this.currentBgm?.isPlaying) {
         const key = this.currentBgmKey;
@@ -205,10 +228,10 @@ export class SfxPlayer {
   }
 
   public playBgm(key: BgmKey): void {
+    this.pendingBgmKey = null;
     if (this.currentBgmKey === key && this.currentBgm?.isPlaying) return;
-    if (!this.scene.cache.audio.exists(key)) return;
 
-    if (this.scene.sound.locked) {
+    if (this.scene.sound.locked || !this.scene.cache.audio.exists(key)) {
       this.pendingBgmKey = key;
       return;
     }

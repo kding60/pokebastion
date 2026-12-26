@@ -13,7 +13,7 @@ import type {
 import { RARITY_COLORS, escapeHtml, pct, renderRarity } from '../hudShared';
 import { renderDialog } from './dialog';
 
-const EGG_TIER_META: Record<
+export const EGG_TIER_META: Record<
   EggTier,
   { label: string; primaryColor: string; spotColor: string }
 > = {
@@ -34,7 +34,7 @@ const EGG_TIER_META: Record<
   },
 };
 
-function renderEggSvg(tier: EggTier, cls = 'egg-svg'): string {
+export function renderEggSvg(tier: EggTier, cls = 'egg-svg'): string {
   const meta = EGG_TIER_META[tier];
   return `
     <svg class="${cls}" viewBox="0 0 32 38" aria-hidden="true">

@@ -4,7 +4,7 @@ import type { SimUnit } from '../../engine/sim';
 import { tileCenterX, tileCenterY } from '../../engine/sim/geometry';
 import { TILE_SIZE } from '../../types';
 import { is25dTheme } from '../artTheme';
-import { ensureSpeciesSpritesLoaded } from '../BootScene';
+import { ensureSpeciesSpritesLoaded } from '../assetLoading';
 import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 
 const BAR_WIDTH = 34;

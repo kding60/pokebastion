@@ -72,7 +72,8 @@ flowchart LR
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
-- [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`; registers animations and generates procedural fallback textures if assets are missing.
+- [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`. Add an asset here only if the home screen cannot appear without it; each one makes the first load longer.
+- [`src/scenes/assetLoading.ts`](../src/scenes/assetLoading.ts) — Fetches Pokémon sprites on demand and VFX in the background, and registers their animations.
 - [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Draws the run and takes input through its phases (`HOME` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). There is one map, so nobody picks one. Steps the simulation, handles pointer input, and emits snapshots.
 - `src/scenes/battle/` — Views for units, enemies and structures, boss telegraphs, path previews, camera, and `SimEventPresenter`, which turns simulation events into VFX, sounds and floating text.
 - [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Tilemap and environmental prop rendering helpers extracted from `BattleScene`.
