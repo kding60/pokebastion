@@ -311,7 +311,7 @@ Two statuses, or a status and the right attack type, set off a reaction:
 
 | Reaction    | Trigger                                         | Result                                            |
 | ----------- | ----------------------------------------------- | ------------------------------------------------- |
-| **Conduct** | Electric hit on a Soaked enemy                  | Arcs to every Soaked enemy nearby                 |
+| **Conduct** | Electric hit on a Soaked enemy                  | Bonus damage, and arcs to Soaked enemies nearby   |
 | **Combust** | Fire hit on an enemy with 3 or more Poison      | Consumes the Poison in an area burst              |
 | **Steam**   | Burn meets Soaked                               | Consumes both; enemies nearby are slowed and miss |
 | **Shatter** | Rock, Ground, or Fighting hit on a Frozen enemy | Heavy bonus damage, ends the freeze               |

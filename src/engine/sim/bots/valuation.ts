@@ -417,10 +417,11 @@ function priceStatuses(p: Profile): number {
       p.hit *
       p.hitsPerSec *
       soaked *
-      (rules.conductPct * (1 + rules.chainPct) * reach +
-        rules.conductShock * 0.12) *
-      (density - 1) *
-      1.2;
+      (rules.conductPct +
+        (rules.conductPct * (1 + rules.chainPct) * reach +
+          rules.conductShock * 0.12) *
+          (density - 1) *
+          0.65);
   }
   if (rate.shock) dps += Math.min(1, rate.shock) * 3;
   if (rate.chill) {

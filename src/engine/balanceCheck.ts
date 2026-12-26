@@ -82,7 +82,7 @@ const GOALS: readonly Goal[] = [
     bot: 'expert',
     difficulty: 'hard',
     ...veteran,
-    runsPerTag: 20,
+    runsPerTag: 40,
     band: [35, 65],
   },
   {

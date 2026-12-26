@@ -520,8 +520,8 @@ describe('Actions', () => {
         ),
         'damage',
       )[0].amount;
-    expect(move(2)).toBe(300); // 200% + 2 x 50%
-    expect(move(20)).toBe(600); // 200% + the 400% cap
+    expect(move(2)).toBe(360); // 260% + 2 x 50%
+    expect(move(20)).toBe(660); // 260% + the 400% cap
 
     const ironBall = compileTeam({ members: [], artifacts: ['iron_ball'] });
     const [burst] = resolveEvent(
@@ -699,7 +699,7 @@ describe('Direct hits', () => {
     const first = resolveHit(team, basic(t, hit), b, createEffectLedger());
     expect(first.reactions).toEqual(['conduct']);
     expect(ofType(first.requests, 'damage')).toEqual([
-      expect.objectContaining({ enemyUid: 'n', amount: 23, kind: 'reaction' }),
+      expect.objectContaining({ enemyUid: 'n', amount: 20, kind: 'reaction' }),
     ]);
     // The same Ult hitting the neighbour does not arc back.
     const second = resolveHit(team, basic(near, hit), b, createEffectLedger());
@@ -723,7 +723,7 @@ describe('Direct hits', () => {
     );
     expect(ofType(requests, 'damage')[0]).toMatchObject({
       enemyUid: 'f',
-      amount: 30,
+      amount: 26,
     });
     expect(
       ofType(requests, 'status').find((r) => r.enemyUid === 'f')?.application,

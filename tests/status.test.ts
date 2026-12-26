@@ -247,10 +247,9 @@ describe('Reactions', () => {
   it('conducts Electric hits on Soaked enemies and leaves Soaked in place', () => {
     const state = enemyWith({ soaked: 1 });
     const hit = { element: 'Electric' as const, damage: 50 };
-    expect(reactToHit(state, hit).conduct).toEqual({
-      damage: 23,
-      radius: 3,
-      shock: 0,
+    expect(reactToHit(state, hit)).toMatchObject({
+      bonusDamage: 20,
+      conduct: { damage: 20, radius: 3, shock: 0 },
     });
     expect(getStacks(state, 'soaked')).toBe(1);
     expect(

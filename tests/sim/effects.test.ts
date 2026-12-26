@@ -304,7 +304,7 @@ describe('Guards, thorns and shared walls', () => {
 });
 
 describe('Reactions in combat', () => {
-  it('Conduct arcs to every Soaked enemy nearby', () => {
+  it('Conduct hurts its target more and arcs to every Soaked enemy nearby', () => {
     const sim = createBattle();
     const unit = addUnit(sim, '0025', 4, 12);
     unit.data.attackCooldownMs = Infinity;
@@ -320,7 +320,7 @@ describe('Reactions in combat', () => {
     });
     hit(sim, unit, target, 'Electric');
     const lost = (e: SimEnemy): number => e.maxHp - e.hp;
-    expect([target, near, dry, far].map(lost)).toEqual([100, 45, 0, 0]);
+    expect([target, near, dry, far].map(lost)).toEqual([140, 40, 0, 0]);
     expect(eventsOf(sim, 'reaction')).toMatchObject([
       { reaction: 'conduct', arcs: [{ x: near.x, y: near.y }] },
     ]);

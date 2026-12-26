@@ -96,7 +96,7 @@ export const STATUS_TUNING = {
 
 export const REACTION_TUNING = {
   conductRadius: 3,
-  conductPct: 0.45,
+  conductPct: 0.4,
   /** Combust needs this many Poison stacks, so small doses are not wasted. */
   combustMinStacks: 3,
   combustRadius: 1,
@@ -547,7 +547,7 @@ const SHATTER_ELEMENTS: ReadonlySet<PokemonElementType> = new Set([
 ]);
 
 export interface HitReactions {
-  /** Extra damage added to the hit itself (Shatter). */
+  /** Extra damage added to the hit itself (Shatter and Conduct). */
   bonusDamage: number;
   /** Electric arc to every other Soaked enemy in `radius`. */
   conduct: { damage: number; radius: number; shock: number } | null;
@@ -584,6 +584,7 @@ export function reactToHit(
     hasStatus(state, 'soaked') &&
     (hit.element === 'Electric' || rules.conductAny > 0)
   ) {
+    result.bonusDamage += Math.round(hit.damage * rules.conductPct);
     result.conduct = {
       damage: Math.max(1, Math.round(hit.damage * rules.conductPct)),
       radius: rules.conductRadius,
@@ -631,7 +632,7 @@ export const STATUS_GLOSSARY: Record<StatusKind, string> = {
 
 /** Tooltip text for each reaction, built from the tuning table. */
 export const REACTION_GLOSSARY: Record<ReactionKind, string> = {
-  conduct: `An Electric hit on a Soaked enemy arcs to every Soaked enemy within ${REACTION_TUNING.conductRadius} tiles for ${pct(REACTION_TUNING.conductPct)} of its damage.`,
+  conduct: `An Electric hit on a Soaked enemy deals ${pct(REACTION_TUNING.conductPct)} more damage and arcs the same to every Soaked enemy within ${REACTION_TUNING.conductRadius} tiles.`,
   combust: `A Fire hit on an enemy with ${REACTION_TUNING.combustMinStacks}+ Poison consumes the stacks. Each one deals ${REACTION_TUNING.combustTiles} tiles of its poison damage to every enemy within ${REACTION_TUNING.combustRadius} tile.`,
   steam: `Burn and Soaked consume each other. Enemies within ${REACTION_TUNING.steamRadius} tile are slowed by ${pct(REACTION_TUNING.steamSlow)} and miss ${pct(REACTION_TUNING.steamMissChance)} of attacks for ${sec(REACTION_TUNING.steamMs)}.`,
   shatter: `A Rock, Ground or Fighting hit on a Frozen enemy deals +${pct(REACTION_TUNING.shatterPct)} damage and ends the freeze.`,

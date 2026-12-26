@@ -240,7 +240,10 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'pidgey_storm_front',
       'Storm Front',
       ['storm'],
-      [rule('conductAny', 1), rule('conductRadius', 1)],
+      [
+        rule('conductAny', 1),
+        on('hit', [status('soaked', 1, around(1))], { everyN: 3 }),
+      ],
     ),
   ],
   // Pikachu: electric carry
@@ -332,8 +335,8 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Venoshock',
       ['toxic'],
       [
-        on('hit', [{ do: 'detonate', tiles: 8 }], {
-          when: [targetHas('poison', 6)],
+        on('hit', [{ do: 'detonate', tiles: 10 }], {
+          when: [targetHas('poison', 5)],
         }),
       ],
     ),
@@ -450,7 +453,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['fortress', 'toxic'],
       [
         braced,
-        on('statusDamage', [{ do: 'repair', damage: 1, radius: 3 }], {
+        on('statusDamage', [{ do: 'repair', damage: 0.5, radius: 3 }], {
           status: 'poison',
         }),
       ],
@@ -480,7 +483,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       [
         braced,
         { mod: 'guard', covers: 'structures', pct: 0.25, radius: 2 },
-        on('structureHit', [status('burn', 1), strike(0.7)], {
+        on('structureHit', [status('burn', 1), strike(0.5)], {
           within: 2,
           cooldownMs: 500,
         }),
@@ -545,7 +548,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'Phase Echo',
       ['blink'],
       [
-        on('moved', [strike(2.5, around(1))]),
+        on('moved', [strike(3.2, around(1))]),
         on('moved', [ap(1)], { perWave: 1 }),
       ],
     ),
@@ -605,7 +608,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       ['fortress'],
       [
         braced,
-        on('structureHit', [strike(0.6, around(1))], {
+        on('structureHit', [strike(0.8, around(1))], {
           within: 3,
           cooldownMs: 1000,
         }),
@@ -620,7 +623,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           {
             do: 'damage',
-            amount: { atk: 2, atkPerTile: 0.5, perTileMax: 8 },
+            amount: { atk: 2.6, atkPerTile: 0.5, perTileMax: 8 },
             to: around(1),
           },
         ]),

@@ -434,7 +434,7 @@ const RULE_TEXT: Record<keyof BuildRules, (value: number) => string> = {
   freezeStacks: (v) => `{Its} Chill freezes at ${v} stacks.`,
   conductRadius: (v) => `{Its} Conduct reaches ${tiles(v)} farther.`,
   conductPct: (v) =>
-    `{Its} Conduct arcs deal another ${pct(v)} of the hit's damage.`,
+    `{Its} Conduct deals another ${pct(v)} of the hit's damage.`,
   conductShock: (v) => `{Its} Conduct arcs apply ${v} Shock.`,
   conductAny: () => '{Its} hits Conduct as if they were Electric.',
   combustRadius: (v) => `{Its} Combust reaches ${tiles(v)} farther.`,
