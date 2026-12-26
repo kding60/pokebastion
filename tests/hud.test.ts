@@ -17,6 +17,7 @@ import { renderSidePanelHtml } from '../src/ui/hudSidePanel';
 import { renderTip } from '../src/ui/hudTips';
 import { renderTopBarHtml } from '../src/ui/hudTopBar';
 import { askReleaseReserve, askReleaseUnit } from '../src/ui/modals/confirm';
+import { getFinalTeam, renderEndgameModal } from '../src/ui/modals/endgame';
 import { classifyStatus, deriveAlerts } from '../src/ui/notices';
 import { describeReward, getItemBeneficiaries } from '../src/ui/rewardInsight';
 import { addToTally } from '../src/ui/runTally';
@@ -456,5 +457,65 @@ describe('run tally', () => {
       tally = addToTally(tally, steps[i - 1], steps[i]);
     }
     expect(tally.get('a')).toEqual({ speciesId: '0008', damage: 80 });
+  });
+});
+
+describe('end of a run', () => {
+  const tally = new Map([
+    ['a', { speciesId: '0007', damage: 100 }],
+    ['r', { speciesId: '0025', damage: 300 }],
+    ['gone', { speciesId: '0074', damage: 200 }],
+  ]);
+  const snap = snapshot({
+    phase: 'DEFEAT',
+    coreHp: 0,
+    wave: 6,
+    maxWaves: 15,
+    kills: 56,
+    selectedDifficulty: 'normal',
+    unlockedIds: ['0007'],
+    universalShards: 2,
+    activeUnits: [unit('a', '0007'), unit('b', '0001')],
+    reserve: [
+      {
+        uid: 'r',
+        speciesId: '0025',
+        branchId: null,
+        hpRatio: 1,
+        fainted: false,
+      },
+    ],
+    lastRunReward: {
+      shardsBySpecies: { '0007': 2, '0008': 2 },
+      universalShardsAwarded: 2,
+      eggsEarned: { common: 0, rare: 0, master: 0 },
+      newAchievements: [],
+      firstClear: false,
+      pityTriggered: false,
+    },
+  });
+
+  it('lists everyone who fought, the strongest first', () => {
+    const team = getFinalTeam(snap, tally);
+    expect(team.map((u) => [u.speciesId, u.damage, u.note])).toEqual([
+      ['0025', 300, 'In reserve'],
+      ['0074', 200, 'Left the team'],
+      ['0007', 100, ''],
+      ['0001', 0, ''],
+    ]);
+  });
+
+  it('shows how far the run came and what the shards are for', () => {
+    const html = renderEndgameModal(snap, tally);
+    expect(html).toContain('5 of 15 waves cleared, 1 of 3 bosses beaten');
+    expect(html.match(/track-step is-done/g)).toHaveLength(5);
+    expect(html.match(/track-step is-end/g)).toHaveLength(1);
+    expect(html).toMatch(/0 of \d+ to ★1/);
+    expect(html).toMatch(/0 of \d+ to unlock/);
+    const won = renderEndgameModal(
+      { ...snap, phase: 'VICTORY', wave: 15, coreHp: 500 },
+      tally,
+    );
+    expect(won).toContain('15 of 15 waves cleared, 3 of 3 bosses beaten');
   });
 });

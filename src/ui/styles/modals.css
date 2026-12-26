@@ -620,7 +620,7 @@
 /* --- End of a run --------------------------------------------------------- */
 
 .endgame-dialog {
-  max-width: 820px;
+  max-width: 920px;
 
   .modal-title {
     font-size: 26px;
@@ -633,11 +633,6 @@
   &.is-lost .modal-title {
     color: var(--red);
   }
-
-  .btn-primary {
-    min-height: 40px;
-    padding: 5px 20px;
-  }
 }
 
 .endgame-head p {
@@ -645,63 +640,180 @@
   font-size: 15px;
 }
 
+/* Bosses stand on their wave; the bar turns red where the run ended. */
+.run-track {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  margin: 12px 0 6px;
+}
+
+.track-step {
+  --c: #2d3641;
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+
+  &::after {
+    width: 100%;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--c);
+    content: '';
+  }
+
+  &.is-done {
+    --c: var(--green);
+  }
+
+  .is-won &.is-done {
+    --c: var(--gold);
+  }
+
+  &.is-end {
+    --c: var(--red);
+
+    &::after {
+      height: 16px;
+    }
+  }
+
+  &:not(.is-done, .is-end) .poke-icon-wrap {
+    opacity: 0.55;
+    filter: grayscale(1);
+  }
+}
+
+.track-boss {
+  display: grid;
+  width: 0;
+  justify-content: center;
+}
+
 .endgame-body {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 20px 32px;
 }
 
 .endgame-col {
   display: grid;
   align-content: start;
   gap: 18px;
-}
-
-.earn-list {
-  display: grid;
-  gap: 5px;
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .poke-icon-wrap {
-    width: 24px;
-    height: 24px;
-  }
+  min-width: 0;
 }
 
 .final-team {
   display: grid;
-  gap: 6px;
+  gap: 10px;
 
   li {
-    display: flex;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 8px;
+    gap: 4px 10px;
   }
 
   .poke-icon-wrap.lg {
-    width: 34px;
-    height: 34px;
+    grid-row: span 2;
+    width: 40px;
+    height: 40px;
   }
 
-  .grow span {
-    display: block;
-    font-size: 12px;
+  &.has-no-damage .poke-icon-wrap.lg {
+    grid-row: auto;
   }
 
   .item-icon {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
 
     img {
-      width: 24px;
-      height: 24px;
+      width: 20px;
+      height: 20px;
     }
   }
+}
+
+.final-items {
+  display: flex;
+  gap: 4px;
+}
+
+.final-damage {
+  min-width: 48px;
+  text-align: right;
+}
+
+.final-extra {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  gap: 10px;
+
+  h3 {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+}
+
+.earn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+
+  li {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 8px;
+  }
+
+  .poke-icon-wrap,
+  .earn-icon {
+    grid-row: span 3;
+    align-self: start;
+    width: 32px;
+    height: 32px;
+  }
+
+  .shard-bar {
+    grid-column: 2 / -1;
+    height: 5px;
+  }
+}
+
+.earn-icon {
+  display: grid;
+  place-items: center;
+
+  svg {
+    width: 26px;
+    height: 30px;
+  }
+}
+
+.earn-name {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.earn-note {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 12px;
+
+  .is-ready & {
+    color: var(--gold);
+  }
+}
+
+.earn-achievements {
+  display: grid;
+  gap: 5px;
 }
 
 /* --- Guide and credits ---------------------------------------------------- */
@@ -746,8 +858,8 @@
 
 .guide-basics {
   display: grid;
-  gap: 10px;
-  max-width: 68ch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px 32px;
 
   dt {
     font-weight: 700;
@@ -888,6 +1000,27 @@
 }
 
 @media (max-width: 700px) {
+  .track-boss .poke-icon-wrap {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The main button gets its own row, the other two share one. */
+  .endgame-dialog .modal-footer {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+
+    .footer-actions {
+      display: contents;
+    }
+
+    .btn-primary {
+      grid-column: 1 / -1;
+      order: -1;
+    }
+  }
+
   .diff-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -901,7 +1034,6 @@
   }
 
   .unit-cols,
-  .endgame-body,
   .unit-dialog .branch-cards {
     grid-template-columns: 1fr;
   }

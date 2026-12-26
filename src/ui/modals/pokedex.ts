@@ -28,7 +28,8 @@ export interface PokedexViewState {
   inspectedPokedexId: string | null;
 }
 
-interface Progress {
+/** How far a Pokémon is from its next unlock or potential star. */
+export interface Progress {
   unlocked: boolean;
   shards: number;
   universal: number;
@@ -37,7 +38,7 @@ interface Progress {
   nextCost: number | null;
 }
 
-function getProgress(snap: GameSnapshot | null, id: string): Progress {
+export function getProgress(snap: GameSnapshot | null, id: string): Progress {
   const unlocked = snap?.unlockedIds.includes(id) ?? false;
   const saved = snap?.pokemonProgress[id];
   const potential = saved?.potential ?? 0;
@@ -52,7 +53,7 @@ function getProgress(snap: GameSnapshot | null, id: string): Progress {
   };
 }
 
-function canAfford(p: Progress): boolean {
+export function canAfford(p: Progress): boolean {
   return p.nextCost !== null && p.shards + p.universal >= p.nextCost;
 }
 
