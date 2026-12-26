@@ -62,7 +62,10 @@ function choiceName(kind: ChoiceKind, id: string): string {
 }
 
 /** Left-aligns the first `textColumns` columns and right-aligns the rest. */
-function formatTable(rows: readonly string[][], textColumns: number): string {
+export function formatTable(
+  rows: readonly string[][],
+  textColumns: number,
+): string {
   const widths = rows[0].map((_, col) =>
     Math.max(...rows.map((row) => row[col].length)),
   );
@@ -121,9 +124,10 @@ function formatResults(groups: readonly GroupSummary[]): string {
 function formatTags(tags: readonly TagSummary[]): string {
   return formatTable(
     [
-      ['Difficulty', 'Build', 'Runs', 'Won', 'Waves cleared', '+/-'],
+      ['Difficulty', 'Bot', 'Build', 'Runs', 'Won', 'Waves cleared', '+/-'],
       ...tags.map((t) => [
         t.difficulty,
+        t.bot,
         t.tag,
         String(t.runs),
         percent(t.winRate),
@@ -131,7 +135,7 @@ function formatTags(tags: readonly TagSummary[]): string {
         t.waveError.toFixed(1),
       ]),
     ],
-    2,
+    3,
   );
 }
 
@@ -203,13 +207,14 @@ export function formatBalanceReport(
     DIFFICULTY_ORDER.indexOf(b.difficulty);
   const ordered = [...groups].sort(byDifficulty);
   const orderedTags = [...tags].sort(
-    (a, b) => byDifficulty(a, b) || b.meanWavesCleared - a.meanWavesCleared,
+    (a, b) =>
+      byDifficulty(a, b) ||
+      a.bot.localeCompare(b.bot) ||
+      b.meanWavesCleared - a.meanWavesCleared,
   );
   const sections = [
     `RESULTS\n${formatResults(ordered)}`,
-    ...(tags.length > 0
-      ? [`BUILDS (tactician)\n${formatTags(orderedTags)}`]
-      : []),
+    ...(tags.length > 0 ? [`BUILDS\n${formatTags(orderedTags)}`] : []),
     `RUNS LOST ON EACH WAVE (% of runs)\n${formatDeaths(ordered)}`,
     `REWARDS PICKED / OFFERED\n${formatRewards(ordered)}`,
     [

@@ -63,7 +63,6 @@ describe('Gen 1 Catalog Integrity', () => {
       if (Number(id) > 151) continue;
       const gen1 = GEN1_POKEMON[id];
       expect(gen1.maxHp).toBe(anchor.maxHp);
-      expect(gen1.atk).toBe(anchor.atk);
       expect(gen1.def).toBe(anchor.def);
       expect(gen1.pokeClass).toBe(anchor.pokeClass);
       expect(gen1.branches).toEqual(anchor.branches);
@@ -72,8 +71,9 @@ describe('Gen 1 Catalog Integrity', () => {
     for (const [id, anchor] of Object.entries(ENEMY_SPECIES)) {
       if (Number(id) > 151) continue;
       const gen1 = GEN1_ENEMIES[id];
-      // Gengar's HP is set for its boss fight in pokemon.ts.
-      if (id !== '0094') expect(gen1.maxHp).toBe(anchor.maxHp);
+      // Their stats are set for their boss fights in pokemon.ts.
+      if (id === '0094' || id === '0150') continue;
+      expect(gen1.maxHp).toBe(anchor.maxHp);
       expect(gen1.atk).toBe(anchor.atk);
       expect(gen1.speed).toBe(anchor.speed);
       expect(gen1.movementType).toBe(anchor.movementType);

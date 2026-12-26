@@ -97,13 +97,14 @@ describe('Requests of the effect engine', () => {
     const attacks = eventsOf(sim, 'enemy-damaged').filter(
       (e) => e.kind === 'basic',
     );
-    expect(attacks.slice(0, 4).map((e) => e.isEmpowered)).toEqual([
+    expect(attacks.slice(0, 5).map((e) => e.isEmpowered)).toEqual([
+      true,
       true,
       true,
       true,
       false,
     ]);
-    expect(attacks[0].amount).toBeGreaterThan(attacks[3].amount * 1.3);
+    expect(attacks[0].amount).toBeGreaterThan(attacks[4].amount * 1.3);
   });
 
   it('stun and a hazard where it left: Dig', () => {
@@ -265,7 +266,7 @@ describe('Requests of the effect engine', () => {
     const wall = build(sim, 'stone_wall', 5, 8);
     damageStructure(sim, wall, 1e4, null);
     expect(wall.data.ruined).toBe(false);
-    expect(wall.data.hp).toBe(wall.data.maxHp * 0.4);
+    expect(wall.data.hp).toBe(wall.data.maxHp * 0.6);
     // Then it has to recharge.
     damageStructure(sim, wall, 1e4, null);
     expect(wall.data.ruined).toBe(true);
@@ -319,7 +320,7 @@ describe('Reactions in combat', () => {
     });
     hit(sim, unit, target, 'Electric');
     const lost = (e: SimEnemy): number => e.maxHp - e.hp;
-    expect([target, near, dry, far].map(lost)).toEqual([100, 60, 0, 0]);
+    expect([target, near, dry, far].map(lost)).toEqual([100, 45, 0, 0]);
     expect(eventsOf(sim, 'reaction')).toMatchObject([
       { reaction: 'conduct', arcs: [{ x: near.x, y: near.y }] },
     ]);

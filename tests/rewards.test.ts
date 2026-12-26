@@ -299,8 +299,8 @@ describe('Shop and income', () => {
   it.each([
     [1, 'normal', 45],
     [14, 'normal', 110],
-    [1, 'easy', 50],
-    [14, 'expert', 94],
+    [1, 'easy', 47],
+    [14, 'expert', 99],
   ] as const)('pays wave %i on %s: %i', (wave, difficulty, gold) => {
     expect(getWaveClearGold(wave, difficulty)).toBe(gold);
   });

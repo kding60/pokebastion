@@ -73,26 +73,37 @@ function ignoresUnits(state: RunState, enemy: SimEnemy): boolean {
 }
 
 /**
- * Whether one step brings an enemy next to a unit that stands diagonally from
- * it. If walls or water fill both corners, the way round is long: an enemy that
- * set off on it would lose sight of the unit, turn back, see it again and never
- * get anywhere.
+ * Whether an enemy can walk straight up to a unit, each step bringing it closer.
+ * If walls or water are in the way, the way round is long: an enemy that set off
+ * on it would lose sight of the unit, turn back, see it again and never get
+ * anywhere.
  */
-function canStepUpTo(
+function canWalkUpTo(
   state: RunState,
-  enemy: SimEnemy,
+  movementType: MovementType,
+  from: GridPoint,
   unit: GridPoint,
 ): boolean {
-  const movementType = movementTypeOf(enemy);
   if (movementType === 'fly') return true;
-  const isOpen = (gx: number, gy: number): boolean => {
+  if (manhattanDist(from.gx, from.gy, unit.gx, unit.gy) <= 1) return true;
+  const isOpen = ({ gx, gy }: GridPoint): boolean => {
     const tile = state.tiles[gy][gx];
     if (tile === 'water' || tile === 'tree') return false;
     if (movementType === 'burrow') return true;
     const structure = getStructureAt(state, gx, gy);
     return !structure || !isBlockingWall(structure);
   };
-  return isOpen(unit.gx, enemy.gy) || isOpen(enemy.gx, unit.gy);
+  const dx = Math.sign(unit.gx - from.gx);
+  const dy = Math.sign(unit.gy - from.gy);
+  return [
+    { gx: from.gx + dx, gy: from.gy },
+    { gx: from.gx, gy: from.gy + dy },
+  ].some(
+    (next) =>
+      (next.gx !== from.gx || next.gy !== from.gy) &&
+      isOpen(next) &&
+      canWalkUpTo(state, movementType, next, unit),
+  );
 }
 
 export function stepEnemies(sim: SimContext, dtMs: number): void {
@@ -159,7 +170,7 @@ function stepEnemy(
     gy: enemy.gy,
     range: spec.range ?? 1,
     aggroRadius: AGGRO_RADIUS,
-    canReach: (unit) => canStepUpTo(state, enemy, unit),
+    canReach: (unit) => canWalkUpTo(state, movementType, enemy, unit),
     ignoresUnits: ignoresUnits(state, enemy),
     movementType,
     units: livingUnits,

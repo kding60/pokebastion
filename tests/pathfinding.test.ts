@@ -559,13 +559,13 @@ describe('A* Pathfinding & Grid Rules', () => {
       gy: breachRes!.targetWall!.gy,
     });
 
-    // 3. Behind stone walls the way round is worth it to regular ground units,
+    // 3. Behind stone walls of a late act the way round is worth it to regular ground units,
     //    but not to wall-breakers.
     const stoneWalls = longWoodWall.map((w): GridStructure => ({
       ...w,
       kind: 'stone_wall',
-      hp: 300,
-      maxHp: 300,
+      hp: 600,
+      maxHp: 600,
     }));
     const targetOf = (isBreaker: boolean) =>
       findWallbreakerPath(SPAWN_WEST[1], grid, stoneWalls, isBreaker)!

@@ -440,7 +440,7 @@ export function getRepairCost(
   }
   const missingRatio = Math.max(0, Math.min(1, (maxHp - hp) / maxHp));
   if (missingRatio <= 0) return 0;
-  return Math.max(5, Math.ceil(base * REPAIR_COST_RATE * missingRatio));
+  return Math.max(3, Math.ceil(base * REPAIR_COST_RATE * missingRatio));
 }
 
 export function getApKillThreshold(artifacts: string[]): number {

@@ -297,6 +297,7 @@ export interface GroupSummary {
 
 /** How runs that went for one build did. */
 export interface TagSummary {
+  bot: BotKind;
   difficulty: RunDifficulty;
   tag: BuildTag;
   runs: number;
@@ -376,13 +377,14 @@ function standardError(values: readonly number[]): number {
 }
 
 function summarizeTags(runs: readonly RunRecord[]): TagSummary[] {
-  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.tag}`);
+  const groups = groupRuns(runs, (r) => `${r.difficulty}:${r.bot}:${r.tag}`);
   return groups.flatMap((group) => {
-    const [{ difficulty, tag }] = group;
+    const [{ bot, difficulty, tag }] = group;
     if (!tag) return [];
     const waves = group.map((r) => r.wavesCleared);
     return [
       {
+        bot,
         difficulty,
         tag,
         runs: group.length,

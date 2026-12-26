@@ -55,14 +55,14 @@ describe('Game Rules, AP Movement & Economy', () => {
     // Exp. Share: +20% ult charge
     expect(getUltChargeMult('0004', [], ['exp_share'])).toBeCloseTo(1.2);
 
-    // Amulet Coin Relic: +15% structure sell refund (wood_wall 20 * 0.85 = 17)
-    expect(getSellRefund('wood_wall', ['amulet_coin_relic'])).toBe(17);
+    // Amulet Coin Relic: +15% structure sell refund (wood_wall 15 * 0.85)
+    expect(getSellRefund('wood_wall', ['amulet_coin_relic'])).toBe(13);
   });
 
   it('calculates sell refunds, repair costs, and the AP relic', () => {
-    expect(getSellRefund('wood_wall')).toBe(14); // 70% of 20
-    expect(getRepairCost('stone_wall')).toBe(25); // 50% of 50
-    expect(getRepairCost('stone_wall', 150, 300)).toBe(13); // proportional 50% missing
+    expect(getSellRefund('wood_wall')).toBe(11); // 70% of 15
+    expect(getRepairCost('stone_wall')).toBe(20); // 50% of 40
+    expect(getRepairCost('stone_wall', 150, 300)).toBe(10); // proportional 50% missing
     expect(getRepairCost('stone_wall', 300, 300)).toBe(0);
     expect(getApKillThreshold([])).toBe(BASE_AP_KILL_THRESHOLD);
     expect(getApKillThreshold(['temporal_gear'])).toBe(
@@ -117,11 +117,11 @@ describe('Game Rules, AP Movement & Economy', () => {
   });
 
   it('handles repair cost floor, structure relics, and unknown species fallbacks', () => {
-    // 5g minimum floor on tiny damage (1/300 missing on 50g stone_wall)
-    expect(getRepairCost('stone_wall', 299, 300)).toBe(5);
+    // 3g minimum floor on tiny damage
+    expect(getRepairCost('stone_wall', 299, 300)).toBe(3);
     // Overhealed or invalid maxHp edge cases
     expect(getRepairCost('stone_wall', 320, 300)).toBe(0);
-    expect(getRepairCost('stone_wall', 100, 0)).toBe(25);
+    expect(getRepairCost('stone_wall', 100, 0)).toBe(20);
 
     // Non-wall structures ignore fortification_core; ground-blocking walls get 1.4x
     expect(
@@ -194,7 +194,7 @@ describe('Game Rules, AP Movement & Economy', () => {
     ).toBe(18 + 6 + 5);
     expect(
       getEffectiveRange('0448', 'lucario_aura_link', ['marksman_eagle_eye']),
-    ).toBe(1); // marksman_eagle_eye does not apply to Brawler Lucario
+    ).toBe(2); // marksman_eagle_eye does not apply to Brawler Lucario
 
     // canDraftSpecies at MAX_ACTIVE_UNITS and unknown speciesId, plus getDraftCost unknown
     expect(
@@ -209,7 +209,7 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(getDraftCost(['9999', '0007'])).toBe(2);
 
     // getRepairCost negative HP clamping
-    expect(getRepairCost('stone_wall', -50, 300)).toBe(25);
+    expect(getRepairCost('stone_wall', -50, 300)).toBe(20);
 
     // getPokemonReleaseRefund scales with draftCost and specialization branch
     expect(getPokemonReleaseRefund('0007')).toBe(20);
@@ -276,9 +276,9 @@ describe('Game Rules, AP Movement & Economy', () => {
     expect(getBountyWaveMult(11)).toBeCloseTo(0.24, 5);
     expect(getBountyWaveMult(0)).toBe(getBountyWaveMult(1));
 
-    expect(getHealCost(1)).toBe(15);
+    expect(getHealCost(1)).toBe(12);
     expect(getHealCost(21)).toBeGreaterThan(getHealCost(1));
-    expect(getReviveCost(1)).toBe(35);
+    expect(getReviveCost(1)).toBe(25);
     expect(getReviveCost(21)).toBeGreaterThan(getReviveCost(1));
 
     expect(getRewardRerollCost(0, 1)).toBe(20);
@@ -296,12 +296,12 @@ describe('Game Rules, AP Movement & Economy', () => {
     }
 
     // Structure build cost: walls get 4-wall grace threshold; non-walls scale from 2nd copy
-    expect(getStructureBuildCost('wood_wall', 0)).toBe(20);
-    expect(getStructureBuildCost('wood_wall', 4)).toBe(20);
-    expect(getStructureBuildCost('wood_wall', 6)).toBe(26);
-    expect(getStructureBuildCost('tempo_shrine', 0)).toBe(80);
-    expect(getStructureBuildCost('tempo_shrine', 1)).toBe(100);
-    expect(getStructureBuildCost('tempo_shrine', 2)).toBe(120);
+    expect(getStructureBuildCost('wood_wall', 0)).toBe(15);
+    expect(getStructureBuildCost('wood_wall', 4)).toBe(15);
+    expect(getStructureBuildCost('wood_wall', 6)).toBe(20);
+    expect(getStructureBuildCost('tempo_shrine', 0)).toBe(65);
+    expect(getStructureBuildCost('tempo_shrine', 1)).toBe(81);
+    expect(getStructureBuildCost('tempo_shrine', 2)).toBe(98);
   });
 });
 

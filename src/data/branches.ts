@@ -117,7 +117,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
       'charmander_flame_charge',
       'Flame Charge',
       ['blink'],
-      [on('moved', [empower(4, 0.8), status('burn', 2, around(1))])],
+      [on('moved', [empower(4, 1), status('burn', 2, around(1))])],
     ),
     branch(
       'charmander_inferno_engine',
@@ -164,7 +164,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           status('soaked', 1, around(2)),
           push(1, around(2)),
-          empower(3, 0.6),
+          empower(3, 0.8),
         ]),
         on('hit', [{ do: 'stun', ms: 400, to: target }], { when: [empowered] }),
       ],
@@ -620,7 +620,7 @@ const LINE_BRANCHES: Record<string, Branches> = {
         on('moved', [
           {
             do: 'damage',
-            amount: { atk: 1.5, atkPerTile: 0.5, perTileMax: 8 },
+            amount: { atk: 2, atkPerTile: 0.5, perTileMax: 8 },
             to: around(1),
           },
         ]),
