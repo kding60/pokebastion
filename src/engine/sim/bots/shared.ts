@@ -1,5 +1,6 @@
+import { ENEMY_SPECIES, type WaveSpawnGroup } from '../../../data/pokemon';
 import type { BuildTag, RewardOption } from '../../../types';
-import { isInCircularRange } from '../../rules';
+import { BOSS_HP_MULT, isInCircularRange } from '../../rules';
 import {
   chebyshevDist,
   coreDistance,
@@ -55,6 +56,15 @@ export function maxBy<T>(
   return best;
 }
 
+/** HP of a group before the multipliers its whole wave shares. */
+export function getGroupHp({
+  speciesId,
+  count,
+  isBoss,
+}: WaveSpawnGroup): number {
+  return ENEMY_SPECIES[speciesId].maxHp * count * (isBoss ? BOSS_HP_MULT : 1);
+}
+
 export function* tilesAroundCore(): Generator<GridPoint> {
   for (let gy = 8 - BASE_RADIUS; gy <= 9 + BASE_RADIUS; gy++) {
     for (let gx = 13 - BASE_RADIUS; gx <= 14 + BASE_RADIUS; gx++) {
@@ -77,7 +87,10 @@ export function hasTarget(sim: RunSim, unit: SimUnit): boolean {
   );
 }
 
-/** The enemy closest to the Core that no unit can currently reach. */
+/**
+ * The enemy closest to the Core that no unit can currently reach. One that is
+ * busy with a wall can wait: going out to meet it wastes AP and the wall.
+ */
 export function findUncoveredThreat(sim: RunSim): SimEnemy | undefined {
   const guards = sim.state.units.filter(canFight).map((unit) => ({
     data: unit.data,
@@ -86,6 +99,7 @@ export function findUncoveredThreat(sim: RunSim): SimEnemy | undefined {
   const threats = sim.state.enemies.filter(
     (e) =>
       e.hp > 0 &&
+      !e.targetWallUid &&
       coreDistance(e.gx, e.gy) <= THREAT_DISTANCE &&
       !guards.some(({ data, range }) =>
         isInCircularRange(data.gx, data.gy, e.gx, e.gy, range),

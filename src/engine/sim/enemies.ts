@@ -17,7 +17,12 @@ import {
 import { isFlyingSpecies } from '../rules';
 import { getMissChance, getMoveFactor, isDisabled } from '../status';
 import { stepBoss } from './bosses';
-import { AGGRO_RADIUS, ENEMY_REPATH_MS, KNOCKBACK_PX } from './constants';
+import {
+  AGGRO_RADIUS,
+  ENEMY_REPATH_MS,
+  KNOCKBACK_PX,
+  SHOOTER_STAND_RATIO,
+} from './constants';
 import { attackUnit } from './damage';
 import {
   chebyshevDist,
@@ -106,6 +111,22 @@ function canWalkUpTo(
   );
 }
 
+/**
+ * Whether a shooter uses the time until its next shot to get closer. It stays
+ * once it has the Core in range.
+ */
+function isAdvancing(enemy: SimEnemy): boolean {
+  const { range = 1, attackIntervalMs = 1000, holdsRange } = enemySpec(enemy);
+  const { gx, gy, attackCooldownMs } = enemy;
+  return (
+    range > 1 &&
+    !holdsRange &&
+    attackCooldownMs > 0 &&
+    attackCooldownMs <= attackIntervalMs * (1 - SHOOTER_STAND_RATIO) &&
+    !CORE_CELLS.some((c) => isEnemyInAttackRange(gx, gy, c.gx, c.gy, range))
+  );
+}
+
 export function stepEnemies(sim: SimContext, dtMs: number): void {
   const { state } = sim;
   const livingUnits: EnemyTargetUnit[] = [];
@@ -177,8 +198,9 @@ function stepEnemy(
     coreCells: CORE_CELLS,
   });
 
+  const isOnTheMove = isAdvancing(enemy);
   const victim = findUnit(state, decision.attackUnitUid);
-  if (victim) {
+  if (victim && !isOnTheMove) {
     swingAtUnit(sim, enemy, victim);
     return;
   }
@@ -206,7 +228,7 @@ function stepEnemy(
     return;
   }
 
-  if (tryShootStructure(sim, enemy)) return;
+  if (!isOnTheMove && tryShootStructure(sim, enemy)) return;
 
   if (enemy.path.length === 0 || enemy.repathTimerMs <= 0) {
     computeEnemyPath(sim, enemy, undefined, flyBlocked);

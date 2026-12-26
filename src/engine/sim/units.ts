@@ -262,6 +262,15 @@ function findNearestUnitTile(
 
 // --- Targeting ---------------------------------------------------------------
 
+/**
+ * Tiles an enemy still has to go. A path that stops at a wall or a Pokémon
+ * counts the rest of the way too: whoever is held up there is not at the Core.
+ */
+function getWayToCore({ path, gx, gy }: SimEnemy): number {
+  const end = path[path.length - 1] ?? { gx, gy };
+  return path.length + coreDistance(end.gx, end.gy);
+}
+
 export function findTargetInRange(
   sim: SimContext,
   unit: SimUnit,
@@ -280,10 +289,7 @@ export function findTargetInRange(
       gy: enemy.gy,
       hp: enemy.hp,
       speciesId: enemy.speciesId,
-      coreProgressDist:
-        enemy.path.length > 0
-          ? enemy.path.length
-          : coreDistance(enemy.gx, enemy.gy),
+      coreProgressDist: getWayToCore(enemy),
     });
   }
   if (candidates.length === 0) return null;

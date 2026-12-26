@@ -29,6 +29,11 @@ export const PASSIVE_HAZARD_INTERVAL_MS = 9000;
 export const STATIONARY_MS = 500;
 export const ENEMY_REPATH_MS = 400;
 /**
+ * Share of its attack interval a shooter stands still after a shot. For the
+ * rest it walks on, so it does not stay out of the team's reach.
+ */
+export const SHOOTER_STAND_RATIO = 0.5;
+/**
  * This long after the last spawn, the enemies left ignore units and run for
  * the Core. Otherwise a ranged enemy and a healed or immune unit could trade
  * shots forever.

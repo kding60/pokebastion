@@ -42,6 +42,7 @@ import {
   getSpeciesTypes,
   type PokemonElementType,
 } from '../../typeChart';
+import { getGroupHp } from './shared';
 
 /**
  * What a Pokémon is worth, as an estimate of the damage per second it adds to
@@ -108,7 +109,7 @@ export function getFoes(
   FORESIGHT.forEach((weight, i) => {
     for (const group of waves[fromWave - 1 + i]?.spawns ?? []) {
       const spec = ENEMY_SPECIES[group.speciesId];
-      const share = weight * group.count * spec.maxHp * (group.isBoss ? 3 : 1);
+      const share = weight * getGroupHp(group);
       total += share;
       foes.push({
         types: getSpeciesTypes(group.speciesId),

@@ -1,6 +1,13 @@
 import { ENEMY_SPECIES } from '../../../data/pokemon';
-import type { BuildTag, MovementType, StructureKind } from '../../../types';
-import { findPath, planGroundRoute, type GridPoint } from '../../pathfinding';
+import type { BuildTag, EnemySpecies, StructureKind } from '../../../types';
+import { isEnemyInAttackRange } from '../../combat';
+import {
+  findPath,
+  isStructureTarget,
+  isWallbreaker,
+  planGroundRoute,
+  type GridPoint,
+} from '../../pathfinding';
 import { getBranchSpec, isInCircularRange } from '../../rules';
 import { chebyshevDist, coreDistance, keyOf } from '../geometry';
 import type { RunSim } from '../RunSim';
@@ -13,7 +20,7 @@ import {
 } from '../state';
 import { computeLiveStats, getUnitRange } from '../stats';
 import type { SimUnit } from '../types';
-import { BASE_RADIUS, maxBy, tilesAroundCore } from './shared';
+import { BASE_RADIUS, getGroupHp, maxBy, tilesAroundCore } from './shared';
 
 /** Where bots put units and structures, from the routes of the next wave. */
 
@@ -24,47 +31,72 @@ export interface Approach {
   weight: number;
 }
 
-/** Tiles in front of a wall count this often: enemies stop there to break it. */
+/** The tile where enemies stop to hit a structure counts this often more. */
 export const WALL_DWELL = 4;
+
+/** Enemies that take the same way and stop at the same things. */
+type Walker = Pick<
+  EnemySpecies,
+  'movementType' | 'wallDmgMult' | 'range' | 'holdsRange'
+>;
 
 /** Every route of the next wave, by portal and by how the enemies move. */
 export function getApproaches(sim: RunSim): Approach[] {
   const { state } = sim;
-  const hpByMovement = new Map<MovementType, number>();
+  const groups = new Map<string, { walker: Walker; hp: number }>();
   let totalHp = 0;
-  for (const { speciesId, count } of currentWaveDef(state)?.spawns ?? []) {
-    const { movementType, maxHp } = ENEMY_SPECIES[speciesId];
-    const hp = count * maxHp;
-    hpByMovement.set(movementType, (hpByMovement.get(movementType) ?? 0) + hp);
+  for (const group of currentWaveDef(state)?.spawns ?? []) {
+    const walker = ENEMY_SPECIES[group.speciesId];
+    const { movementType, range = 1, holdsRange = false } = walker;
+    const key = `${movementType}|${isWallbreaker(walker)}|${range}|${holdsRange}`;
+    const hp = getGroupHp(group);
+    const known = groups.get(key);
+    if (known) known.hp += hp;
+    else groups.set(key, { walker, hp });
     totalHp += hp;
   }
   return state.portals.flatMap(({ cells }) =>
-    [...hpByMovement].map(([movement, hp]) => ({
-      tiles: getApproach(sim, cells[Math.floor(cells.length / 2)], movement),
+    [...groups.values()].map(({ walker, hp }) => ({
+      tiles: getApproach(sim, cells[Math.floor(cells.length / 2)], walker),
       weight: hp / totalHp,
     })),
   );
 }
 
-export function getApproach(
+/**
+ * The way in from a portal, close to the Core. It ends where the enemy stops
+ * to break a wall, or to shell the first structure it has in range.
+ */
+function getApproach(
   { state }: RunSim,
   start: GridPoint,
-  movement: MovementType,
+  walker: Walker,
 ): GridPoint[] {
-  const isNear = (p: GridPoint): boolean =>
-    coreDistance(p.gx, p.gy) <= BASE_RADIUS;
-  if (movement !== 'ground') {
-    const route = findPath(start, state.tiles, new Set(), movement);
-    return (route ?? []).filter(isNear);
-  }
+  const { movementType, range = 1, holdsRange } = walker;
   const structures = state.structures.map((s) => s.data);
-  const route = planGroundRoute(start, state.tiles, structures, false);
+  const route =
+    movementType === 'ground'
+      ? planGroundRoute(start, state.tiles, structures, isWallbreaker(walker))
+      : {
+          path: findPath(start, state.tiles, new Set(), movementType) ?? [],
+          targetWall: null,
+        };
   if (!route) return [];
-  const { path, targetWall } = route;
-  if (!targetWall) return path.filter(isNear);
-  const stop = path[Math.max(0, path.length - 2)];
-  return [...path, ...new Array<GridPoint>(WALL_DWELL).fill(stop)].filter(
-    isNear,
+  let { path } = route;
+  let stop = route.targetWall ? path[Math.max(0, path.length - 2)] : null;
+  if (holdsRange) {
+    const targets = structures.filter(isStructureTarget);
+    const end = path.findIndex((p) =>
+      targets.some((t) => isEnemyInAttackRange(p.gx, p.gy, t.gx, t.gy, range)),
+    );
+    if (end >= 0) {
+      path = path.slice(0, end + 1);
+      stop = path[end];
+    }
+  }
+  const dwell = stop ? new Array<GridPoint>(WALL_DWELL).fill(stop) : [];
+  return [...path, ...dwell].filter(
+    (p) => coreDistance(p.gx, p.gy) <= BASE_RADIUS,
   );
 }
 
@@ -191,17 +223,26 @@ export function findBracingSpot(
       ),
     }))
     .filter((spot) => spot.units.length > 0);
-  // In the enemies' way it would send them round, past the team's cover.
+  // In the enemies' way it would send them round, past the team's cover, so
+  // that is the last resort.
   return maxBy(
     spots,
-    (s) => s.units.length - (onRoute.has(keyOf(s.gx, s.gy)) ? 0.9 : 0),
+    (s) => s.units.length - (onRoute.has(keyOf(s.gx, s.gy)) ? units.length : 0),
   );
 }
 
-/** Moves every wall next to the team, which is free between waves. */
-export function braceTeam(sim: RunSim): void {
+/**
+ * Moves every wall next to the team, which is free between waves. Those in
+ * `keptUids` have another job.
+ */
+export function braceTeam(
+  sim: RunSim,
+  keptUids: ReadonlySet<string> = new Set(),
+): void {
   const left = new Set(
-    sim.state.structures.filter(isBlockingWall).map((s) => s.data.uid),
+    sim.state.structures
+      .filter((s) => isBlockingWall(s) && !keptUids.has(s.data.uid))
+      .map((s) => s.data.uid),
   );
   for (const uid of [...left]) {
     const spot = findBracingSpot(sim, left);

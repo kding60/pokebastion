@@ -10,6 +10,7 @@ import {
   type SimHooks,
 } from '../../src/engine/sim';
 import { damageStructure } from '../../src/engine/sim/structures';
+import { findTargetInRange } from '../../src/engine/sim/units';
 import {
   addDummy,
   addEnemy,
@@ -112,6 +113,48 @@ describe('damage and credit', () => {
     expect(unit.data.damageDealt).toBe(12);
     expect(unit.data.ult).toBeGreaterThan(0);
     expect(eventsOf(sim, 'enemy-killed')[0].sourceUid).toBe(unit.data.uid);
+  });
+});
+
+describe('targeting', () => {
+  it('takes the enemy closest to the Core first, not one held at a wall', () => {
+    const sim = createPrepSim({ waves: [quietWave(), quietWave()] });
+    sim.state.gold = 1000;
+    for (const gy of [8, 9]) sim.placeStructure('stone_wall', 9, gy);
+    const unit = addUnit(sim, '0025', 10, 10);
+    sim.startWave();
+    const held = addDummy(sim, '0074', 8, 9);
+    const loose = addDummy(sim, '0019', 11, 9);
+    runUntil(sim, () => held.path.length > 0 && loose.path.length > 0);
+    expect(held.path.length).toBeLessThan(loose.path.length);
+    expect(findTargetInRange(sim, unit, 3)).toBe(loose);
+  });
+});
+
+describe('shooters', () => {
+  /** How far one gets in 6 seconds of shooting at a Geodude, and its shots. */
+  function approach(speciesId: string): { tiles: number; shots: number } {
+    const sim = createBattle();
+    const unit = addUnit(sim, '0074', 11, 8);
+    unit.data.maxHp = unit.data.hp = 1e6;
+    unit.data.attackCooldownMs = Infinity;
+    const enemy = addEnemy(sim, speciesId, 5, 8, { hp: 1e6, maxHp: 1e6 });
+    run(sim, 6000);
+    const shots = eventsOf(sim, 'enemy-attacked').length;
+    return { tiles: enemy.gx - 5, shots };
+  }
+
+  it('walk on between shots until the Core is in range', () => {
+    const { tiles, shots } = approach('0081');
+    expect(shots).toBeGreaterThan(2);
+    // 3 tiles from the Core at 13.
+    expect(tiles).toBe(5);
+  });
+
+  it('stay at full range when they are made for sieges', () => {
+    const { tiles, shots } = approach('0082');
+    expect(shots).toBeGreaterThan(2);
+    expect(tiles).toBe(2);
   });
 });
 
@@ -432,13 +475,13 @@ describe('end of a wave', () => {
   it('sends the last enemies to the Core when a fight drags on', () => {
     const wave = { ...quietWave(), spawns: [] };
     const sim = createPrepSim({ waves: [wave, quietWave()] });
-    // Magnemite cannot hurt Geodude, and Geodude cannot reach Magnemite.
+    // Magneton cannot hurt Geodude, and Geodude cannot reach Magneton.
     addUnit(sim, '0074', 11, 5);
     sim.startWave();
     sim.state.spawnQueue = [
       {
         spawnAtMs: 0,
-        speciesId: '0081',
+        speciesId: '0082',
         point: { gx: 8, gy: 5 },
         isBoss: false,
       },
