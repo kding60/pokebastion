@@ -108,8 +108,8 @@ export interface RunOptions {
   difficulty: RunDifficulty;
   seed: number;
   /**
-   * The build to follow. When left out, tacticians take turns by seed and
-   * experts choose with their draft.
+   * The build to follow. When left out, experts choose with their draft and the
+   * others take turns by seed.
    */
   tag?: BuildTag | null;
   collection?: Collection;
@@ -222,7 +222,7 @@ export function simulateRun(options: RunOptions): RunRecord {
   sim.selectDifficulty(difficulty);
   const tag =
     options.tag ??
-    (options.bot === 'tactician' ? BUILD_TAGS[seed % BUILD_TAGS.length] : null);
+    (options.bot === 'expert' ? null : BUILD_TAGS[seed % BUILD_TAGS.length]);
   const bot = createBot(options.bot, botRng, tag);
   bot.draft(sim);
   sim.confirmDraft();

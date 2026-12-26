@@ -1,94 +1,55 @@
-import { POKEMON_SPECIES } from '../../../data/pokemon';
 import type { BuildTag } from '../../../types';
-import { canDraftSpecies, getSpeciesBuildTags } from '../../rules';
+import { canDraftSpecies } from '../../rules';
 import { getUnlockedIds } from '../../save';
 import type { RunSim } from '../RunSim';
-import { createExpert } from './expert';
+import { createExpertTactics } from './expertCombat';
+import { draftExpertTeam, pickExpertReward, prepareExpert } from './expertPrep';
 import { type Bot, pickRandom } from './shared';
-import { createTactician } from './tactician';
+import { AVERAGE_SKILL, EXPERT_SKILL, type Plan, type Skill } from './skill';
 
 /**
  * Players for balance testing. They only read state and call the same commands
  * the game's UI calls, and roll with an RNG of their own so that their choices
  * do not disturb the run's.
  *
- * - `passive` drafts a team and never does anything again except take rewards.
- * - `static` places its team sensibly and spends its gold, but never acts in
- *   combat.
- * - `tactician` is `static` plus AP and a plan: it moves units onto threats
- *   nobody covers and out of Gengar's curse, and commits to one build tag whose
- *   specializations, relics, items, walls or moves it prefers.
- * - `expert` plays to win: it prices every draft, purchase and reward, aims its
- *   Ults and uses all of its AP. See `expert.ts`.
+ * - `passive` drafts a random team and never does anything again except take
+ *   rewards.
+ * - `static` prepares like `average`, but never acts in combat.
+ * - `average` has a plan and prices its choices, but often misjudges them,
+ *   leaves its Ults on automatic and reacts late.
+ * - `expert` plays to win: it judges well, aims its Ults and uses all its AP.
  *
- * The first three buy and pick somewhat at random, so that every option is tried
- * often enough to be compared.
+ * The last three share one brain and differ only in `Skill`, so what lies
+ * between their results is what playing better is worth. None of them reads the
+ * run's RNG or tries things out in the simulation.
  */
-export type BotKind = 'passive' | 'static' | 'tactician' | 'expert';
+export const BOT_KINDS = ['passive', 'static', 'average', 'expert'] as const;
 
-export const BOT_KINDS: readonly BotKind[] = [
-  'passive',
-  'static',
-  'tactician',
-  'expert',
-];
+export type BotKind = (typeof BOT_KINDS)[number];
 
-/** A team wants this many Pokémon that can hit flyers from a distance. */
-const DRAFT_SHOOTERS = 2;
+const SKILLS: Record<Exclude<BotKind, 'passive'>, Skill> = {
+  static: { ...AVERAGE_SKILL, lookEveryMs: 0 },
+  average: AVERAGE_SKILL,
+  expert: EXPERT_SKILL,
+};
 
-/**
- * Drafts a random legal team that spends the whole budget when it can. With a
- * `tag` it prefers species that can specialize in it, and starts with a few
- * that have reach.
- */
-function draftTeam(
-  sim: RunSim,
-  rng: () => number,
-  tag: BuildTag | null = null,
-): void {
+/** A random legal team that spends the whole budget when it can. */
+function draftRandomTeam(sim: RunSim, rng: () => number): void {
   sim.clearDraft();
   const pool = getUnlockedIds(sim.save);
   for (;;) {
-    let options = pool.filter((p) => canDraftSpecies(sim.state.draftIds, p));
-    const prefer = (isLiked: (id: string) => boolean): void => {
-      const liked = options.filter(isLiked);
-      if (liked.length > 0) options = liked;
-    };
-    if (tag) {
-      prefer((p) => getSpeciesBuildTags(p).includes(tag));
-      const shooters = sim.state.draftIds.filter(isShooter);
-      if (shooters.length < DRAFT_SHOOTERS) prefer(isShooter);
-    }
-    const id = pickRandom(rng, options);
+    const id = pickRandom(
+      rng,
+      pool.filter((p) => canDraftSpecies(sim.state.draftIds, p)),
+    );
     if (!id || !sim.toggleDraft(id)) return;
   }
 }
 
-function isShooter(speciesId: string): boolean {
-  return POKEMON_SPECIES[speciesId].range >= 3;
-}
-
-/**
- * `tag` is the build to go for. A tactician without one has no plan, an expert
- * picks its own; the others ignore it.
- */
-export function createBot(
-  kind: BotKind,
-  rng: () => number,
-  tag: BuildTag | null = null,
-): Bot {
-  if (kind === 'expert') return createExpert(rng, tag);
-  if (kind !== 'passive') {
-    const isTactician = kind === 'tactician';
-    const ownTag = isTactician ? tag : null;
-    return {
-      draft: (sim) => draftTeam(sim, rng, ownTag),
-      ...createTactician(rng, ownTag, isTactician),
-    };
-  }
+function createPassive(rng: () => number): Bot {
   return {
     tag: null,
-    draft: (sim) => draftTeam(sim, rng),
+    draft: (sim) => draftRandomTeam(sim, rng),
     prep: () => undefined,
     tick: () => undefined,
     pickReward: (sim) => {
@@ -96,5 +57,24 @@ export function createBot(
       if (choice) sim.pickReward(choice.id);
       return choice;
     },
+  };
+}
+
+/** `tag` is the build to go for; without one a bot picks its own. */
+export function createBot(
+  kind: BotKind,
+  rng: () => number,
+  tag: BuildTag | null = null,
+): Bot {
+  if (kind === 'passive') return createPassive(rng);
+  const plan: Plan = { tag, skill: SKILLS[kind], rng };
+  return {
+    get tag() {
+      return plan.tag;
+    },
+    draft: (sim) => draftExpertTeam(sim, plan),
+    prep: (sim) => prepareExpert(sim, plan),
+    tick: createExpertTactics(plan),
+    pickReward: (sim) => pickExpertReward(sim, plan),
   };
 }

@@ -40,6 +40,7 @@ import {
   placeTeam,
 } from './placement';
 import { maxBy } from './shared';
+import { misjudge, type Plan } from './skill';
 import {
   estimateMove,
   estimateUnit,
@@ -50,19 +51,13 @@ import {
 } from './valuation';
 
 /**
- * How the expert drafts, spends its gold and picks rewards: it prices every
- * option it can see with `estimateUnit` and takes the best value for money.
+ * How the bots draft, spend their gold and pick rewards: they price every option
+ * they can see with `estimateUnit` and take the best value for money. How well
+ * they judge that depends on their skill.
  */
 
-/** Its estimates of species are this far off, so that drafts differ a little. */
-const TASTE = 0.1;
 /** Options of its own build are worth more than they look: they add up. */
 const BUILD_BONUS = 1.25;
-
-export interface ExpertPlan {
-  /** Chosen with the draft when it is not given. */
-  tag: BuildTag | null;
-}
 
 type Odds = Partial<Record<StatusKind, number>>;
 
@@ -218,14 +213,10 @@ function findBestTeam(candidates: readonly Candidate[], tag: BuildTag): Team {
 }
 
 /** Drafts the strongest team it can find, for `plan.tag` or its best build. */
-export function draftExpertTeam(
-  sim: RunSim,
-  rng: () => number,
-  plan: ExpertPlan,
-): void {
+export function draftExpertTeam(sim: RunSim, plan: Plan): void {
   sim.clearDraft();
   const pool = getUnlockedIds(sim.save);
-  const taste = pool.map(() => 1 + (rng() * 2 - 1) * TASTE);
+  const taste = pool.map(() => misjudge(1, plan.skill.draftError, plan.rng));
   const options = (plan.tag ? [plan.tag] : BUILD_TAGS).map((tag) => {
     const early = getOutlook(sim, tag, TYPICAL_ODDS[tag], 1);
     const late = getOutlook(sim, tag, TYPICAL_ODDS[tag], 8);
@@ -317,7 +308,7 @@ class Appraiser {
 export function rateMove(
   sim: RunSim,
   { data }: SimUnit,
-  { tag }: ExpertPlan,
+  { tag }: Plan,
 ): number {
   return estimateMove(data, getOutlook(sim, tag, {}));
 }
@@ -468,8 +459,9 @@ export function pickPurchase<T extends Option>(
   );
 }
 
-function spend(sim: RunSim, plan: ExpertPlan): void {
+function spend(sim: RunSim, plan: Plan): void {
   const { state } = sim;
+  const { skill, rng } = plan;
   const income = getExpectedIncome(sim);
   const isLastPrep = state.wave >= state.maxWaves;
   let rerolls = 0;
@@ -480,7 +472,7 @@ function spend(sim: RunSim, plan: ExpertPlan): void {
         ...listUnitOptions(sim, appraiser),
         ...listItemOptions(sim, appraiser),
         ...listStructureOptions(sim, appraiser),
-      ],
+      ].map((o) => ({ ...o, gain: misjudge(o.gain, skill.priceError, rng) })),
       state.gold,
       income,
     );
@@ -490,7 +482,12 @@ function spend(sim: RunSim, plan: ExpertPlan): void {
     }
     const rerollCost = getShopRerollCost(state.shopRerollsUsed, state.wave);
     const isRich = state.gold > 80 + rerollCost * 2;
-    if (rerolls < MAX_SHOP_REROLLS && isRich && sim.rerollShop()) {
+    if (
+      skill.rerolls &&
+      rerolls < MAX_SHOP_REROLLS &&
+      isRich &&
+      sim.rerollShop()
+    ) {
       rerolls += 1;
       continue;
     }
@@ -498,7 +495,7 @@ function spend(sim: RunSim, plan: ExpertPlan): void {
   }
 }
 
-function recoverTeam(sim: RunSim, plan: ExpertPlan): void {
+function recoverTeam(sim: RunSim, plan: Plan): void {
   const { state } = sim;
   const appraiser = new Appraiser(sim, plan.tag);
   const byWorth = [...state.units].sort(
@@ -518,7 +515,7 @@ function recoverTeam(sim: RunSim, plan: ExpertPlan): void {
   if (state.gold > 40) sim.repairAllStructures();
 }
 
-function equipBag(sim: RunSim, plan: ExpertPlan): void {
+function equipBag(sim: RunSim, plan: Plan): void {
   for (const itemId of [...sim.state.heldItemInventory]) {
     const holder = new Appraiser(sim, plan.tag).findHolder(itemId);
     if (holder) sim.equipItem(holder.unit.data.uid, itemId);
@@ -529,7 +526,7 @@ function equipBag(sim: RunSim, plan: ExpertPlan): void {
 const SWAP_MARGIN = 1.15;
 
 /** Fills free places from the bench, then swaps in whoever is clearly better. */
-function manageBench(sim: RunSim, plan: ExpertPlan): void {
+function manageBench(sim: RunSim, plan: Plan): void {
   const { state } = sim;
   if (state.reserve.length === 0) return;
   const appraiser = new Appraiser(sim, plan.tag);
@@ -550,16 +547,15 @@ function manageBench(sim: RunSim, plan: ExpertPlan): void {
   }
 }
 
-export function prepareExpert(sim: RunSim, plan: ExpertPlan): void {
+export function prepareExpert(sim: RunSim, plan: Plan): void {
   manageBench(sim, plan);
   recoverTeam(sim, plan);
   equipBag(sim, plan);
   placeTeam(sim, plan.tag);
   braceTeam(sim);
   spend(sim, plan);
-  // It aims every Ult itself.
   for (const { data } of sim.state.units) {
-    if (data.autoUlt) sim.toggleAutoUlt(data.uid);
+    if (data.autoUlt === plan.skill.aimsUlts) sim.toggleAutoUlt(data.uid);
   }
   placeTeam(sim, plan.tag);
   braceTeam(sim);
@@ -582,7 +578,7 @@ const FLAT_RELIC_WORTH: Record<string, number> = {
 export function rateReward(
   sim: RunSim,
   reward: RewardOption,
-  plan: ExpertPlan,
+  plan: Plan,
 ): number {
   const { state } = sim;
   const appraiser = new Appraiser(sim, plan.tag);
@@ -628,14 +624,18 @@ const GOOD_REWARD_SHARE = 0.05;
 
 export function pickExpertReward(
   sim: RunSim,
-  plan: ExpertPlan,
+  plan: Plan,
 ): RewardOption | undefined {
   const { state } = sim;
   const findBest = (): { reward: RewardOption; worth: number } | undefined =>
     maxBy(
       state.rewardChoices.map((reward) => ({
         reward,
-        worth: rateReward(sim, reward, plan),
+        worth: misjudge(
+          rateReward(sim, reward, plan),
+          plan.skill.priceError,
+          plan.rng,
+        ),
       })),
       (r) => r.worth,
     );
@@ -644,7 +644,12 @@ export function pickExpertReward(
     best &&
     best.worth < new Appraiser(sim, plan.tag).rateTeam() * GOOD_REWARD_SHARE;
   const cost = getRewardRerollCost(state.rewardRerollsUsed, state.wave);
-  if (isPoor && state.gold >= cost + REROLL_RESERVE && sim.rerollRewards()) {
+  if (
+    plan.skill.rerolls &&
+    isPoor &&
+    state.gold >= cost + REROLL_RESERVE &&
+    sim.rerollRewards()
+  ) {
     best = findBest();
   }
   if (best) sim.pickReward(best.reward.id);

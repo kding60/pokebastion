@@ -6,7 +6,6 @@ import { chebyshevDist, coreDistance, keyOf } from '../geometry';
 import type { RunSim } from '../RunSim';
 import {
   currentWaveDef,
-  getBlockedWallKeys,
   isBlockingWall,
   isStanding,
   isValidBuildTile,
@@ -14,7 +13,7 @@ import {
 } from '../state';
 import { computeLiveStats, getUnitRange } from '../stats';
 import type { SimUnit } from '../types';
-import { BASE_RADIUS, GATE_RADIUS, maxBy, tilesAroundCore } from './shared';
+import { BASE_RADIUS, maxBy, tilesAroundCore } from './shared';
 
 /** Where bots put units and structures, from the routes of the next wave. */
 
@@ -136,43 +135,6 @@ export function placeTeam(sim: RunSim, tag: BuildTag | null): void {
       if (covers(best, route) > 0) firepower[i] += dps;
     });
   }
-}
-
-/**
- * Where a Fortress team walls up next: the narrowest spot of a route that is
- * still open, until enemies from every portal have to break a wall.
- */
-export function findGateTile({ state }: RunSim): GridPoint | null {
-  const structures = state.structures.map((s) => s.data);
-  const blocked = getBlockedWallKeys(state);
-  const isOpen = (gx: number, gy: number): boolean =>
-    !blocked.has(keyOf(gx, gy)) &&
-    !['water', 'tree', undefined].includes(state.tiles[gy]?.[gx]);
-  const gapWidth = (p: GridPoint, dx: number, dy: number): number => {
-    let width = 1;
-    for (const sign of [1, -1]) {
-      for (let i = sign; isOpen(p.gx + i * dx, p.gy + i * dy); i += sign) {
-        width += 1;
-      }
-    }
-    return width;
-  };
-  for (const { cells } of state.portals) {
-    const route = planGroundRoute(cells[0], state.tiles, structures, false);
-    if (!route || route.targetWall) continue;
-    const spots = route.path.filter(
-      ({ gx, gy }) =>
-        coreDistance(gx, gy) >= 2 &&
-        coreDistance(gx, gy) <= GATE_RADIUS &&
-        isValidBuildTile(state, gx, gy),
-    );
-    const gate = maxBy(
-      spots,
-      (p) => -Math.min(gapWidth(p, 1, 0), gapWidth(p, 0, 1)),
-    );
-    if (gate) return gate;
-  }
-  return null;
 }
 
 /** Walls next to a Pokémon count up to this many times. */

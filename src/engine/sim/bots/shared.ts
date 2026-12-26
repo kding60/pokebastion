@@ -1,5 +1,5 @@
 import type { BuildTag, RewardOption } from '../../../types';
-import { getBranchSpec, isInCircularRange } from '../../rules';
+import { isInCircularRange } from '../../rules';
 import {
   chebyshevDist,
   coreDistance,
@@ -27,17 +27,10 @@ export interface Bot {
 
 /** How far from the Core bots place units and structures. */
 export const BASE_RADIUS = 6;
-/** Walls further out than this leave too much ground to close off. */
-export const GATE_RADIUS = 4;
 
-export const PLAN_INTERVAL_MS = 250;
 export const THREAT_DISTANCE = 5;
 /** A moved unit gets this long to walk and shoot before it moves again. */
 export const REORDER_MS = 3000;
-/** AP kept back on boss waves to answer a curse. */
-export const CURSE_AP_RESERVE = 2;
-/** AP a Blink team keeps for threats instead of spending it on attacks. */
-export const BLINK_AP_RESERVE = 3;
 
 export function pickRandom<T>(
   rng: () => number,
@@ -62,12 +55,6 @@ export function maxBy<T>(
   return best;
 }
 
-/** Specialized for the tag. */
-export function hasBranchFor(unit: SimUnit, tag: BuildTag): boolean {
-  const { speciesId, branchId } = unit.data;
-  return getBranchSpec(speciesId, branchId)?.tags?.includes(tag) ?? false;
-}
-
 export function* tilesAroundCore(): Generator<GridPoint> {
   for (let gy = 8 - BASE_RADIUS; gy <= 9 + BASE_RADIUS; gy++) {
     for (let gx = 13 - BASE_RADIUS; gx <= 14 + BASE_RADIUS; gx++) {
@@ -88,14 +75,6 @@ export function hasTarget(sim: RunSim, unit: SimUnit): boolean {
   return sim.state.enemies.some(
     (e) => e.hp > 0 && isInCircularRange(gx, gy, e.gx, e.gy, range),
   );
-}
-
-/** The enemy closest to the Core, once it is near enough to be worth AP. */
-export function findLeader(sim: RunSim): SimEnemy | undefined {
-  const near = sim.state.enemies.filter(
-    (e) => e.hp > 0 && coreDistance(e.gx, e.gy) <= BASE_RADIUS,
-  );
-  return maxBy(near, (e) => -coreDistance(e.gx, e.gy));
 }
 
 /** The enemy closest to the Core that no unit can currently reach. */

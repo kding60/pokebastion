@@ -775,7 +775,7 @@ The most important design objective is to make the interaction between Pokémon 
 - **Help for new players:** First steps next to the first wave, a guide, a card for each new enemy, boss cards with the mechanic and its counter, and a notice when a portal opens or closes.
 - **Leaving a run:** Runs are not saved. Abandoning one asks first and pays the same as a defeat on that wave.
 - **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.
-- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets four kinds of bot play it. Two of them follow a build, an average player and an expert, so the report can compare the five (`--tag all`). `npm run balance -- --check` compares win rates with the targets.
+- **Simulation and balance bots:** `src/engine/sim/` runs the whole game without graphics. `BattleScene` draws it, and `npm run balance` lets four kinds of bot play it. All but the idle one follow a build, so the report can compare the five (`--tag all`). `npm run balance -- --check` compares win rates with the targets.
 
 ## Planned
 

@@ -59,26 +59,26 @@ describe('static audits', () => {
 });
 
 describe('bots on the real simulation', () => {
-  const tactician = playAll('tactician', 'normal');
+  const average = playAll('average', 'normal');
 
   it('plays the same run again for the same seed', () => {
     for (const bot of BOT_KINDS) {
       const options = { bot, difficulty: 'normal', seed: 42 } as const;
       expect(simulateRun(options)).toEqual(simulateRun(options));
     }
-    expect(tactician[0]).not.toEqual({ ...tactician[1], seed: 1 });
+    expect(average[0]).not.toEqual({ ...average[1], seed: 1 });
   });
 
   it('fights, spends and picks rewards', () => {
-    for (const run of tactician) {
+    for (const run of average) {
       expect(run.kills).toBeGreaterThan(0);
       expect(run.wavesCleared).toBeGreaterThan(0);
       expect(Object.values(run.damageBySpecies).some((d) => d > 0)).toBe(true);
     }
-    expect(tactician.some((r) => r.apSpent > 0)).toBe(true);
+    expect(average.some((r) => r.apSpent > 0)).toBe(true);
     for (const kind of ['species', 'branch', 'item'] as const) {
       expect(
-        tactician.some((r) => r.acquired.some((a) => a.kind === kind)),
+        average.some((r) => r.acquired.some((a) => a.kind === kind)),
         kind,
       ).toBe(true);
     }
@@ -86,18 +86,18 @@ describe('bots on the real simulation', () => {
 
   it('never gets stuck in a wave', () => {
     const runs = [
-      ...tactician,
+      ...average,
       ...playAll('passive', 'easy'),
       ...playAll('static', 'expert'),
       // Used to hang: Onix lost its tunnel route to a knockback.
-      simulateRun({ bot: 'tactician', difficulty: 'hard', seed: 30 }),
+      simulateRun({ bot: 'average', difficulty: 'hard', seed: 30 }),
     ];
     expect(runs.filter((r) => r.isStuck)).toEqual([]);
   });
 
   it('follows the build it was given', () => {
     const run = simulateRun({
-      bot: 'tactician',
+      bot: 'average',
       difficulty: 'easy',
       seed: 3,
       tag: 'fortress',
@@ -137,6 +137,12 @@ describe('balance guardrails', () => {
   const hard = playBuilds('expert', 'hard', [1]);
   const expert = playBuilds('expert', 'expert', [1]);
 
+  it('lets average players win on normal now and then', () => {
+    const runs = playBuilds('average', 'normal', [1, 2, 3, 4]);
+    expect(wins(runs)).toBeGreaterThanOrEqual(1);
+    expect(wins(runs)).toBeLessThanOrEqual(12);
+  });
+
   it('makes each difficulty harder than the one before', () => {
     const waves = [easy, normal, hard, expert].map(meanWavesCleared);
     for (let i = 1; i < waves.length; i++) {
@@ -153,7 +159,7 @@ describe('balance guardrails', () => {
   it('rewards better play', () => {
     const waves = [
       normal,
-      playAll('tactician', 'normal'),
+      playAll('average', 'normal'),
       playAll('static', 'normal'),
       playAll('passive', 'normal'),
     ].map(meanWavesCleared);
@@ -200,11 +206,12 @@ describe('balance --check', () => {
     }));
 
   it('fails when win rates are off target and says where', () => {
-    const { isOk, report } = checkBalance(play(() => true));
+    const { isOk, report } = checkBalance(play(() => false));
     expect(isOk).toBe(false);
-    const lines = report.split('\n').slice(1);
-    expect(lines[0]).toMatch(/ok$/);
-    expect(lines[1]).toMatch(/FAILED: wins 100%/);
+    const lines = report.split('\n');
+    // Only a beginner's collection on Expert may lose every run.
+    expect(lines.filter((l) => l.endsWith('ok'))).toHaveLength(1);
+    expect(lines.filter((l) => l.includes('FAILED: wins 0%'))).toHaveLength(8);
   });
 
   it('fails when one wave ends too many runs', () => {
@@ -276,8 +283,8 @@ describe('summarizeRuns', () => {
   });
 
   it('reports each build a bot went for', () => {
-    const storm: RunRecord = { ...late, bot: 'tactician', tag: 'storm' };
-    const wonStorm: RunRecord = { ...won, bot: 'tactician', tag: 'storm' };
+    const storm: RunRecord = { ...late, bot: 'average', tag: 'storm' };
+    const wonStorm: RunRecord = { ...won, bot: 'average', tag: 'storm' };
     const summary = summarizeRuns([early, storm, wonStorm]);
     expect(summary.tags).toMatchObject([
       { tag: 'storm', runs: 2, winRate: 0.5, meanWavesCleared: 12 },

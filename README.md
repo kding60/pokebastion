@@ -107,7 +107,7 @@ npm run dev       # Start local dev server at http://localhost:5173
 `npm run balance` plays the game without graphics and reports win rates, where runs end, and what each Pokémon, specialization, relic, and item was worth. Options go after `--`:
 
 ```bash
-npm run balance -- --runs 100 --difficulty normal --bot tactician
+npm run balance -- --runs 100 --difficulty normal --bot average
 npm run balance -- --bot expert --tag all      # win rate of each build, played well
 npm run balance -- --check                     # about a minute; fails when win rates are off target
 npm run balance -- --help

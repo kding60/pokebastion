@@ -174,11 +174,11 @@ flowchart LR
 `npm run balance` plays a few hundred runs per difficulty and bot and prints win rates, the waves runs die on, gold left over, and what each species, branch, relic, upgrade and item was worth. `npm run balance -- --help` lists the options. The bots live in `src/engine/sim/bots/` and use only the information and commands a player has:
 
 - `passive` drafts and does nothing else.
-- `static` spends gold and places its team.
-- `tactician` stands for an average player. It also moves units in combat and follows one build tag, but drafts, buys and picks partly at random, so that every option gets tried.
-- `expert` plays to win. `valuation.ts` estimates what a Pokémon with its branch and items adds against the coming enemies; `expertPrep.ts` uses that to price every draft, purchase and reward; `expertCombat.ts` aims its Ults, dodges curses, pulls back the wounded and spends spare AP. Its walls only brace Pokémon that profit from them: it does not build mazes, so it says little about how strong mazes are.
+- `static` prepares like `average`, but does nothing in combat.
+- `average` stands for an average player. It has a plan and prices its choices like the expert, but misjudges them, never rerolls, leaves its Ults on automatic, looks at the board only every 1.5 seconds and does not pull back the wounded.
+- `expert` plays to win. All but `passive` share its code and differ only in the numbers in `skill.ts`, so the gap between two of them is what playing better is worth. `valuation.ts` estimates what a Pokémon with its branch and items adds against the coming enemies; `expertPrep.ts` uses that to price every draft, purchase and reward; `expertCombat.ts` aims its Ults, dodges curses, pulls back the wounded and spends spare AP. Its walls only brace Pokémon that profit from them: it does not build mazes, so it says little about how strong mazes are.
 
-`--tag all` plays each build and adds a win rate per tag. Without it tacticians take turns by seed and experts choose with their draft. `--collection full --potential 5` shows what progression is worth. A choice is compared only with runs that were still alive when it was made. Treat differences below about two standard errors as noise.
+`--tag all` plays each build and adds a win rate per tag. Without it experts choose with their draft and the others take turns by seed. `--collection full --potential 5` shows what progression is worth. A choice is compared only with runs that were still alive when it was made. Treat differences below about two standard errors as noise.
 
 `npm run balance -- --check` plays a fixed set of runs in about a minute and exits with an error when a win rate leaves its band, a build falls behind, a wave ends too many runs, or a run gets stuck. The bands are in `balanceCheck.ts`. It is not part of CI: run it after changing numbers. `tests/balance.test.ts` keeps much wider guardrails in `npm test`.
 

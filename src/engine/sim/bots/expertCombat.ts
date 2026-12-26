@@ -18,7 +18,7 @@ import type { RunSim } from '../RunSim';
 import { isValidUnitTile, potentialOf } from '../state';
 import { computeLiveStats, getUnitRange } from '../stats';
 import type { SimEnemy, SimUnit } from '../types';
-import { type ExpertPlan, rateMove } from './expertPrep';
+import { rateMove } from './expertPrep';
 import {
   canFight,
   escapeCurse,
@@ -26,12 +26,12 @@ import {
   hasTarget,
   maxBy,
   moveIntoReach,
-  PLAN_INTERVAL_MS,
   REORDER_MS,
   tilesAroundCore,
 } from './shared';
+import type { Plan } from './skill';
 
-/** How the expert fights: it aims Ults, dodges, retreats and repositions. */
+/** How the bots fight: they aim Ults, dodge, retreat and reposition. */
 
 /** A full Ult waits this long for a good target before any will do. */
 const HOLD_MS = 3000;
@@ -233,9 +233,9 @@ function castUlts(sim: RunSim, readySince: Map<string, number>): void {
 // --- Moves -------------------------------------------------------------------
 
 /** The boss marks someone before it curses: moving in time dodges it. */
-function dodgeCurses(sim: RunSim): void {
+function dodgeCurses(sim: RunSim, dodgesEarly: boolean): void {
   const { state } = sim;
-  for (const { boss } of state.enemies) {
+  for (const { boss } of dodgesEarly ? state.enemies : []) {
     if (boss?.id !== 'gengar_curse' || !boss.windupUnitUid) continue;
     const marked = state.units.find((u) => u.data.uid === boss.windupUnitUid);
     if (marked && marked.movePath.length === 0) escapeCurse(sim, marked);
@@ -336,7 +336,7 @@ function getHpInRange(sim: RunSim, unit: SimUnit): number {
 /** Spends AP nobody needs on whoever gets the most out of moving. */
 function attackByMoving(
   sim: RunSim,
-  plan: ExpertPlan,
+  plan: Plan,
   isFree: (u: SimUnit) => boolean,
   homes: ReadonlyMap<string, GridPoint>,
 ): SimUnit | undefined {
@@ -357,10 +357,11 @@ function attackByMoving(
   return reposition(sim, best.unit, options) ? best.unit : undefined;
 }
 
-/** Looks at the board four times a second: Ults first, then AP. */
+/** Looks at the board every so often: Ults first, then AP. */
 export function createExpertTactics(
-  plan: ExpertPlan,
+  plan: Plan,
 ): (sim: RunSim, dtMs: number) => void {
+  const { skill } = plan;
   let sincePlanMs = 0;
   const lastOrderAt = new Map<string, number>();
   const readySince = new Map<string, number>();
@@ -377,12 +378,12 @@ export function createExpertTactics(
       }
     }
     sincePlanMs += dtMs;
-    if (sincePlanMs < PLAN_INTERVAL_MS) return;
+    if (skill.lookEveryMs === 0 || sincePlanMs < skill.lookEveryMs) return;
     sincePlanMs = 0;
     if (state.enemies.length === 0) return;
-    castUlts(sim, readySince);
+    if (skill.aimsUlts) castUlts(sim, readySince);
     if (state.ap < MOVE_AP_COST) return;
-    dodgeCurses(sim);
+    dodgeCurses(sim, skill.dodgesEarly);
 
     const isGengarHere = state.enemies.some(
       (e) => e.boss?.id === 'gengar_curse',
@@ -407,7 +408,7 @@ export function createExpertTactics(
       if (helper && moveIntoReach(sim, helper, threat)) note(helper);
       return;
     }
-    if (note(saveWounded(sim, isFree))) return;
+    if (skill.savesWounded && note(saveWounded(sim, isFree))) return;
     const needed =
       state.ap >= PLENTY_OF_AP || plan.tag === 'blink'
         ? THREAT_RESERVE

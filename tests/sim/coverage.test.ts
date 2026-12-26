@@ -114,7 +114,7 @@ function playWave(
   state.artifacts = Object.keys(ARTIFACT_CATALOG);
   state.upgrades = Object.keys(CLASS_MINOR_UPGRADE_MAP);
 
-  const bot = createBot('tactician', createSeededRng(seed), 'blink');
+  const bot = createBot('average', createSeededRng(seed), 'blink');
   bot.prep(sim);
   const items = Object.keys(HELD_ITEM_CATALOG);
   team.forEach(({ speciesId, branchId }, i) => {

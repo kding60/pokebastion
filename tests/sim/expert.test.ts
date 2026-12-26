@@ -18,11 +18,16 @@ import {
 } from '../../src/engine/sim/bots/expertCombat';
 import {
   draftExpertTeam,
-  type ExpertPlan,
   pickExpertReward,
   pickPurchase,
   prepareExpert,
 } from '../../src/engine/sim/bots/expertPrep';
+import {
+  AVERAGE_SKILL,
+  EXPERT_SKILL,
+  type Plan,
+  type Skill,
+} from '../../src/engine/sim/bots/skill';
 import { getSpeciesAttackType } from '../../src/engine/typeChart';
 import type { BuildTag, RewardOption } from '../../src/types';
 import {
@@ -37,8 +42,15 @@ const PIKACHU = '0025';
 const SQUIRTLE = '0007';
 const GEODUDE = '0074';
 
+function planFor(
+  tag: BuildTag | null = null,
+  skill: Skill = EXPERT_SKILL,
+): Plan {
+  return { tag, skill, rng: createSeededRng(2) };
+}
+
 /** Lets the bot and the simulation run side by side. */
-function play(sim: RunSim, ms: number, plan: ExpertPlan = { tag: null }): void {
+function play(sim: RunSim, ms: number, plan = planFor()): void {
   const tick = createExpertTactics(plan);
   for (let t = 0; t < ms; t += SIM_STEP_MS) {
     tick(sim, SIM_STEP_MS);
@@ -58,7 +70,7 @@ describe('the expert drafts', () => {
     });
     sim.openDifficultySelect();
     sim.selectDifficulty('normal');
-    draftExpertTeam(sim, createSeededRng(2), { tag });
+    draftExpertTeam(sim, planFor(tag));
     return [...sim.state.draftIds];
   }
   const costOf = (ids: readonly string[]): number =>
@@ -120,7 +132,7 @@ describe('the expert spends', () => {
     const strong = addUnit(sim, PIKACHU, 15, 11);
     sim.state.gold = 0;
     sim.state.heldItemInventory = ['choice_band'];
-    prepareExpert(sim, { tag: null });
+    prepareExpert(sim, planFor());
     expect(strong.data.heldItems).toEqual(['choice_band']);
     expect(weak.data.heldItems).toEqual([]);
   });
@@ -136,7 +148,7 @@ describe('the expert spends', () => {
     sim.state.phase = 'REWARD';
     sim.state.gold = 0;
     sim.state.rewardChoices = choices as RewardOption[];
-    expect(pickExpertReward(sim, { tag: 'storm' })?.id).toBe('band');
+    expect(pickExpertReward(sim, planFor('storm'))?.id).toBe('band');
   });
 });
 
@@ -249,7 +261,7 @@ describe('the expert moves', () => {
     )!.id;
     addDummy(sim, '0019', 13, 12);
     sim.state.ap = sim.state.maxAp;
-    play(sim, 6000, { tag: 'blink' });
+    play(sim, 6000, planFor('blink'));
     const { range } = POKEMON_SPECIES['0123'];
     const moves = eventsOf(sim, 'unit-moved');
     expect(moves.length).toBeGreaterThan(0);
@@ -259,12 +271,41 @@ describe('the expert moves', () => {
   });
 });
 
-it('beats the tactician on the same seeds', () => {
-  const total = (bot: 'expert' | 'tactician'): number =>
+describe('an average player', () => {
+  it('leaves its Ults on automatic', () => {
+    const sim = createPrepSim();
+    const { data } = addUnit(sim, PIKACHU, 15, 11);
+    prepareExpert(sim, planFor());
+    expect(data.autoUlt).toBe(false);
+    prepareExpert(sim, planFor(null, AVERAGE_SKILL));
+    expect(data.autoUlt).toBe(true);
+  });
+
+  it('dodges a curse only once it has landed', () => {
+    const sim = createBattle({ bossId: 'gengar_curse' });
+    const unit = addUnit(sim, PIKACHU, 12, 11);
+    addDummy(sim, '0094', 9, 11, {
+      isBoss: true,
+      boss: {
+        id: 'gengar_curse',
+        timerMs: 0,
+        windupUnitUid: unit.data.uid,
+      },
+    });
+    const look = createExpertTactics(planFor(null, AVERAGE_SKILL));
+    look(sim, AVERAGE_SKILL.lookEveryMs);
+    expect(unit.movePath).toHaveLength(0);
+    createExpertTactics(planFor())(sim, EXPERT_SKILL.lookEveryMs);
+    expect(unit.movePath.length).toBeGreaterThan(0);
+  });
+});
+
+it('beats an average player on the same seeds', () => {
+  const total = (bot: 'expert' | 'average'): number =>
     [1, 2, 3, 4, 5].reduce(
       (sum, seed) =>
         sum + simulateRun({ bot, difficulty: 'hard', seed }).wavesCleared,
       0,
     );
-  expect(total('expert')).toBeGreaterThan(total('tactician') + 10);
+  expect(total('expert')).toBeGreaterThan(total('average') + 10);
 });

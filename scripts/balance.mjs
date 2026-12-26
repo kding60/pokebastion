@@ -1,5 +1,5 @@
 // Plays many bot runs on the real simulation and prints a balance report.
-// Usage: npm run balance -- --runs 200 --difficulty normal --bot tactician
+// Usage: npm run balance -- --runs 200 --difficulty normal --bot average
 // With --check it plays a fixed set of runs and fails when balance is off target.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
 const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
-const BOTS = ['passive', 'static', 'tactician', 'expert'];
+const BOTS = ['passive', 'static', 'average', 'expert'];
 const TAGS = ['storm', 'toxic', 'fortress', 'blink', 'battery'];
 const COLLECTIONS = ['starter', 'full'];
 const RUNS_PER_BATCH = 5;
@@ -20,9 +20,9 @@ const HELP = `Usage: npm run balance -- [options]
   --runs N          runs per bot, difficulty and --tag (default 300)
   --difficulty D    ${DIFFICULTIES.join(', ')}; comma-separated (default all)
   --bot B           ${BOTS.join(', ')}; comma-separated (default all)
-  --tag T           build the tactician and expert follow: ${TAGS.join(', ')},
-                    or all; comma-separated (default: tacticians take turns,
-                    experts pick the best one for their draft)
+  --tag T           build the bots follow: ${TAGS.join(', ')},
+                    or all; comma-separated (default: experts pick the best one
+                    for their draft, the others take turns)
   --collection C    draft from a "starter" save or the "full" roster (default starter)
   --potential N     Potential stars on every species, 0-5 (default 0)
   --seed N          first seed; the same seeds give the same report (default 1)
@@ -157,9 +157,7 @@ async function main() {
     DIFFICULTIES,
   )) {
     for (const bot of readList('bot', options.bot, BOTS)) {
-      for (const tag of bot === 'tactician' || bot === 'expert'
-        ? tags
-        : [null]) {
+      for (const tag of bot === 'passive' ? [null] : tags) {
         for (let i = 0; i < runs; i++) {
           const seed = firstSeed + i;
           queue.push({ difficulty, bot, tag, seed, collection, potential });
