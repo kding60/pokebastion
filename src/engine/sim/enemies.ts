@@ -158,7 +158,7 @@ function stepEnemy(
     gx: enemy.gx,
     gy: enemy.gy,
     range: spec.range ?? 1,
-    aggroRadius: 1,
+    aggroRadius: 2,
     canReach: (unit) => canStepUpTo(state, enemy, unit),
     ignoresUnits: ignoresUnits(state, enemy),
     movementType,

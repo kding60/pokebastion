@@ -89,7 +89,7 @@ const ALLY_ULT = 140;
 const DAMAGE_PER_HP = 0.3;
 const DAMAGE_PER_STUN_SEC = 14;
 /** How much of a wave a range covers. Melee units also hold enemies up. */
-const REACH = [0.6, 0.72, 0.82, 1, 1.12, 1.2];
+const REACH = [0.3, 0.4, 0.45, 1, 1.5, 1.7];
 /** HP a wave takes off a unit, by range: how fragile it may be. */
 const EXPOSURE = [260, 260, 170, 90, 70, 60];
 

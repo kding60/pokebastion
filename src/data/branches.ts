@@ -67,10 +67,11 @@ function branch(
 
 /** What a Fortress is for: Pokémon fight better from behind their own walls. */
 const braced: BuildEffect = {
-  mod: 'damage',
-  pct: 0.15,
+  mod: 'stat',
+  stat: 'atk',
+  pct: 0.2,
   count: { per: 'adjacentWalls' },
-  max: 0.45,
+  max: 0.6,
 };
 
 const LINE_BRANCHES: Record<string, Branches> = {

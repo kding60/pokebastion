@@ -83,10 +83,10 @@ const ROSTER_TUNING: Record<
  * of a route a Pokémon covers, so reach costs power.
  */
 const RANGE_ATK_MULT: Record<number, number> = {
-  1: 1.3,
-  2: 1.2,
+  1: 1.75,
+  2: 1.45,
   3: 1,
-  4: 0.85,
+  4: 0.7,
 };
 
 const BASE_POKEMON_SPECIES: Record<string, PokemonSpecies> = {
@@ -122,6 +122,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> =
       {
         ...sp,
         ...ROSTER_TUNING[id],
+        range: Math.max(2, sp.range),
         atk: Math.round(sp.atk * (RANGE_ATK_MULT[sp.range] ?? 1)),
         unlockedStarter: STARTER_UNLOCKED_IDS.includes(id),
       },
