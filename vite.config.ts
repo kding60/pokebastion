@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
+import { assetManifest } from './scripts/asset-manifest.mjs';
 
 export default defineConfig({
   base: './',
+  plugins: [assetManifest()],
   server: {
     port: 5173,
   },

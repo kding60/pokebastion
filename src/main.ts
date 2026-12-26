@@ -37,3 +37,15 @@ game.events.once(Phaser.Core.Events.DESTROY, () => {
   resizeObserver = null;
   hud.destroy();
 });
+
+// Keeps the files on the device for the next visit; see `public/sw.js`. Not in
+// development, where files change without a new manifest.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('sw.js', { updateViaCache: 'none' })
+      .catch(() => {
+        // Storage may be blocked. The game works without it.
+      });
+  });
+}
