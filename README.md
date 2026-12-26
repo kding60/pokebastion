@@ -8,7 +8,7 @@ An open-map, real-time roguelike Pokémon tower defense game inspired by _The La
 
 Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×18` battlefield toward your central Pokémon Center. Build walls and traps to reshape their routes, draft your squad, reposition units mid-fight with Action Points, and unleash manual or auto-cast Ultimates across 15-wave runs with three bosses.
 
-**[Play Now on GitHub Pages](https://phanturne.github.io/pokebastion/)**
+**[Play Now on GitHub Pages](https://kding60.github.io/pokebastion/)**
 
 ![PokéBastion TD Home Screen](docs/screenshots/home.png)
 
