@@ -1,4 +1,5 @@
 import type { BuildTag } from '../../../types';
+import type { Funnel } from './funnel';
 
 /** What sets a good player apart from an average one. */
 export interface Skill {
@@ -45,6 +46,8 @@ export interface Plan {
   tag: BuildTag | null;
   skill: Skill;
   rng: () => number;
+  /** Free walls that reroute the enemies, when a test asks for them. */
+  funnel?: Funnel;
 }
 
 /** What the bot takes something to be worth: off by up to `error` either way. */

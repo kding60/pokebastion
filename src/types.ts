@@ -250,6 +250,8 @@ export interface EnemySpecies {
   movementType: MovementType;
   range?: number; // default 1
   attackIntervalMs?: number; // default 1000
+  /** A shooter that stops at full range. Others walk on between shots. */
+  holdsRange?: boolean;
   projectileVfx?: string;
   ignoresUnits?: boolean;
   wallDmgMult: number;
@@ -277,6 +279,9 @@ export interface GridStructure {
   maxHp: number;
   ruined: boolean;
 }
+
+/** How fast combat runs when no order slows it down. */
+export type GameSpeed = 0.5 | 1 | 2;
 
 export type TargetPriority =
   'first' | 'last' | 'close' | 'strong' | 'advantageous';
@@ -353,7 +358,7 @@ export interface GameSnapshot {
   ap: number;
   maxAp: number;
   kills: number;
-  speedMult: 1 | 2;
+  speedMult: GameSpeed;
   paused: boolean;
   /** Combat runs slowly while the player gives an order. */
   slowMo: boolean;

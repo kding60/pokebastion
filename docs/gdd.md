@@ -97,7 +97,7 @@ Their general behavior:
 3. Attack Pokémon or structures when their behavior or circumstances require it.
 4. Continue toward the core when a valid route is available.
 
-Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path and walk around a wall as long as the way round is short. Each wall has a price in extra tiles, which grows with the HP it has left: about 5 tiles for a fresh Barricade and 8 for a Stone Wall. When the detour costs more than the walls in the way, they stop and break through. Prices add up over layers, so a maze still works, while a single thin wall does not send anyone across the map. **Wall-breakers** pay a much lower price and also turn aside to smash structures up to 2 tiles from their route. Ranged enemies shoot structures in reach, but only when no Pokémon is. Enemies turn on Pokémon within 2 tiles that they can walk straight up to. Otherwise they stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
+Walls and defensive structures influence enemy pathfinding. Enemies pick the shortest valid path and walk around a wall as long as the way round is short. Each wall has a price in extra tiles, which grows with the HP it has left: about 12 tiles for a fresh Barricade and 15 for a Stone Wall. That is enough to send them to the next gate, so one row of Barricades closes a gate. When the detour costs more than the walls in the way, they stop and break through. Prices add up over layers. **Wall-breakers** pay a much lower price and also turn aside to smash structures up to 2 tiles from their route. Ranged enemies shoot structures in reach, but only when no Pokémon is. They walk on between shots, so they come within the team's reach; only siege shooters like Magneton stop at full range. Enemies turn on Pokémon within 2 tiles that they can walk straight up to. Otherwise they stay focused on reaching the core unless blocked by or engaged with a frontline Pokémon, and **live pathfinding preview lines** are shown during the preparation phase whenever players place or move walls.
 
 ### When All Routes Are Blocked
 
@@ -437,6 +437,7 @@ Waves are **written by hand**, not generated. With one map, each wave can teach 
 - **Three acts of five waves.** Act 1 teaches the board, act 2 brings ranged, armored, and swarming enemies, act 3 combines everything.
 - **One idea per wave,** named in its title and description, such as _Under the Wall_ (burrowers) or _The Swarm_ (area damage).
 - **Warnings before tests.** A new kind of threat first shows up alone, one or more waves before it comes in numbers.
+- **Ignoring walls is special.** Flyers and burrowers come where they are part of the wave's idea, such as the flock in wave 6 or Dugtrio in wave 12. Most other enemies walk, so that walls and routes matter.
 - **Bosses on waves 5, 10, and 15** (see [section 12](#12-boss-encounters)).
 - **A steady climb.** Total enemy HP rises every wave. A boss wave is a spike, and the wave after it may be a little easier. When a boss falls, the Core gets back 25% of its HP.
 
@@ -772,7 +773,7 @@ The most important design objective is to make the interaction between Pokémon 
 - **Bosses:** Onix (wave 5), Gengar (10), and Mewtwo (15), each with its own mechanic (`src/engine/sim/bosses.ts`).
 - **Shop and rewards:** Shop in every `PREP`, restocked each wave, with paid rerolls. Three reward cards per wave, one always a relic or class upgrade.
 - **Structures (9):** `wood_wall` (`₽15`), `stone_wall` (`₽40`), `thorn_wall` (`₽35`), `flame_brazier` (`₽45`), `berry_bush` (`₽55`), `tempo_shrine` (`₽65`), `honey_trap` (`₽25`), `lightning_rod` (`₽50`), and `barrel` (`₽25`), 1.5× as strong in act 2 and 2× in act 3, with free moving in `PREP`, a `70%` sell refund scaled by remaining HP, ruined state, and repairs at `50%` of the cost.
-- **Combat and AP:** `8` AP at the start, `10` at most, `+4` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
+- **Combat and AP:** `8` AP at the start, `10` at most, `+4` per wave, `+1` every `6` kills (`4` with `Temporal Gear`); any move costs `1` AP. Manual and automatic Ults, targeting priorities, entry hazards, pause, `0.5×`/`1×`/`2×` speed, and slow motion while giving an order. The unit card pauses the fight.
 - **Help for new players:** First steps next to the first wave, a guide, a card for each new enemy, boss cards with the mechanic and its counter, and a notice when a portal opens or closes.
 - **Leaving a run:** Runs are not saved. Abandoning one asks first and pays the same as a defeat on that wave.
 - **Progress between runs:** Saved in `localStorage` (`src/engine/save.ts`, `src/engine/progression.ts`): shards, eggs, the egg bar for losses, Potential `★0–★5` with a subclass passive at `★5`, and achievements. Saves from before the roster was cut keep everything.

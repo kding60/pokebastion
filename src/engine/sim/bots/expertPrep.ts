@@ -548,6 +548,8 @@ function manageBench(sim: RunSim, plan: Plan): void {
 }
 
 export function prepareExpert(sim: RunSim, plan: Plan): void {
+  const { funnel } = plan;
+  funnel?.remove(sim);
   manageBench(sim, plan);
   recoverTeam(sim, plan);
   equipBag(sim, plan);
@@ -557,8 +559,9 @@ export function prepareExpert(sim: RunSim, plan: Plan): void {
   for (const { data } of sim.state.units) {
     if (data.autoUlt === plan.skill.aimsUlts) sim.toggleAutoUlt(data.uid);
   }
+  funnel?.build(sim);
   placeTeam(sim, plan.tag);
-  braceTeam(sim);
+  braceTeam(sim, funnel?.uids);
 }
 
 // --- Rewards -----------------------------------------------------------------

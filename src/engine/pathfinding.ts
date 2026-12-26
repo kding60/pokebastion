@@ -513,13 +513,13 @@ export function isWallbreaker(spec: { wallDmgMult: number }): boolean {
 
 /**
  * How many tiles of detour an enemy accepts before it goes through a standing
- * wall instead. Grows with the wall's remaining HP, and adds up over layers, so
- * a maze works while a long way round a thin wall does not. For a fresh wooden
- * barricade ground enemies walk 5 extra tiles; wall-breakers only 2.
+ * wall instead. Grows with the wall's remaining HP, and adds up over layers. For
+ * a fresh wooden barricade ground enemies walk 12 extra tiles: enough to send
+ * them to the next gate with a single layer. Wall-breakers only walk 2.
  */
 export function getWallTraversalCost(hp: number, isBreaker = true): number {
   const clamped = Math.max(0, hp);
-  return isBreaker ? 1 + clamped / 120 : 4 + clamped / 80;
+  return isBreaker ? 1 + clamped / 120 : 10 + clamped / 60;
 }
 
 export interface WallbreakerPathResult {

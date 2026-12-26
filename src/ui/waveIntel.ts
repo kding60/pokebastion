@@ -87,7 +87,9 @@ export function getEnemyTraits(spec: EnemySpecies): EnemyTrait[] {
     traits.push({
       id: 'ranged',
       label: `Range ${spec.range}`,
-      desc: `Attacks from ${spec.range} tiles away.`,
+      desc: spec.holdsRange
+        ? `Stops ${spec.range} tiles away and keeps shooting.`
+        : `Shoots from ${spec.range} tiles away and closes in between shots.`,
     });
   }
   if (spec.wallDmgMult >= 2) {

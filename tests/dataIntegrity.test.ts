@@ -72,9 +72,9 @@ describe('Data & Asset Manifest Integrity', () => {
     }
   });
 
-  it('has 50 enemy species with valid PMD sprites and PVFX hit keys, covering every wave', () => {
+  it('has 53 enemy species with valid PMD sprites and PVFX hit keys, covering every wave', () => {
     const enemies = Object.values(ENEMY_SPECIES);
-    expect(enemies).toHaveLength(50);
+    expect(enemies).toHaveLength(53);
 
     for (const en of enemies) {
       const spriteKey = en.spriteId ?? en.id;

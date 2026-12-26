@@ -25,6 +25,8 @@ const HELP = `Usage: npm run balance -- [options]
                     for their draft, the others take turns)
   --collection C    draft from a "starter" save or the "full" roster (default starter)
   --potential N     Potential stars on every species, 0-5 (default 0)
+  --funnel          give bots free walls each wave that send all ground enemies
+                    through one gate, to see what rerouting is worth
   --seed N          first seed; the same seeds give the same report (default 1)
   --min-runs N      hide choices seen in fewer runs (default 10)
   --jobs N          worker processes (default: half the CPU cores)
@@ -66,6 +68,7 @@ function readOptions() {
         tag: { type: 'string' },
         collection: { type: 'string', default: 'starter' },
         potential: { type: 'string', default: '0' },
+        funnel: { type: 'boolean', default: false },
         seed: { type: 'string', default: '1' },
         'min-runs': { type: 'string', default: '10' },
         jobs: { type: 'string' },
@@ -141,7 +144,7 @@ async function main() {
   const jobs = options.jobs
     ? readInt('jobs', options.jobs, 1)
     : Math.max(1, Math.floor(os.availableParallelism() / 2));
-  const { collection } = options;
+  const { collection, funnel } = options;
   if (!COLLECTIONS.includes(collection)) {
     fail(`Unknown --collection "${collection}".`);
   }
@@ -160,7 +163,15 @@ async function main() {
       for (const tag of bot === 'passive' ? [null] : tags) {
         for (let i = 0; i < runs; i++) {
           const seed = firstSeed + i;
-          queue.push({ difficulty, bot, tag, seed, collection, potential });
+          queue.push({
+            difficulty,
+            bot,
+            tag,
+            seed,
+            collection,
+            potential,
+            funnel,
+          });
         }
       }
     }
@@ -200,7 +211,7 @@ async function main() {
     const summary = summarizeRuns(records);
     console.log(formatBalanceReport(summary, minRuns));
     console.log(
-      `\n${records.length} runs in ${seconds} s. Seeds ${firstSeed}-${firstSeed + runs - 1}, ${collection} collection, potential ${potential}.`,
+      `\n${records.length} runs in ${seconds} s. Seeds ${firstSeed}-${firstSeed + runs - 1}, ${collection} collection, potential ${potential}${funnel ? ', free walls' : ''}.`,
     );
     if (options.json) {
       fs.writeFileSync(

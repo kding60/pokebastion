@@ -5,7 +5,12 @@ import { POKEMON_SPECIES, STARTER_UNLOCKED_IDS } from '../src/data/pokemon';
 import { ACTIVE_SPECIES_IDS } from '../src/data/roster';
 import { RUN_DIFFICULTIES } from '../src/data/waves';
 import { DRAFT_BUDGET, getDraftCost, getSellRefund } from '../src/engine/rules';
-import type { ActiveUnit, GameSnapshot, RewardOption } from '../src/types';
+import type {
+  ActiveUnit,
+  GameSnapshot,
+  GameSpeed,
+  RewardOption,
+} from '../src/types';
 import {
   getDraftCoverage,
   getDraftRoster,
@@ -346,20 +351,21 @@ describe('mode bar', () => {
 
 describe('top bar', () => {
   it('shows slow motion on the speed button', () => {
-    const bar = (slowMo: boolean): string =>
+    const bar = (slowMo: boolean, speedMult: GameSpeed = 2): string =>
       renderTopBarHtml(
         snapshot({
           wave: 1,
           maxWaves: 15,
           selectedMapId: 'viridian_outpost',
           selectedDifficulty: 'normal',
-          speedMult: 2,
+          speedMult,
           slowMo,
         }),
         false,
       );
     expect(bar(true)).toContain('>Slow</button>');
     expect(bar(false)).toContain('>2×</button>');
+    expect(bar(false, 0.5)).toContain('>0.5×</button>');
   });
 });
 

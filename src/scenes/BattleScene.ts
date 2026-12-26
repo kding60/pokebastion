@@ -46,6 +46,7 @@ import {
   type EggTier,
   type GamePhase,
   type GameSnapshot,
+  type GameSpeed,
   type RunDifficulty,
   type StructureKind,
   TILE_SIZE,
@@ -87,6 +88,8 @@ const MAX_FRAME_MS = 50;
 /** Few at a time, to leave room for the pictures of the menus. */
 const BACKGROUND_DOWNLOADS = 6;
 const SLOW_MO_SCALE = 0.35;
+/** What a click on the speed button changes to. */
+const NEXT_SPEED: Record<GameSpeed, GameSpeed> = { 1: 2, 2: 0.5, 0.5: 1 };
 const COMBAT_SNAPSHOT_INTERVAL_MS = 100;
 const ULT_AIM_REFRESH_MS = 100;
 const CORE_FLASH_MS = 90;
@@ -112,7 +115,7 @@ function hasE2eFlag(): boolean {
 export class BattleScene extends Phaser.Scene {
   private sim!: RunSim;
   private readonly selection: BoardSelection = createSelection();
-  private speedMult: 1 | 2 = 1;
+  private speedMult: GameSpeed = 1;
   private paused = false;
   private slowMo = false;
   private slowMoLeftMs = 0;
@@ -552,7 +555,7 @@ export class BattleScene extends Phaser.Scene {
   /** During slow motion this only goes back to the chosen speed. */
   public toggleSpeed(): void {
     if (this.slowMo) this.slowMo = false;
-    else this.speedMult = this.speedMult === 1 ? 2 : 1;
+    else this.speedMult = NEXT_SPEED[this.speedMult];
     this.sfx.play('ui_click', 0);
     this.emitSnapshot();
   }

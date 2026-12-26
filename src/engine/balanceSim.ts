@@ -115,6 +115,8 @@ export interface RunOptions {
   collection?: Collection;
   /** Potential stars on every unlocked species. */
   potential?: number;
+  /** Free walls that send all ground enemies through one gate. */
+  funnel?: boolean;
   hooks?: Partial<SimHooks>;
   /** Told about every build effect that does something. */
   trace?: EffectTrace;
@@ -223,7 +225,7 @@ export function simulateRun(options: RunOptions): RunRecord {
   const tag =
     options.tag ??
     (options.bot === 'expert' ? null : BUILD_TAGS[seed % BUILD_TAGS.length]);
-  const bot = createBot(options.bot, botRng, tag);
+  const bot = createBot(options.bot, botRng, tag, options.funnel);
   bot.draft(sim);
   sim.confirmDraft();
 

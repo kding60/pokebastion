@@ -4,6 +4,7 @@ import { getUnlockedIds } from '../../save';
 import type { RunSim } from '../RunSim';
 import { createExpertTactics } from './expertCombat';
 import { draftExpertTeam, pickExpertReward, prepareExpert } from './expertPrep';
+import { Funnel } from './funnel';
 import { type Bot, pickRandom } from './shared';
 import { AVERAGE_SKILL, EXPERT_SKILL, type Plan, type Skill } from './skill';
 
@@ -60,14 +61,19 @@ function createPassive(rng: () => number): Bot {
   };
 }
 
-/** `tag` is the build to go for; without one a bot picks its own. */
+/**
+ * `tag` is the build to go for; without one a bot picks its own. `hasFunnel`
+ * gives it free walls that send all ground enemies through one gate.
+ */
 export function createBot(
   kind: BotKind,
   rng: () => number,
   tag: BuildTag | null = null,
+  hasFunnel = false,
 ): Bot {
   if (kind === 'passive') return createPassive(rng);
   const plan: Plan = { tag, skill: SKILLS[kind], rng };
+  if (hasFunnel) plan.funnel = new Funnel();
   return {
     get tag() {
       return plan.tag;
