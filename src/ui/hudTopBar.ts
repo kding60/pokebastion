@@ -124,6 +124,7 @@ export function renderTopBarHtml(
             menuOpen
               ? `
             <div class="hud-menu">
+              <button type="button" class="menu-guide" data-action="open-guide">${SVG_BOOK}Guide</button>
               <button type="button" data-action="toggle-mute" aria-pressed="${snap.muted}">${snap.muted ? SVG_SOUND_OFF : SVG_SOUND_ON}Sound <b>${snap.muted ? 'Off' : 'On'}</b></button>
               <button type="button" data-action="toggle-shake" aria-pressed="${!snap.screenShakeEnabled}">${snap.screenShakeEnabled ? SVG_SHAKE_ON : SVG_SHAKE_OFF}Screen shake <b>${snap.screenShakeEnabled ? 'On' : 'Off'}</b></button>
               <button type="button" data-action="toggle-credits">Credits</button>

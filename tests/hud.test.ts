@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_SPECS } from '../src/data/bosses';
-import { STARTER_UNLOCKED_IDS } from '../src/data/pokemon';
+import { ARTIFACT_CATALOG } from '../src/data/items';
+import { POKEMON_SPECIES, STARTER_UNLOCKED_IDS } from '../src/data/pokemon';
 import { ACTIVE_SPECIES_IDS } from '../src/data/roster';
 import { RUN_DIFFICULTIES } from '../src/data/waves';
 import { DRAFT_BUDGET, getDraftCost, getSellRefund } from '../src/engine/rules';
@@ -12,6 +13,8 @@ import {
 } from '../src/ui/draftPlan';
 import { splitRuleText } from '../src/ui/glossary';
 import { renderModeBarHtml } from '../src/ui/hudModeBar';
+import { renderSidePanelHtml } from '../src/ui/hudSidePanel';
+import { renderTip } from '../src/ui/hudTips';
 import { renderTopBarHtml } from '../src/ui/hudTopBar';
 import { askReleaseReserve, askReleaseUnit } from '../src/ui/modals/confirm';
 import { classifyStatus, deriveAlerts } from '../src/ui/notices';
@@ -210,6 +213,14 @@ describe('draft plan', () => {
   });
 });
 
+describe('melee and ranged', () => {
+  it('goes by how a Pokémon attacks, not by how far it reaches', () => {
+    const { melee, ranged } = getDraftCoverage(['0074', '0007'], []);
+    expect(POKEMON_SPECIES['0074'].range).toBe(POKEMON_SPECIES['0007'].range);
+    expect([melee, ranged]).toEqual([1, 1]);
+  });
+});
+
 describe('rules text', () => {
   it('links statuses and reactions but not element names', () => {
     const terms = (text: string): Array<string | undefined> =>
@@ -348,6 +359,59 @@ describe('top bar', () => {
       );
     expect(bar(true)).toContain('>Slow</button>');
     expect(bar(false)).toContain('>2×</button>');
+  });
+});
+
+describe('combat panel', () => {
+  const panel = (over: Partial<GameSnapshot>): string =>
+    renderSidePanelHtml(
+      snapshot({
+        wave: 3,
+        maxWaves: 15,
+        selectedMapId: 'viridian_outpost',
+        selectedDifficulty: 'normal',
+        portals: [],
+        statusMessage: '',
+        selectedUnitUid: null,
+        ...over,
+      }),
+      {
+        combatStatTab: 'dealt',
+        prepTab: 'build',
+        drawer: null,
+        equipItemId: null,
+      },
+    );
+  const bulbasaur = unit('a', '0001', {
+    branchId: POKEMON_SPECIES['0001'].branches[0].id,
+  });
+
+  it('lists the specialisations and relics at work', () => {
+    const html = panel({ activeUnits: [bulbasaur], artifacts: ['toxic_orb'] });
+    expect(html).toContain('Working for you');
+    expect(html).toContain(POKEMON_SPECIES['0001'].branches[0].name);
+    expect(html).toContain(ARTIFACT_CATALOG.toxic_orb.name);
+  });
+
+  it('shows the selected Pokémon instead', () => {
+    const html = panel({ activeUnits: [bulbasaur], selectedUnitUid: 'a' });
+    expect(html).toContain('stat-grid');
+    expect(html).not.toContain('Working for you');
+  });
+
+  it('leaves the list out while there is nothing to list', () => {
+    const html = panel({ activeUnits: [unit('a', '0001')] });
+    expect(html).not.toContain('sec-team');
+  });
+});
+
+describe('structure tips', () => {
+  it('claims a stronger effect only for structures that have one', () => {
+    const tip = (kind: string, wave: number): string =>
+      renderTip(snapshot({ wave, gold: 500, structures: [] }), `tool:${kind}`);
+    expect(tip('berry_bush', 6)).toContain('+50% HP and effect this act');
+    expect(tip('tempo_shrine', 6)).toContain('+50% HP this act');
+    expect(tip('berry_bush', 1)).not.toContain('this act');
   });
 });
 

@@ -71,6 +71,33 @@
   }
 }
 
+.team-text {
+  color: #c5cfda;
+  font-size: 12px;
+
+  b {
+    color: var(--text);
+  }
+}
+
+.team-effects {
+  display: grid;
+  gap: 10px;
+
+  li {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .poke-icon-wrap,
+  img {
+    width: 26px;
+    height: 26px;
+  }
+}
+
 .intel-list {
   display: grid;
   gap: 2px;
@@ -510,6 +537,7 @@
   #side-panel[data-drawer='wave'] .sec-wave,
   #side-panel[data-drawer='wave'] .sec-steps,
   #side-panel[data-drawer='stats'] .sec-stats,
+  #side-panel[data-drawer='stats'] .sec-team,
   #side-panel[data-drawer='build'] .sec-prep,
   #side-panel[data-drawer='shop'] .sec-prep {
     display: flex;

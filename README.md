@@ -53,7 +53,7 @@ Instead of fixed enemy lanes, wild Pokémon dynamically pathfind across a `28×1
 
 1. **Draft:** Pick a difficulty, then spend 10 points on your first team.
 2. **Prep:**
-   - The side panel shows what the next wave brings and who on your team beats it.
+   - The side panel shows what the next wave brings and who on your team beats it. In combat it shows damage, what is still to come, and the specialisations and relics at work, or the numbers of the selected Pokémon.
    - Place, move, repair, or sell structures. The path previews update as you build.
    - Move Pokémon for free, heal or revive them, specialize them, give them items, or swap in one of up to 3 reserves.
    - Shop for items and Rare Candy. The shop restocks every wave, and you can pay to reroll it.

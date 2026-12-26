@@ -83,7 +83,7 @@ function renderBody(choice: RewardOption, insight: RewardInsight): string {
         <span>${STAT_LABELS.hp} <b>${stats.hp}</b></span>
         <span>${STAT_LABELS.atk} <b>${stats.atk}</b></span>
         <span>${STAT_LABELS.def} <b>${stats.def}</b></span>
-        <span>${recruit.range > 1 ? `Range <b>${stats.range}</b>` : '<b>Melee</b>'}</span>
+        <span>${recruit.isMelee ? 'Melee, range' : 'Range'} <b>${stats.range}</b></span>
       </p>
       ${recruit.isNewAttackType ? `<p class="reward-new">New attack type for your team: ${renderTypeBadge(recruit.attackType)}</p>` : ''}
       ${kit ? renderKitLines(kit) : ''}

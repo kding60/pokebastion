@@ -54,6 +54,14 @@ function head(title: string, right = '', icon = ''): string {
   return `<div class="tip-head">${icon}<b>${escapeHtml(title)}</b>${right ? `<span class="tip-right">${right}</span>` : ''}</div>`;
 }
 
+/** Structures whose effect grows with the act too, not only their HP. */
+const GROWING_EFFECTS: ReadonlySet<StructureKind> = new Set([
+  'flame_brazier',
+  'berry_bush',
+  'lightning_rod',
+  'barrel',
+]);
+
 function toolTip(snap: GameSnapshot, kind: StructureKind): string {
   const spec = STRUCTURE_SPECS[kind];
   if (!spec) return '';
@@ -74,7 +82,7 @@ function toolTip(snap: GameSnapshot, kind: StructureKind): string {
     <ul class="tip-facts">
       <li>${getEffectiveStructureMaxHp(kind, snap.artifacts, snap.wave)} HP</li>
       <li>${path}</li>
-      ${power > 1 ? `<li>+${Math.round((power - 1) * 100)}% HP and effect this act</li>` : ''}
+      ${power > 1 ? `<li>+${Math.round((power - 1) * 100)}% HP${GROWING_EFFECTS.has(kind) ? ' and effect' : ''} this act</li>` : ''}
       ${built > 0 ? `<li>${built} built</li>` : ''}
     </ul>
     ${short > 0 ? `<p class="tip-warn">Need ₽${short} more</p>` : ''}

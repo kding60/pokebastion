@@ -72,7 +72,7 @@ export interface RecruitFacts {
   attackType: PokemonElementType;
   /** True when nobody on the team attacks with this type yet. */
   isNewAttackType: boolean;
-  range: number;
+  isMelee: boolean;
   stats: UnitStats;
   destination: string;
 }
@@ -368,7 +368,7 @@ export function describeReward(
       isNewAttackType: !snap.activeUnits.some(
         (u) => getSpeciesAttackType(u.speciesId) === attackType,
       ),
-      range: newSpecies.range,
+      isMelee: newSpecies.isMelee,
       stats: computeStats(snap, {
         speciesId: newSpecies.id,
         branchId: null,

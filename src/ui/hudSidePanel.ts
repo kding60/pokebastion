@@ -1,14 +1,18 @@
 import { getEvolutionTargets } from '../data/evolutions';
+import { ARTIFACT_CATALOG } from '../data/items';
 import { HELD_ITEMS, POKEMON_SPECIES, STRUCTURE_SPECS } from '../data/pokemon';
 import {
   MAX_HELD_ITEMS,
   RARE_CANDY_COST,
+  getBranchSpec,
   getHealCost,
   getRepairCost,
   getReviveCost,
   getStructureBuildCost,
 } from '../engine/rules';
 import type { ActiveUnit, GameSnapshot } from '../types';
+import { renderBadgeIcon } from './hudBottomBar';
+import { renderStatGrid } from './hudPopover';
 import { renderBossText } from './hudTips';
 import {
   HELD_ITEM_ICONS,
@@ -17,7 +21,10 @@ import {
   TOOL_SHORT_NAME,
   escapeHtml,
   renderPokeIcon,
+  renderRelicIcon,
+  renderRuleText,
   renderTagChips,
+  renderTargetPriorityControl,
   renderTypeBadge,
   speciesName,
 } from './hudShared';
@@ -420,6 +427,55 @@ function renderRail(snap: GameSnapshot, state: SidePanelState): string {
   `;
 }
 
+// --- What the team does ------------------------------------------------------
+
+/** The selected Pokémon: numbers right now, and what it specialises in. */
+function renderSelectedUnit(snap: GameSnapshot, unit: ActiveUnit): string {
+  const branch = getBranchSpec(unit.speciesId, unit.branchId);
+  const badges = unit.statusBadges ?? [];
+  return `
+    <section class="card sec-team" data-key="unit-${unit.uid}">
+      <header class="card-head"><h2>${escapeHtml(speciesName(unit.speciesId))}</h2><span class="muted">Selected</span></header>
+      ${renderStatGrid(snap, unit)}
+      ${branch ? `<p class="team-text"><b>${escapeHtml(branch.name)}</b> ${renderRuleText(branch.desc)}</p>` : ''}
+      ${badges.length ? `<ul class="badge-list">${badges.map((b) => `<li class="${b.kind}">${renderBadgeIcon(b)} ${escapeHtml(b.desc)}</li>`).join('')}</ul>` : ''}
+      ${renderTargetPriorityControl(unit)}
+    </section>
+  `;
+}
+
+/** Specialisations and relics at work, to read while the fight goes on. */
+function renderTeamEffects(snap: GameSnapshot): string {
+  const row = (icon: string, name: string, desc: string): string =>
+    `<li>${icon}<p class="team-text"><b>${escapeHtml(name)}</b> ${renderRuleText(desc)}</p></li>`;
+  const rows = [
+    ...snap.activeUnits.flatMap((u) => {
+      const branch = getBranchSpec(u.speciesId, u.branchId);
+      return branch
+        ? [row(renderPokeIcon(u.speciesId), branch.name, branch.desc)]
+        : [];
+    }),
+    ...snap.artifacts.flatMap((id) => {
+      const relic = ARTIFACT_CATALOG[id];
+      return relic ? [row(renderRelicIcon(id), relic.name, relic.desc)] : [];
+    }),
+  ];
+  if (rows.length === 0) return '';
+  return `
+    <section class="card sec-team" data-key="effects">
+      <header class="card-head"><h2>Working for you</h2></header>
+      <ul class="team-effects">${rows.join('')}</ul>
+    </section>
+  `;
+}
+
+function renderTeamCard(snap: GameSnapshot): string {
+  const selected = snap.activeUnits.find((u) => u.uid === snap.selectedUnitUid);
+  return selected
+    ? renderSelectedUnit(snap, selected)
+    : renderTeamEffects(snap);
+}
+
 export function renderSidePanelHtml(
   snap: GameSnapshot,
   state: SidePanelState,
@@ -429,6 +485,7 @@ export function renderSidePanelHtml(
     parts.push(
       renderStatsCard(snap, state.combatStatTab),
       renderWaveCard(snap),
+      renderTeamCard(snap),
     );
   } else if (snap.phase === 'REWARD') {
     parts.push(renderStatsCard(snap, state.combatStatTab));

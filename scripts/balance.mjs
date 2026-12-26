@@ -119,7 +119,9 @@ function playAll(bundlePath, queue, jobs) {
 
 async function runAsWorker(bundlePath) {
   // Give way to whatever else the computer is doing.
-  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  // Already lower when started with `nice`; raising it again is not allowed.
+  if (os.getPriority() < os.constants.priority.PRIORITY_BELOW_NORMAL)
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   const { simulateRun } = await import(pathToFileURL(bundlePath).href);
   process.on('message', ({ index, batch }) => {
     process.send({ index, records: batch.map((run) => simulateRun(run)) });

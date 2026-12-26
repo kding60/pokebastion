@@ -269,6 +269,11 @@
   .is-danger {
     color: #ff9d96;
   }
+
+  /* Only where the top bar has no room for its own button. */
+  .menu-guide {
+    display: none;
+  }
 }
 
 .run-build {
@@ -865,11 +870,57 @@
     top: calc(var(--inset-top) + 40px);
     right: 90px;
   }
+
+  .in-game:has(.hud-menu) ~ #hud-notices {
+    visibility: hidden;
+  }
+
+  .in-game:has(.hud-menu) ~ #hud-notices {
+    visibility: hidden;
+  }
+
+  /* An open drawer needs its top free, so messages go to its foot. */
+  .in-game:has(#side-panel:not([data-drawer=''])) ~ #hud-notices {
+    top: auto;
+    right: 0;
+    bottom: calc(var(--inset-bottom) + 8px);
+    left: auto;
+    width: min(320px, 82vw);
+    padding: 0 8px;
+  }
 }
 
 @media (max-width: 560px) {
   .phase-badge,
-  .res-label {
+  .res-label,
+  .btn-guide {
     display: none;
+  }
+
+  .hud-menu .menu-guide {
+    display: flex;
+  }
+
+  .top-row {
+    gap: 4px;
+  }
+
+  .resources,
+  .wave-status {
+    gap: 6px;
+    padding: 3px 6px;
+  }
+
+  .resources,
+  .wave-count {
+    font-size: 13px;
+  }
+
+  .controls {
+    gap: 3px;
+  }
+
+  .btn-speed {
+    min-width: 36px;
   }
 }

@@ -82,8 +82,8 @@ export function getDraftCoverage(
       tag,
       count: teamTags.filter((tags) => tags.includes(tag)).length,
     })).filter((t) => t.count > 0),
-    melee: team.filter((sp) => sp.range <= 1).length,
-    ranged: team.filter((sp) => sp.range > 1).length,
+    melee: team.filter((sp) => sp.isMelee).length,
+    ranged: team.filter((sp) => !sp.isMelee).length,
     threats: enemyIds.map((speciesId) => ({
       speciesId,
       answered: attackTypes.some(
