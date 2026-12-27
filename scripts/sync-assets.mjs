@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_ASSETS = path.join(ROOT, 'public', 'assets');
-const MPWSP_SRC = '/Users/krding/Downloads/MPWSP01/tileset/tileset.png';
 const PVFX_SRC =
   '/Users/krding/Downloads/pvfx-foundry-thirteen-spritesheets/effects';
 
@@ -50,15 +49,7 @@ function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-// 1. Copy MPWSP01 tileset
-ensureDir(path.join(PUBLIC_ASSETS, 'tiles'));
-fs.copyFileSync(
-  MPWSP_SRC,
-  path.join(PUBLIC_ASSETS, 'tiles', 'mpwsp01-tileset.png'),
-);
-console.log('Copied MPWSP01 tileset.');
-
-// 2. Copy PVFX Foundry effects & build manifest
+// 1. Copy PVFX Foundry effects & build manifest
 const vfxManifest = {};
 for (const eff of PVFX_EFFECTS) {
   const srcDir = path.join(PVFX_SRC, eff, 'lit', 'grid');
@@ -92,7 +83,7 @@ fs.writeFileSync(
 );
 console.log(`Copied ${PVFX_EFFECTS.length} PVFX effects.`);
 
-// 3. Download PMDCollab sprites & parse AnimData.xml
+// 2. Download PMDCollab sprites & parse AnimData.xml
 function parseAnimXml(xml) {
   const anims = {};
   const animBlocks = xml.match(/<Anim>[\s\S]*?<\/Anim>/g) ?? [];

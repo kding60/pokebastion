@@ -1,7 +1,7 @@
 import { CLASS_MINOR_UPGRADES } from '../data/classes';
 import { ARTIFACT_CATALOG, HELD_ITEM_CATALOG } from '../data/items';
 import { POKEMON_SPECIES, REWARD_POOL } from '../data/pokemon';
-import { getActiveArtTheme, THEMED_STRUCTURE_KINDS } from '../scenes/artTheme';
+import { BOARD_ART_PATH } from '../scenes/boardArt';
 import { TARGET_PRIORITY_LABELS } from '../engine/combat';
 import { getBranchCost } from '../engine/rules';
 import {
@@ -56,11 +56,7 @@ export const TOOL_SHORT_NAME: Record<ToolId, string> = {
 };
 
 function renderToolIcon(kind: ToolId): string {
-  const theme = getActiveArtTheme();
-  if (theme !== 'classic' && THEMED_STRUCTURE_KINDS.has(kind)) {
-    return `<img src="assets/themes/${theme}/${kind}.png" width="26" height="26" style="object-fit:contain" alt="" />`;
-  }
-  return `<img src="assets/structures/${kind}.png" width="20" height="20" style="image-rendering:pixelated" alt="" />`;
+  return `<img src="${BOARD_ART_PATH}/${kind}.png" width="26" height="26" style="object-fit:contain" alt="" />`;
 }
 
 export const TOOL_ICONS: Record<ToolId, string> = {

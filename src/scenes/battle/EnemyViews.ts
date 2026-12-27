@@ -10,7 +10,6 @@ import {
 } from '../../engine/status';
 import { TILE_SIZE } from '../../types';
 import { GLOSSARY, type GlossaryId } from '../../ui/glossary';
-import { is25dTheme } from '../artTheme';
 import { ensureSpeciesSpritesLoaded } from '../assetLoading';
 import { interpolate, playPmdAttack, playPmdLoop } from './spriteAnims';
 
@@ -41,7 +40,7 @@ function getStatusTint(statuses: StatusState, isBoss: boolean): number | null {
 
 class EnemyView {
   private readonly sprite: Phaser.GameObjects.Sprite;
-  private readonly shadow?: Phaser.GameObjects.Ellipse;
+  private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
   private readonly spriteId: string;
@@ -70,13 +69,11 @@ class EnemyView {
     this.isFlying = spec.movementType === 'fly';
     this.fillWidth = isBoss ? 50 : 30;
     this.barOffsetY = isBoss ? 26 : 20;
-    if (is25dTheme()) {
-      const sw = isBoss ? 38 : 22;
-      const sh = isBoss ? 14 : 9;
-      this.shadow = scene.add
-        .ellipse(x, y + 10, sw, sh, 0x0a1322, this.isFlying ? 0.22 : 0.32)
-        .setDepth(3.75);
-    }
+    const sw = isBoss ? 38 : 22;
+    const sh = isBoss ? 14 : 9;
+    this.shadow = scene.add
+      .ellipse(x, y + 10, sw, sh, 0x0a1322, this.isFlying ? 0.22 : 0.32)
+      .setDepth(3.75);
     this.sprite = scene.add
       .sprite(x, y, '__DEFAULT')
       .setVisible(false)
@@ -137,7 +134,7 @@ class EnemyView {
     const isTunneled =
       enemy.boss?.id === 'onix_tunneler' && enemy.boss.stage === 'tunnel';
     this.shadow
-      ?.setPosition(x, y + (this.isFlying ? 18 : 10))
+      .setPosition(x, y + (this.isFlying ? 18 : 10))
       .setVisible(!isTunneled);
     if (!this.isAttacking) {
       playPmdLoop(sprite, this.spriteId, 'Walk', enemy.facingDir);
@@ -156,7 +153,7 @@ class EnemyView {
 
   destroy(): void {
     this.sprite.destroy();
-    this.shadow?.destroy();
+    this.shadow.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
     this.pips.destroy();

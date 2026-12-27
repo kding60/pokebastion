@@ -9,14 +9,8 @@ export function renderCreditsModal(): string {
     body: `
       <div class="credits-list">
           <div class="credit-item">
-            <strong>Tiles, Forest Props & Pokémon Center — Ekat's Public Tiles</strong>
-            <span>Ekat's Public Tiles (Route 224, Tall Grass, Citrus Outdoors, Cold Storage)</span>
-          </div>
-          <div class="credit-item">
-            <strong>Tile Textures — MPWSP01</strong>
-            <a href="https://scarloxy.itch.io/mpwsp01" target="_blank" rel="noopener noreferrer">
-              scarloxy.itch.io
-            </a>
+            <strong>Map, Structures &amp; Backgrounds — AI-generated</strong>
+            <span>Made with Google Gemini for this game</span>
           </div>
           <div class="credit-item">
             <strong>Pokémon Sprites — PMD / PMDCollab</strong>

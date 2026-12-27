@@ -25,7 +25,7 @@ const LIMITS = [
     maxKb: 100,
     hint: 'fewer or smaller frames',
   },
-  { pattern: /^(vfx|themes|tiles)\//, maxKb: 80, hint: 'a smaller picture' },
+  { pattern: /^(vfx|themes)\//, maxKb: 80, hint: 'a smaller picture' },
 ];
 const FORMATS = /\.(png|jpg|ogg|mp3|json|xml)$/;
 

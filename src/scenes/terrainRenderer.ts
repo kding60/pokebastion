@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { SpawnPortal } from '../engine/pathfinding';
 import { GRID_COLS, GRID_ROWS, TILE_SIZE, TileKind } from '../types';
-import { is25dTheme } from './artTheme';
 
 const CANVAS_WIDTH = GRID_COLS * TILE_SIZE;
 const CANVAS_HEIGHT = GRID_ROWS * TILE_SIZE;
@@ -12,7 +11,6 @@ export const CORE_HP_BAR_WIDTH = 58;
 
 export interface TerrainRenderRefs {
   terrainLayer?: Phaser.GameObjects.Group;
-  arenaGroundRT?: Phaser.GameObjects.RenderTexture;
   arenaGroundImg?: Phaser.GameObjects.Image;
   borderBakedImg?: Phaser.GameObjects.Image;
 }
@@ -38,433 +36,23 @@ export function renderTerrain(
   refs: TerrainRenderRefs,
 ): void {
   refs.terrainLayer?.clear(true, true);
-  refs.arenaGroundRT?.destroy();
   refs.arenaGroundImg?.destroy();
   refs.borderBakedImg?.destroy();
 
-  if (is25dTheme() && scene.textures.exists('theme:grass')) {
-    render25dTerrain(scene, tiles, refs);
-    return;
-  }
-
-  const worldW = CANVAS_WIDTH + BORDER_PAD_PX * 2;
-  const worldH = CANVAS_HEIGHT + BORDER_PAD_PX * 2;
-
-  refs.arenaGroundRT = scene.add
-    .renderTexture(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-    .setOrigin(0, 0)
-    .setDepth(0);
-
-  // Bake border grass + trees once into a half-res pre-blurred CanvasTexture
-  // (eliminates ~150+ tree display objects and WebGL postFX FBO allocations)
-  const bakeBorder = !scene.textures.exists('border-baked');
-  const borderScale = 2;
-  const bw = Math.ceil(worldW / borderScale);
-  const bh = Math.ceil(worldH / borderScale);
-  let borderOff: HTMLCanvasElement | null = null;
-  let bctx: CanvasRenderingContext2D | null = null;
-  if (bakeBorder) {
-    borderOff = document.createElement('canvas');
-    borderOff.width = bw;
-    borderOff.height = bh;
-    bctx = borderOff.getContext('2d');
-  }
-
-  const drawToBorder = (
-    texKey: string,
-    frame: number | undefined,
-    cx: number,
-    cy: number,
-    scale = 1,
-    originX = 0.5,
-    originY = 0.5,
-  ) => {
-    if (!bctx) return;
-    const tex = scene.textures.get(texKey);
-    const fr = frame !== undefined ? tex.get(frame) : tex.get();
-    const src = tex.getSourceImage() as CanvasImageSource;
-    const dw = (fr.width * scale) / borderScale;
-    const dh = (fr.height * scale) / borderScale;
-    const dx = (cx + BORDER_PAD_PX) / borderScale - dw * originX;
-    const dy = (cy + BORDER_PAD_PX) / borderScale - dh * originY;
-    bctx.drawImage(
-      src,
-      fr.cutX,
-      fr.cutY,
-      fr.cutWidth,
-      fr.cutHeight,
-      dx,
-      dy,
-      dw,
-      dh,
-    );
-  };
-
-  const stamp = scene.make.image({ key: 'ekat-route224', add: false });
-  const addTerrain = (img: Phaser.GameObjects.Image) => {
-    refs.terrainLayer?.add(img);
-    return img;
-  };
-  const subSize = TILE_SIZE / 2; // 24px sub-tiles (16px * 1.5x) to match PMD sprite pixel density
-  const isBorderRoad = (gx: number, gy: number) =>
-    ((gx === 13 || gx === 14) &&
-      (gy < 0 || gy >= GRID_ROWS) &&
-      tiles[gy < 0 ? 0 : GRID_ROWS - 1][gx] === 'dirt') ||
-    ((gy === 8 || gy === 9) &&
-      (gx < 0 || gx >= GRID_COLS) &&
-      tiles[gy][gx < 0 ? 0 : GRID_COLS - 1] === 'dirt');
-  const tileAt = (gx: number, gy: number): TileKind =>
-    gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS
-      ? tiles[gy][gx]
-      : isBorderRoad(gx, gy)
-        ? 'dirt'
-        : 'grass';
-
-  for (let gy = -BORDER_PAD_TILES; gy < GRID_ROWS + BORDER_PAD_TILES; gy++) {
-    for (let gx = -BORDER_PAD_TILES; gx < GRID_COLS + BORDER_PAD_TILES; gx++) {
-      const inArena = gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS;
-      const tile = tileAt(gx, gy);
-      for (let sy = 0; sy < 2; sy++) {
-        for (let sx = 0; sx < 2; sx++) {
-          const dx = sx === 0 ? -1 : 1;
-          const dy = sy === 0 ? -1 : 1;
-          let frame: number;
-
-          if (tile === 'water') {
-            const sameH = tileAt(gx + dx, gy) === 'water';
-            const sameV = tileAt(gx, gy + dy) === 'water';
-            const col = !sameH ? (sx === 0 ? 5 : 7) : 6;
-            const row = !sameV ? (sy === 0 ? 6 : 8) : 7;
-            frame = row * 8 + col;
-          } else if (tile === 'core') {
-            frame = 0; // clean meadow grass underneath the transparent Pokémon Center
-          } else if (tile === 'dirt' || tile === 'spawn') {
-            const isPath = (x: number, y: number) => {
-              const t = tileAt(x, y);
-              return t === 'dirt' || t === 'spawn' || t === 'core';
-            };
-            const sameH = isPath(gx + dx, gy);
-            const sameV = isPath(gx, gy + dy);
-            const col = !sameH ? (sx === 0 ? 5 : 7) : 6;
-            const row = !sameV ? (sy === 0 ? 3 : 5) : 4;
-            frame = row * 8 + col;
-          } else {
-            // Clean, seamless meadow grass (0) with subtle grass tuft variation (1)
-            const subX = gx * 2 + sx;
-            const subY = gy * 2 + sy;
-            let h = Math.imul(subX ^ (subY << 5), 0x45d9f3b);
-            h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
-            h = (h ^ (h >>> 16)) >>> 0;
-            frame = h % 100 < 22 ? 1 : 0;
-          }
-
-          const wx = gx * TILE_SIZE + sx * subSize + subSize / 2;
-          const wy = gy * TILE_SIZE + sy * subSize + subSize / 2;
-          if (inArena) {
-            stamp.setTexture('ekat-route224', frame).setScale(1);
-            refs.arenaGroundRT.draw(stamp, wx, wy);
-            const onArenaEdge =
-              gx === 0 ||
-              gx === GRID_COLS - 1 ||
-              gy === 0 ||
-              gy === GRID_ROWS - 1;
-            if (onArenaEdge) {
-              drawToBorder('ekat-route224', 0, wx, wy, 1, 0.5, 0.5);
-            }
-          } else {
-            drawToBorder('ekat-route224', frame, wx, wy, 1, 0.5, 0.5);
-          }
-        }
-      }
-
-      if (
-        inArena &&
-        tile === 'dirt' &&
-        (tileAt(gx, gy - 1) === 'water' || tileAt(gx, gy + 1) === 'water')
-      ) {
-        // Wooden bridge planks over water moat
-        const bg = scene.make.graphics({}, false);
-        const bx = gx * TILE_SIZE;
-        const by = gy * TILE_SIZE;
-        const plankW = 10;
-        const gap = 2;
-        for (let px = 0; px < TILE_SIZE; px += plankW + gap) {
-          const w = Math.min(plankW, TILE_SIZE - px);
-          bg.fillStyle(0xb87a46, 1);
-          bg.fillRect(bx + px, by + 2, w, TILE_SIZE - 4);
-          bg.fillStyle(0xd4965d, 1);
-          bg.fillRect(bx + px, by + 2, w, 4);
-          bg.fillStyle(0x7c4a21, 1);
-          bg.fillRect(bx + px, by + TILE_SIZE - 5, w, 3);
-        }
-        // Top/bottom wooden rail when adjacent to water
-        if (tileAt(gx, gy - 1) === 'water') {
-          bg.fillStyle(0x5e3616, 1);
-          bg.fillRect(bx, by, TILE_SIZE, 4);
-          bg.fillStyle(0x9a6032, 1);
-          bg.fillRect(bx, by + 1, TILE_SIZE, 2);
-        }
-        if (tileAt(gx, gy + 1) === 'water') {
-          bg.fillStyle(0x5e3616, 1);
-          bg.fillRect(bx, by + TILE_SIZE - 4, TILE_SIZE, 4);
-          bg.fillStyle(0x9a6032, 1);
-          bg.fillRect(bx, by + TILE_SIZE - 3, TILE_SIZE, 2);
-        }
-        refs.arenaGroundRT.draw(bg, 0, 0);
-        bg.destroy();
-      }
-
-      if (!inArena && tile !== 'dirt') {
-        const nearRoad =
-          isBorderRoad(gx - 1, gy) ||
-          isBorderRoad(gx + 1, gy) ||
-          isBorderRoad(gx, gy - 1) ||
-          isBorderRoad(gx, gy + 1);
-        let bh2 = Math.imul(gx ^ (gy << 7), 0x27d4eb2d);
-        bh2 = Math.imul(bh2 ^ (bh2 >>> 15), 0x85ebca6b);
-        const br = (bh2 >>> 0) % 100;
-        const distFromArena = Math.max(
-          gx < 0 ? -gx : gx >= GRID_COLS ? gx - GRID_COLS + 1 : 0,
-          gy < 0 ? -gy : gy >= GRID_ROWS ? gy - GRID_ROWS + 1 : 0,
-        );
-        const treeChance = nearRoad ? 0 : distFromArena >= 2 ? 36 : 24;
-        if (br < treeChance) {
-          const isOak = (((gx + gy) % 2) + 2) % 2 === 0;
-          drawToBorder(
-            isOak ? 'tex:tree_oak' : 'tex:tree_pine',
-            undefined,
-            tileCenterX(gx),
-            tileCenterY(gy) + TILE_SIZE * 0.45,
-            1,
-            0.5,
-            1,
-          );
-        } else if (br < treeChance + 14) {
-          drawToBorder(
-            'deco:tallgrass',
-            undefined,
-            tileCenterX(gx),
-            tileCenterY(gy),
-            1.35,
-          );
-        } else if (br < treeChance + 19) {
-          drawToBorder(
-            'deco:stump',
-            undefined,
-            tileCenterX(gx),
-            tileCenterY(gy),
-            1.2,
-          );
-        } else if (br < treeChance + 24) {
-          drawToBorder(
-            'deco:sprout1',
-            undefined,
-            tileCenterX(gx),
-            tileCenterY(gy),
-            1,
-          );
-        }
-      } else if (tile === 'grass') {
-        let gh = Math.imul(gx ^ (gy << 7), 0x27d4eb2d);
-        gh = Math.imul(gh ^ (gh >>> 15), 0x85ebca6b);
-        const gr = (gh >>> 0) % 100;
-        if (gr < 4) {
-          addTerrain(
-            scene.add
-              .image(tileCenterX(gx), tileCenterY(gy), 'deco:sprout1')
-              .setDepth(0.5),
-          );
-        } else if (gr < 7) {
-          addTerrain(
-            scene.add
-              .image(tileCenterX(gx), tileCenterY(gy), 'deco:sprout2')
-              .setDepth(0.5),
-          );
-        } else if (gr === 7) {
-          addTerrain(
-            scene.add
-              .image(tileCenterX(gx), tileCenterY(gy), 'deco:sprout3')
-              .setDepth(0.5),
-          );
-        } else if (gr === 8) {
-          addTerrain(
-            scene.add
-              .image(tileCenterX(gx), tileCenterY(gy), 'deco:pebbles')
-              .setDepth(0.5),
-          );
-        }
-      } else if (tile === 'tree') {
-        const isOak = (gx + gy) % 2 === 0;
-        addTerrain(
-          scene.add
-            .image(
-              tileCenterX(gx),
-              tileCenterY(gy) + TILE_SIZE * 0.45,
-              isOak ? 'tex:tree_oak' : 'tex:tree_pine',
-            )
-            .setOrigin(0.5, 1)
-            .setDepth(4 + gy * 0.1 + 0.02),
-        );
-      }
-    }
-  }
-
-  // Wild tall-grass clusters & tree stumps for natural route diversity
-  const tallGrassCoords: Array<[number, number]> = [
-    [3, 3],
-    [4, 3],
-    [3, 4],
-    [GRID_COLS - 4, 3],
-    [GRID_COLS - 5, 3],
-    [GRID_COLS - 4, 4],
-    [3, GRID_ROWS - 4],
-    [4, GRID_ROWS - 4],
-    [3, GRID_ROWS - 5],
-    [GRID_COLS - 4, GRID_ROWS - 4],
-    [GRID_COLS - 5, GRID_ROWS - 4],
-    [GRID_COLS - 4, GRID_ROWS - 5],
-    [11, 2],
-    [12, 2],
-    [15, 2],
-    [16, 2],
-    [11, GRID_ROWS - 3],
-    [12, GRID_ROWS - 3],
-    [15, GRID_ROWS - 3],
-    [16, GRID_ROWS - 3],
-    [4, 8],
-    [4, 9],
-    [5, 8],
-    [GRID_COLS - 5, 8],
-    [GRID_COLS - 5, 9],
-    [GRID_COLS - 6, 9],
-    [10, 7],
-    [17, 10],
-  ];
-  for (const [gx, gy] of tallGrassCoords) {
-    if (tiles[gy]?.[gx] === 'grass') {
-      addTerrain(
-        scene.add
-          .image(tileCenterX(gx), tileCenterY(gy), 'deco:tallgrass')
-          .setScale(1.4)
-          .setDepth(0.6),
-      );
-    }
-  }
-
-  const stumpCoords: Array<[number, number]> = [
-    [8, 2],
-    [GRID_COLS - 9, 2],
-    [9, 5],
-    [GRID_COLS - 10, 5],
-    [8, GRID_ROWS - 3],
-    [GRID_COLS - 9, GRID_ROWS - 3],
-  ];
-  for (const [gx, gy] of stumpCoords) {
-    if (tiles[gy]?.[gx] === 'grass') {
-      addTerrain(
-        scene.add
-          .image(tileCenterX(gx), tileCenterY(gy), 'deco:stump')
-          .setScale(1.25)
-          .setDepth(0.8),
-      );
-    }
-  }
-  // Elevated stone bastion plateau around the Pokémon Center (gx: 11..16, gy: 6..11)
-  const platX = 11 * TILE_SIZE;
-  const platY = 6 * TILE_SIZE;
-  const platW = 6 * TILE_SIZE;
-  const platH = 6 * TILE_SIZE;
-  const pg = scene.make.graphics({}, false);
-  // Outer drop shadow onto surrounding grass/water
-  pg.fillStyle(0x0f172a, 0.28);
-  pg.fillRect(platX - 2, platY + 6, platW + 4, platH + 4);
-  // Retaining stone/earth cliff skirt around the plateau
-  pg.fillStyle(0x7c5c3e, 1);
-  pg.fillRect(platX, platY, platW, platH);
-  pg.fillStyle(0x9c7853, 1);
-  pg.fillRect(platX + 4, platY + 2, platW - 8, platH - 12);
-  // Elevated stone flagstone deck
-  const deckX = platX + 8;
-  const deckY = platY + 6;
-  const deckW = platW - 16;
-  const deckH = platH - 18;
-  pg.fillStyle(0xcbd5e1, 1);
-  pg.fillRect(deckX, deckY, deckW, deckH);
-  // Flagstone tile grid lines
-  pg.fillStyle(0x94a3b8, 0.65);
-  for (let fx = deckX; fx < deckX + deckW; fx += 16) {
-    pg.fillRect(fx, deckY, 1, deckH);
-  }
-  for (let fy = deckY; fy < deckY + deckH; fy += 16) {
-    pg.fillRect(deckX, fy, deckW, 1);
-  }
-  // Crisp top highlight & bottom lip of the raised deck
-  pg.fillStyle(0xf1f5f9, 0.7);
-  pg.fillRect(deckX, deckY, deckW, 2);
-  pg.fillStyle(0x64748b, 0.85);
-  pg.fillRect(deckX, deckY + deckH - 2, deckW, 2);
-  // Vertical stone retaining-wall joints on the south face
-  pg.fillStyle(0x5c4028, 0.8);
-  for (let sx = platX + 12; sx < platX + platW - 8; sx += 16) {
-    pg.fillRect(sx, deckY + deckH, 2, 10);
-  }
-  // Stone stairs on South (gx: 13..14), North (gx: 13..14), West (gy: 8..9), East (gy: 8..9)
-  const roadMidX = 13 * TILE_SIZE;
-  const roadMidY = 8 * TILE_SIZE;
-  const roadSpan = TILE_SIZE * 2;
-  for (let step = 0; step < 3; step++) {
-    const shade = step === 0 ? 0xe2e8f0 : step === 1 ? 0xcbd5e1 : 0x94a3b8;
-    // South stairs
-    pg.fillStyle(shade, 1);
-    pg.fillRect(roadMidX + 4, deckY + deckH + step * 4, roadSpan - 8, 3);
-    // North stairs
-    pg.fillRect(roadMidX + 4, platY + (2 - step) * 2, roadSpan - 8, 2);
-    // West stairs
-    pg.fillRect(platX + step * 3, roadMidY + 4, 2, roadSpan - 8);
-    // East stairs
-    pg.fillRect(platX + platW - 3 - step * 3, roadMidY + 4, 2, roadSpan - 8);
-  }
-  refs.arenaGroundRT.draw(pg, 0, 0);
-  pg.destroy();
-
-  stamp.destroy();
-
-  if (bakeBorder && borderOff) {
-    const borderTex = scene.textures.createCanvas('border-baked', bw, bh);
-    if (borderTex) {
-      const ctx = borderTex.getContext();
-      ctx.filter = 'blur(2px)';
-      ctx.drawImage(borderOff, 0, 0);
-      borderTex.refresh();
-      borderTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    }
-  }
-  refs.borderBakedImg = scene.add
-    .image(-BORDER_PAD_PX, -BORDER_PAD_PX, 'border-baked')
-    .setOrigin(0, 0)
-    .setScale(borderScale)
-    .setDepth(-1);
-}
-
-function render25dTerrain(
-  scene: Phaser.Scene,
-  tiles: TileKind[][],
-  refs: TerrainRenderRefs,
-): void {
   const worldW = CANVAS_WIDTH + BORDER_PAD_PX * 2;
   const worldH = CANVAS_HEIGHT + BORDER_PAD_PX * 2;
 
   const grassSrc = scene.textures
-    .get('theme:grass')
+    .get('ground:grass')
     .getSourceImage() as CanvasImageSource;
   const dirtSrc = scene.textures
-    .get('theme:dirt')
+    .get('ground:dirt')
     .getSourceImage() as CanvasImageSource;
   const waterSrc = scene.textures
-    .get('theme:water')
+    .get('ground:water')
     .getSourceImage() as CanvasImageSource;
   const stoneSrc = scene.textures
-    .get('theme:stone')
+    .get('ground:stone')
     .getSourceImage() as CanvasImageSource;
 
   const isBorderRoad = (gx: number, gy: number) =>
@@ -487,7 +75,7 @@ function render25dTerrain(
 
   // High-res 2.5D arena ground canvas (2x supersampled for razor-sharp details)
   const scale = 2;
-  const groundKey = 'arena-ground-25d';
+  const groundKey = 'arena-ground';
   if (scene.textures.exists(groundKey)) {
     scene.textures.remove(groundKey);
   }
@@ -933,7 +521,7 @@ function render25dTerrain(
   }
 
   // Bake blurred 2.5D wilderness border once
-  const borderKey = 'border-baked-25d';
+  const borderKey = 'border-baked';
   const borderScale = 2;
   const bw = Math.ceil(worldW / borderScale);
   const bh = Math.ceil(worldH / borderScale);
@@ -1248,22 +836,19 @@ export function renderBastionCore(
 ): Phaser.GameObjects.Rectangle {
   const cx = (GRID_COLS / 2) * TILE_SIZE;
   const cy = (GRID_ROWS / 2) * TILE_SIZE;
-  const enhanced = is25dTheme();
-  if (enhanced) {
-    scene.add
-      .ellipse(
-        cx,
-        cy + TILE_SIZE - 4,
-        TILE_SIZE * 2.9,
-        TILE_SIZE * 1.15,
-        0x0a101c,
-        0.36,
-      )
-      .setDepth(2.1);
-  }
-  const coreSize = enhanced ? TILE_SIZE * 3.1 : TILE_SIZE * 2.5;
   scene.add
-    .image(cx, cy + TILE_SIZE + (enhanced ? 4 : 0), 'tex:core')
+    .ellipse(
+      cx,
+      cy + TILE_SIZE - 4,
+      TILE_SIZE * 2.9,
+      TILE_SIZE * 1.15,
+      0x0a101c,
+      0.36,
+    )
+    .setDepth(2.1);
+  const coreSize = TILE_SIZE * 3.1;
+  scene.add
+    .image(cx, cy + TILE_SIZE + 4, 'tex:core')
     .setOrigin(0.5, 1)
     .setDisplaySize(coreSize, coreSize)
     .setDepth(4 + (GRID_ROWS / 2) * 0.1);

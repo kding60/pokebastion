@@ -33,8 +33,10 @@ import {
   STRUCTURE_SPECS,
 } from '../src/data/pokemon';
 import { WAVE_DEFINITIONS } from '../src/data/waves';
+import { BOARD_ART_PATH } from '../src/scenes/boardArt';
 
 const PUBLIC_ASSETS = path.resolve(__dirname, '../public/assets');
+const BOARD_ART = path.resolve(__dirname, '../public', BOARD_ART_PATH);
 
 describe('Data & Asset Manifest Integrity', () => {
   const vfxManifest = JSON.parse(
@@ -114,9 +116,7 @@ describe('Data & Asset Manifest Integrity', () => {
     expect(Object.keys(HELD_ITEMS)).toHaveLength(24);
     expect(Object.keys(STRUCTURE_SPECS)).toHaveLength(9);
     for (const kind of Object.keys(STRUCTURE_SPECS)) {
-      expect(
-        fs.existsSync(path.join(PUBLIC_ASSETS, 'structures', `${kind}.png`)),
-      ).toBe(true);
+      expect(fs.existsSync(path.join(BOARD_ART, `${kind}.png`))).toBe(true);
     }
     expect(REWARD_POOL.length).toBeGreaterThanOrEqual(6);
   });

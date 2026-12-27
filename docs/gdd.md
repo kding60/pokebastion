@@ -760,6 +760,7 @@ The most important design objective is to make the interaction between Pokémon 
 
 ## Implemented
 
+- **Board art:** One 2.5D style for the ground, trees, structures and Core (`public/assets/themes/cel25d/`). Connected walls are drawn by code (`src/scenes/battle/wallTiles.ts`).
 - **Battlefield:** One map (`Viridian Outpost`), a `28×18` grid with a `2×2` Core (`src/data/maps.ts`). 2 spawn portals in act 1 and 3 after that; they hold for an act, and one changes sides when the next one starts.
 - **Pathfinding:** 8-directional A* for `ground`, `burrow` (under walls), and `fly` (over walls and water) enemies (`src/engine/pathfinding.ts`). Enemies break through walls when the way round costs more tiles than the walls are worth, and wall-breakers seek structures near their route. The preview and the simulation share `planGroundRoute`. Dashed previews during `PREP`, also while hovering with a wall. No building on the border or in front of portals.
 - **Roster:** 30 lines with 68 species (`src/data/roster.ts`), 9 of them unlocked from the start. 10-point draft, 6 active and 3 reserve Pokémon. 6 classes and 18 subclasses. The other Gen 1 species are dormant.
