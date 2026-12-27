@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { STRUCTURE_SPECS } from '../data/pokemon';
-import { getActiveArtTheme, THEMED_STRUCTURE_KINDS } from './artTheme';
+import { BOARD_ART_PATH } from './boardArt';
 
 /**
  * Loads only what the first picture of the board needs. `BattleScene` fetches
@@ -32,49 +32,17 @@ export class BootScene extends Phaser.Scene {
       this.scale.off('resize', onResize);
     });
 
-    const theme = getActiveArtTheme();
-    const useTheme = theme !== 'classic';
-    const themeBase = `assets/themes/${theme}`;
-
-    this.load.spritesheet('ekat-route224', 'assets/tiles/ekat-route224.png', {
-      frameWidth: 16,
-      frameHeight: 16,
-    });
-    if (useTheme) {
-      this.load.image('theme:grass', `${themeBase}/grass.png`);
-      this.load.image('theme:dirt', `${themeBase}/dirt.png`);
-      this.load.image('theme:water', `${themeBase}/water.png`);
-      this.load.image('theme:stone', `${themeBase}/stone.png`);
+    for (const ground of ['grass', 'dirt', 'water', 'stone']) {
+      this.load.image(`ground:${ground}`, `${BOARD_ART_PATH}/${ground}.png`);
     }
-    this.load.image(
-      'tex:core',
-      useTheme
-        ? `${themeBase}/core.png`
-        : 'assets/structures/core-pkcenter-mpw.png',
-    );
-    for (const kind of Object.keys(STRUCTURE_SPECS)) {
-      const path =
-        useTheme && THEMED_STRUCTURE_KINDS.has(kind)
-          ? `${themeBase}/${kind}.png`
-          : `assets/structures/${kind}.png`;
-      this.load.image(`tex:${kind}`, path);
+    for (const name of [
+      'core',
+      'tree_oak',
+      'tree_pine',
+      ...Object.keys(STRUCTURE_SPECS),
+    ]) {
+      this.load.image(`tex:${name}`, `${BOARD_ART_PATH}/${name}.png`);
     }
-    this.load.image(
-      'tex:tree_oak',
-      useTheme ? `${themeBase}/tree_oak.png` : 'assets/structures/tree_oak.png',
-    );
-    this.load.image(
-      'tex:tree_pine',
-      useTheme
-        ? `${themeBase}/tree_pine.png`
-        : 'assets/structures/tree_pine.png',
-    );
-    this.load.image('deco:sprout1', 'assets/structures/deco_sprout_1.png');
-    this.load.image('deco:sprout2', 'assets/structures/deco_sprout_2.png');
-    this.load.image('deco:sprout3', 'assets/structures/deco_sprout_3.png');
-    this.load.image('deco:pebbles', 'assets/structures/deco_stump.png');
-    this.load.image('deco:stump', 'assets/structures/deco_real_stump.png');
-    this.load.image('deco:tallgrass', 'assets/structures/deco_tall_grass.png');
     this.load.json('vfx-manifest', 'assets/vfx/manifest.json');
     this.load.json('poke-manifest', 'assets/pokemon/manifest.json');
   }

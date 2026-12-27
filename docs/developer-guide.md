@@ -72,11 +72,11 @@ flowchart LR
 
 ### Phaser Scenes & Audio (`src/scenes/`, `src/audio/`)
 
-- [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads tilesets, structures, and `public/assets/{pokemon,vfx}/manifest.json`. Add an asset here only if the home screen cannot appear without it; each one makes the first load longer.
+- [`src/scenes/BootScene.ts`](../src/scenes/BootScene.ts) — Preloads ground textures, structures, and `public/assets/{pokemon,vfx}/manifest.json`. Add an asset here only if the home screen cannot appear without it; each one makes the first load longer.
 - [`src/scenes/assetLoading.ts`](../src/scenes/assetLoading.ts) — Fetches Pokémon sprites on demand and VFX in the background, and registers their animations.
 - [`src/scenes/BattleScene.ts`](../src/scenes/BattleScene.ts) — Draws the run and takes input through its phases (`HOME` → `DIFFICULTY_SELECT` → `DRAFT` → `PREP` → `COMBAT` → `REWARD` → `PREP` … → `VICTORY`/`DEFEAT`). There is one map, so nobody picks one. Steps the simulation, handles pointer input, and emits snapshots.
 - `src/scenes/battle/` — Views for units, enemies and structures, boss telegraphs, path previews, camera, and `SimEventPresenter`, which turns simulation events into VFX, sounds and floating text.
-- [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Tilemap and environmental prop rendering helpers extracted from `BattleScene`.
+- [`src/scenes/terrainRenderer.ts`](../src/scenes/terrainRenderer.ts) — Draws the ground, the plateau, trees, the border and portals.
 - [`src/audio/sfx.ts`](../src/audio/sfx.ts) — Web Audio / procedural SFX synthesizer.
 
 ### DOM UI (`src/ui/`)
@@ -89,7 +89,7 @@ flowchart LR
 
 ### Assets, Scripts & Tests
 
-- `public/assets/` — Spritesheets (`pokemon/`, `vfx/`), structures, and tilesets. Manifests (`manifest.json`) are committed in git. Players download these files as they are, so compress new ones first: PNGs without loss (`oxipng -o 4 --strip none`), sounds and music as Ogg Vorbis (`ffmpeg -c:a libvorbis`, `-q:a 5` for sounds and `2` for music), never WAV. `scripts/sync-assets.mjs` writes uncompressed files again.
+- `public/assets/` — Spritesheets (`pokemon/`, `vfx/`) and the board's pictures (`themes/cel25d/`, one `<kind>.png` per structure). Manifests (`manifest.json`) are committed in git. Players download these files as they are, so compress new ones first: PNGs without loss (`oxipng -o 4 --strip none`), sounds and music as Ogg Vorbis (`ffmpeg -c:a libvorbis`, `-q:a 5` for sounds and `2` for music), never WAV. `scripts/sync-assets.mjs` writes uncompressed files again.
 - `scripts/` — `balance.mjs` (`npm run balance`), `sync-assets.mjs` (manifest generator for local asset pack updates), `asset-manifest.mjs` (fingerprints for the service worker, written by the build), and `check-bundle-size.mjs` (CI check).
 - `tests/` — Vitest unit and data-integrity suites (`tests/*.test.ts`) and simulation tests (`tests/sim/`).
 - `e2e/` — Playwright browser tests (`game.spec.ts`, `perf.spec.ts`, and `cache.spec.ts` for the service worker `public/sw.js`).

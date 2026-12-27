@@ -1,10 +1,10 @@
 # Credits & Asset Attributions
 
-PokéBastion TD Prototype uses the following community & open-licensed assets:
+PokéBastion TD Prototype uses AI-generated art and the following community & open-licensed assets:
 
-1. **Tile Textures, Forest Props & Pokémon Center — Ekat's Public Tiles & MPWSP01**
-   - Ekat's Public Tiles (Route 224, Tall Grass, Citrus Outdoors, Cold Storage, Pokémon Center)
-   - MPWSP01 by Scarloxy: https://scarloxy.itch.io/mpwsp01
+1. **Map, Structures & Backgrounds — AI-generated**
+   - Ground textures, trees, structures, the Pokémon Center, the map preview and the menu background were made with Google Gemini from text prompts, then cut out, resized and recolored.
+   - The connected walls, road edges and plateau are drawn by the game's own code.
 
 2. **Pokémon Directional Sprites — PMDCollab / SpriteCollab**
    - Authors: PMDCollab / SpriteCollab contributors
